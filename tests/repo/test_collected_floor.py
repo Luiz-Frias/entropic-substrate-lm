@@ -155,11 +155,25 @@ def _tracked() -> list[str]:
     return [name for name in listing.split("\0") if name]
 
 
+def child_environment() -> dict[str, str]:
+    """The caller's environment minus what would steer the child's git or pytest.
+
+    ``GIT_*``: a hook hands its own index and directory to its children.
+    ``PYTEST_*``: ``PYTEST_ADDOPTS`` would add options to a collection whose
+    output this file parses (a second ``-q`` replaces node ids with per-file
+    counts), and the xdist worker variables would make the child think it is
+    a worker of the session that spawned it.
+    """
+    return {
+        key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "PYTEST_"))
+    }
+
+
 def _collect(tiers: Sequence[str], scratch: Path) -> Collection:
     """Really collect ``tiers`` in a child pytest; a collection error fails here, by name."""
     (scratch / "floor_dump.py").write_text(DUMP_PLUGIN, encoding="utf-8")
     dump = scratch / "collected.jsonl"
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = child_environment()
     env["PYTHONPATH"] = os.pathsep.join(
         [str(scratch), *(str(path) for path in stages.source_paths(REPO_ROOT))]
     )
@@ -324,3 +338,20 @@ def test_only_conjunctions_of_negated_markers_are_modelled() -> None:
     for name, stage in stages.STAGES.items():
         excluded_markers(stage.marker)  # every real stage filter is one this floor can evaluate
         assert name in FLOOR_STAGES
+
+
+def test_the_child_collection_ignores_pytest_options_from_the_callers_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Found in review of pull request 461. ``PYTEST_ADDOPTS=-q`` in a developer's
+    shell gave the child two quiet flags; pytest then prints per-file counts, not
+    node ids, and an unchanged suite read as an empty one."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-q --co -k no_such_test_anywhere")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "no-such-index"))
+    env = child_environment()
+    assert "PYTEST_ADDOPTS" not in env
+    assert not [name for name in env if name.startswith(("PYTEST_", "GIT_"))]
+    assert env["PATH"] == os.environ["PATH"], "everything else is passed through"
+    small = member_table.tier_paths("fault")
+    found = _collect(small, tmp_path)
+    assert found.count(small) >= FLOOR_TIERS[small[0]]
