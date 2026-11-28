@@ -41,6 +41,7 @@ ROOT_PATTERNS: tuple[str, ...] = (
     "uv.lock",
     "scripts/run_container_test.sh",
     "scripts/derive_compose_project.sh",
+    "scripts/pin_compose_provider.sh",
     # The READY publish path decides which gate runs; a change to it takes
     # the full gate, never the one it could have just weakened.
     "scripts/give_it_to_god.sh",
