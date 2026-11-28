@@ -21,7 +21,8 @@ resolves the wrong binary.
 
 from __future__ import annotations
 
-import subprocess  # nosec B404 -- bash on a private PATH, the repo's own script
+import shutil
+import subprocess  # nosec B404 -- bash by absolute path, the repo's own script
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,8 @@ SCRIPT = REPO_ROOT / "scripts" / "pin_compose_provider.sh"
 GATE = REPO_ROOT / "scripts" / "run_container_test.sh"
 # Read from a CHILD of the sourcing shell: only an exported value gets there, and
 # the live tests that run compose themselves are children of the gate.
-PROBE = """source "$1" && bash -c 'printf "%s" "$PODMAN_COMPOSE_PROVIDER"'"""
+PROBE = """source "$1" && "$BASH" -c 'printf "%s" "$PODMAN_COMPOSE_PROVIDER"'"""
+BASH = shutil.which("bash")
 
 
 def _stub(folder: Path, name: str) -> Path:
@@ -48,11 +50,16 @@ def _stub(folder: Path, name: str) -> Path:
 def _source(
     path_dirs: list[Path], *, preset: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    env = {"PATH": ":".join([*(str(folder) for folder in path_dirs), "/usr/bin", "/bin"])}
+    # The PATH holds the stub folders and NOTHING else: a real podman-compose in
+    # /usr/bin or /bin would otherwise be found by the "there is none" case
+    # (review of pull request 468). The pin script uses shell builtins only, and
+    # bash itself is run by absolute path.
+    assert BASH is not None, "bash is not installed"
+    env = {"PATH": ":".join(str(folder) for folder in path_dirs)}
     if preset is not None:
         env["PODMAN_COMPOSE_PROVIDER"] = preset
-    return subprocess.run(  # nosec B603 B607 -- bash from the system PATH, fixed argv
-        ["bash", "-c", PROBE, "probe", str(SCRIPT)],
+    return subprocess.run(  # nosec B603 -- bash by absolute path, fixed argv
+        [BASH, "-c", PROBE, "probe", str(SCRIPT)],
         env=env,
         check=False,
         capture_output=True,
@@ -96,6 +103,17 @@ def test_without_podman_compose_the_gate_refuses_by_name_instead_of_using_what_i
     assert done.stdout == ""
     assert "podman-compose is not on PATH" in done.stderr
     assert "brew install podman-compose" in done.stderr
+
+
+def test_a_provider_in_a_system_directory_is_only_found_when_that_directory_is_on_the_path(
+    tmp_path: Path,
+) -> None:
+    """The private PATH really is private: nothing outside the folders given is searched."""
+    system = _stub(tmp_path / "usr-bin", "podman-compose")
+    assert _source([tmp_path / "empty"]).returncode != 0
+    found = _source([tmp_path / "empty", tmp_path / "usr-bin"])
+    assert found.returncode == 0, found.stderr
+    assert found.stdout == str(system)
 
 
 def test_the_script_is_executable_and_guarded_by_the_full_gate() -> None:
