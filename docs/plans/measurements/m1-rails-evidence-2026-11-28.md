@@ -7,7 +7,7 @@ produced it. Labels: `[M]` measured by the M1 conductor in the M1 worktree on 20
 estimated.
 
 What this file cannot hold is listed last: CI at the final tip, the reviewers' answer to the
-round 4 push and the merge are later than this commit and are recorded on the Linear issue.
+round 5 push and the merge are later than this commit and are recorded on the Linear issue.
 
 ## Baseline
 
@@ -217,9 +217,83 @@ two parents and thirteen children, after a read-only verification lane classifie
 twenty against the tip: 14 confirmed, 2 test hardening, 2 measurement gated, 1 not valid and
 1 annotation nit. The last two were not filed; their reasons are on `FOR-1764`.
 
+## Review round 5
+
+A second round beyond the budget, by operator ruling 9 below. Corpus: what the reviewers posted
+after the round 4 fixes were published at stack tip `ff8ad06fec4dca2c55dc2162e6e5edca5160ee6b`:
+17 comments. CI was green on all thirteen heads at that tip.
+
+Why the stack was not merged at that tip: the answer opened two new Codex P2 findings and a
+further case on two of CodeRabbit's major threads, all on the import rewriter of pull request
+463, and all four reproduced on temporary trees with the file changed or accepted and no
+diagnostic. Two pushes in a row had each drawn four blocking findings, every one beside the
+previous fix. The conductor stopped with DECISION-NEEDED and recommended one round that closes
+the class instead of the cases; the operator chose it over filing the four and merging.
+
+| pull request | reviewer, severity | finding | class | disposition |
+| --- | --- | --- | --- | --- |
+| 463 | Codex, P2 | `import pkg; from pkg import a; print(pkg.a)` becomes `print(newpkg.a)` with nothing binding `newpkg` | confirmed, reproduced | closed by the rule below: the expression is reported and left |
+| 463 | Codex, P2 | `import pkg.a` with the use spelled `pkg . a`: the import is rewritten, the expression is not | confirmed, reproduced | closed by the rule below: neither is rewritten, both are reported |
+| 463 | CodeRabbit on a major thread | a module-level peer import placed after the bare use is accepted as keeping the root bound | confirmed, reproduced | closed by the rule below: no peer import is consulted any more |
+| 463 | CodeRabbit on a major thread; rated minor by the same reviewer on 464 | a star import inside a `match` case or an `except*` block of an initializer is not seen | confirmed, reproduced | fixed: the initializer check reads every node, see below |
+| 463 | CodeRabbit, minor | the scanner's docstrings still say "every" string patch target and list no call forms | confirmed | fixed: the module docstring lists the four recognised forms and both docstrings are narrowed |
+| 464 | CodeRabbit, minor, outside the diff | the relative-import check gives the old identity the destination file's package status, a false `needs a human` when an `__init__.py` becomes a module | confirmed, reproduced: exit 3 on an import that still resolves | not fixed: it fails closed and needs the path pairs, not the dotted names; filed as Linear `FOR-1781` |
+| 469 | CodeRabbit, minor | two historical mutation rows cannot be reproduced from this tree | confirmed | the paragraph on historical rows under "Mutation proofs" names every such row, measured |
+| 469 | CodeRabbit, minor | `livegate-pin-after-compose` moves the pin below the array assignment, not below a compose call | confirmed | the requested mutation was run and is tabled as `livegate-pin-after-up`; it goes RED at the same first assertion, see the note under "Mutation proofs" |
+| 457 to 469 | CodeRabbit, pre-merge description check | the pull request bodies carry no "Gate evidence" section | confirmed: each body holds the commit message and no template section | not in this commit: the section is added to each body by hand after the round 5 publish, and the outcome is on `FOR-1730` |
+
+### The rule that replaced the cases
+
+Rounds 3 and 4 taught the rewriter, case by case, when rewriting an expression was safe: no
+bare use of the old root, a peer import keeping it bound, a root that did not change. Each rule
+read part of what a file binds, and each review found a case just past the part read.
+
+In a Python file the tool now edits two things and nothing else:
+
+- an import statement whose local names stay bound to the same thing: `import a.b as m`,
+  `from a.b import x`, `from a import submodule`;
+- text inside string literals and comments, found with the tokenizer and checked span by span
+  against the source.
+
+It edits no expression. Every expression that names a moved module in full is found by `ast`,
+however its dots are spelled, and reported as `needs a human`: an attribute chain, a decorator,
+an annotation written as code or quoted. An unaliased `import old.mod` is reported with them,
+because it binds the top-level name and every use of that name is an expression. A Python file
+that does not parse is reported and left alone. RETRACTED by this round: the stranded-root and
+peer-import rules of rounds 3 and 4, and "an unparseable file is still token-rewritten"; the
+tests that pinned them were replaced by tests of the rule.
+
+The initializer check changed shape the same way. It no longer lists statement kinds. Any node
+that spells the name where it could bind it counts, wherever it sits, as does a star import and
+a `__getattr__` bound outside a class.
+
+This is stricter than the rule put to the operator, which kept rewriting an expression or an
+unaliased import when the top-level package did not change. The conductor ruled the stricter
+form, below the seam: the same-package case has the same two holes, a spaced spelling and a
+local name that shadows the package, and `[M]` this tree holds no unaliased dotted import of
+either root, so the stricter form costs nothing here.
+
+What it costs, `[M]` at this tree: nothing for a move of any submodule. A move of the root
+package initializer itself would report 9 unaliased `import entropic_substrate` statements and
+7 expressions, all of them `entropic_substrate.__file__`.
+
+`[M]` after the change, through the command line on temporary trees: each of the four cases
+above exits 3 with a `needs a human` line and the expression untouched. The three real-tree
+proofs pass with their pinned numbers unchanged. 41 new or changed test cases were RED before
+the code they test; 2 more, for a file that spells the name only with spaces, were added with
+the fix that needed them and are proven by the mutation `r5-contiguous-prefilter-back`.
+
+Two limits the change does not close:
+
+- a reference through a local alias, `r.runner.go()` after `from old import pkg as r`, names no
+  moved module in full. `[M]` on a temporary tree: exit 0 and no report. The tool never found
+  these; filed as Linear `FOR-1782`;
+- a string outside an annotation is text whatever evaluates it later, `eval` or `typing.cast`.
+  The tool cannot tell such a string from a patch target. Documented in the tool, not filed.
+
 ## Mutation proofs
 
-94 runs. All `[M]`. 93 rows are one run of the same procedure: replace the text in the first
+117 runs tabled. All `[M]`. 115 rows are one run of the same procedure: replace the text in the first
 column of the pair with the text in the second, in the file named; run
 `PYTHONPATH=src python -m pytest <tests run> -q --disable-warnings -p no:cacheprovider`
 serially from the repository root; restore the file and compare its SHA-256 with the original.
@@ -227,11 +301,33 @@ A row counts as RED only when pytest exits 1 and names at least one failed test.
 shown as it was matched: a line break is written `\n` and the indentation after it is kept;
 only the whitespace before the first character and after the last is dropped.
 
-One row is a different procedure, because it moves a file and replaces no text:
+Two rows are a different procedure. `livegate-pin-after-up` replaces two texts in one run, and
+its row shows both. The other moves a file and replaces no text:
 `floor-file-moved-outside-every-tier`. Its steps were: `git mv` the file named in the row to
 `packages/moved/tests/unit/`, run the same pytest command over
 `tests/repo/test_collected_floor.py`, then `git mv` the file back to its original path. The
 ledger row records the file byte-identical after the move back.
+
+Historical rows. A row records what was proven when its text was live. `[M]` at this commit
+the text of 8 tabled rows is no longer in the tree, so they cannot be re-run from it: `gitg-ai`
+and `gitg-no-publish` (the submit line changed in round 3; the `r3-gitg-*` rows are their
+successors), `floor-count-drop-unit` and `floor-fast-count-drop` (later branches of the stack
+re-measured the floor numbers), the NOT RED row of `r2-rewriter-counts-unchanged-statement` (its
+guard was removed, as told below), and `r3-rewriter-stranded-root-off`,
+`r4-rewriter-peer-any-scope` and `r4-rewriter-star-export-ignored` (round 5 replaced the code
+they mutate; `r5-unaliased-import-rewritten` and `r5-export-star-ignored` guard what took its
+place). Each ran at the tree its branch had then. Those commits were rewritten by later
+restacks and are on no branch; the ledger row of each keeps the hash it ran at. A row also
+names the tests that failed then, and round 5 renamed or replaced some of those tests.
+
+The row `livegate-pin-after-up` is the mutation a reviewer asked for: the pin moved below the
+gate's first `up -d --build`. It goes RED at the test's first ordering assertion, the one that
+compares the pin with the array assignment, exactly as `livegate-pin-after-compose` does. The
+test's second ordering assertion cannot fail alone while the array is assigned before it is
+used; no mutation of the pin isolates it.
+
+The 22 rows of round 5 are the runs at the round 5 commit. 14 runs of the same mutations
+made before the change's last restructuring, all RED, are in the ledger and not tabled.
 
 3 runs were NOT RED on their first try, and each is kept. In two the test was too weak: the
 scope test could not tell a mirrored scope from a widened one, and a control test could not
@@ -337,6 +433,29 @@ same label mutates that new condition, which is a different line.
 | review round 4 | `r4-rewriter-source-identity-off` | `scripts/path_ref_checks.py` | `if file_module in modules:\n        found.append((file_module, modules[file_module]))` | `if False:\n        found.append((file_module, modules[file_module]))` | `tests/repo/test_rewrite_path_refs.py` | RED: 5 failed, 95 passed, 1 warning in 10.95s | `test_a_path_that_is_both_a_source_and_a_destination_is_judged_both_ways`, `test_a_relative_import_is_reported_only_when_it_stops_resolving` |
 | review round 4 | `r4-rewriter-peer-any-scope` | `scripts/path_ref_imports.py` | `for other in getattr(tree, "body", []):` | `for other in ast.walk(tree):` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 96 passed, 1 warning in 10.86s | `test_a_peer_import_that_is_not_a_module_level_statement_does_not_keep_the_root` |
 | review round 4 | `r4-rewriter-star-export-ignored` | `scripts/path_ref_checks.py` | `if alias.name == "*":  # binds whatever its source exports: not readable here\n                kinds.append("other")` | `if alias.name == "*":  # binds whatever its source exports: not readable here\n                pass` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 96 passed, 1 warning in 10.83s | `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected` |
+| review round 5 | `r5-unaliased-import-rewritten` | `scripts/path_ref_imports.py` | `if alias.asname is None:` | `if False:` | `tests/repo/test_rewrite_path_refs.py` | RED: 11 failed, 134 passed, 1 warning in 17.72s | `test_an_aliased_import_is_rewritten_beside_an_unaliased_one_that_is_not`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten`, `test_an_expression_under_a_kept_sibling_is_not_reported`, `test_an_unaliased_import_inside_a_function_is_reported_at_its_own_line`, `test_an_unaliased_import_of_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-expressions-not-reported` | `scripts/rewrite_path_refs.py` | `for line, moved in code_references(tree, dotted.pattern)` | `for line, moved in code_references(tree, dotted.pattern)[:0]` | `tests/repo/test_rewrite_path_refs.py` | RED: 21 failed, 124 passed, 1 warning in 17.68s | `test_a_report_only_sweep_exits_three_and_check_does_not_call_it_pending`, `test_a_string_beside_a_quoted_annotation_is_still_text`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten`, `test_an_expression_under_a_kept_sibling_is_not_reported`, `test_an_unaliased_import_inside_a_function_is_reported_at_its_own_line`, `test_strings_and_comments_in_a_python_file_are_rewritten_as_text` |
+| review round 5 | `r5-text-is-the-whole-file` | `scripts/rewrite_path_refs.py` | `for start, end in spans:` | `for start, end in [(0, len(result.text))] if wanted else []:` | `tests/repo/test_rewrite_path_refs.py` | RED: 29 failed, 116 passed, 1 warning in 18.94s | `test_a_moved_package_does_not_carry_an_unmoved_sibling`, `test_a_path_in_a_python_string_is_rewritten_and_one_spelled_as_code_is_not`, `test_a_report_only_sweep_exits_three_and_check_does_not_call_it_pending`, `test_a_string_beside_a_quoted_annotation_is_still_text`, `test_an_aliased_import_is_rewritten_beside_an_unaliased_one_that_is_not`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten`, `test_an_expression_under_a_kept_sibling_is_not_reported`, `test_an_import_of_only_an_unmoved_sibling_is_not_counted_as_a_rewrite`, `test_an_unaliased_import_inside_a_function_is_reported_at_its_own_line`, `test_an_unaliased_import_of_a_moved_module_is_reported_never_rewritten`, `test_an_unmoved_namespace_subpackage_is_kept_with_its_old_package`, `test_strings_and_comments_in_a_python_file_are_rewritten_as_text` |
+| review round 5 | `r5-fstring-literal-not-text` | `scripts/path_ref_checks.py` | `frozenset({token.COMMENT, token.STRING, token.FSTRING_MIDDLE})` | `frozenset({token.COMMENT, token.STRING})` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.53s | `test_strings_and_comments_in_a_python_file_are_rewritten_as_text` |
+| review round 5 | `r5-comment-not-text` | `scripts/path_ref_checks.py` | `frozenset({token.COMMENT, token.STRING, token.FSTRING_MIDDLE})` | `frozenset({token.STRING, token.FSTRING_MIDDLE})` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 141 passed, 1 warning in 17.62s | `test_a_comment_inside_a_rewritten_import_statement_is_text_as_well`, `test_a_path_in_a_python_string_is_rewritten_and_one_spelled_as_code_is_not`, `test_a_string_beside_a_quoted_annotation_is_still_text`, `test_strings_and_comments_in_a_python_file_are_rewritten_as_text` |
+| review round 5 | `r5-unreadable-file-token-rewritten` | `scripts/rewrite_path_refs.py` | `return path_ref_imports.ImportResult(text, unresolved=[f"{label}: {reason}"])` | `return path_ref_imports.ImportResult(*_rewrite_tokens(text, rules), unresolved=[f"{label}: {reason}"])` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 141 passed, 1 warning in 17.57s | `test_a_token_the_tokenizer_misplaces_leaves_the_file_alone`, `test_an_unparseable_python_file_is_left_alone_by_the_path_form_too`, `test_an_unparseable_python_file_is_reported_and_left_alone`, `test_imports_the_tool_rewrote_into_something_unparseable_are_not_written` |
+| review round 5 | `r5-span-check-off` | `scripts/path_ref_checks.py` | `if text[start:end] != tok.string:` | `if False:` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 18.64s | `test_a_token_the_tokenizer_misplaces_leaves_the_file_alone` |
+| review round 5 | `r5-contiguous-prefilter-back` | `scripts/rewrite_path_refs.py` | `if dotted is None and not any(rule.pattern.search(text) for rule in rules):` | `if not any(rule.pattern.search(text) for rule in rules):` | `tests/repo/test_rewrite_path_refs.py` | RED: 56 failed, 89 passed, 1 warning in 9.52s | `test_a_five_name_submodule_import_splits_where_only_some_names_move`, `test_a_moved_file_swept_at_its_new_path_is_judged_by_where_it_came_from`, `test_a_name_that_demonstrably_is_the_submodule_is_still_redirected`, `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected`, `test_a_path_that_is_both_a_source_and_a_destination_is_judged_both_ways`, `test_a_relative_import_is_reported_only_when_it_stops_resolving`, `test_a_split_keeps_the_order_the_names_were_imported_in`, `test_a_split_of_an_import_that_shares_its_line_is_reported_not_guessed`, `test_a_split_parenthesised_function_local_import_keeps_its_indent`, `test_a_split_that_would_drop_an_inner_comment_is_reported_not_guessed`, `test_adjacent_names_with_one_destination_still_share_a_statement`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten`, `test_submodule_import_is_split_when_names_land_in_different_packages`, `test_submodule_import_is_split_when_only_some_names_move`, `test_submodule_import_moves_with_its_module`, `test_submodule_import_of_a_renamed_leaf_keeps_the_old_local_name_bound` |
+| review round 5 | `r5-annotation-string-is-text` | `scripts/path_ref_checks.py` | `if not any(first <= at < last for first, last in code):` | `if True:` | `tests/repo/test_rewrite_path_refs.py` | RED: 5 failed, 140 passed, 1 warning in 17.22s | `test_a_string_beside_a_quoted_annotation_is_still_text`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-annotation-not-reported` | `scripts/path_ref_checks.py` | `for quoted in quoted_annotations(tree):\n        if isinstance(quoted.value, str):` | `for quoted in quoted_annotations(tree)[:0]:\n        if isinstance(quoted.value, str):` | `tests/repo/test_rewrite_path_refs.py` | RED: 6 failed, 139 passed, 1 warning in 17.57s | `test_a_string_beside_a_quoted_annotation_is_still_text`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-annotation-column-in-characters` | `scripts/path_ref_checks.py` | `at = (row, len(held[row - 1][:column].encode()))` | `at = (row, column)` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.44s | `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-annotation-return-forgotten` | `scripts/path_ref_checks.py` | `_ANNOTATION_FIELDS = ("annotation", "returns", "bound")` | `_ANNOTATION_FIELDS = ("annotation", "bound")` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 16.74s | `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-annotation-bound-forgotten` | `scripts/path_ref_checks.py` | `_ANNOTATION_FIELDS = ("annotation", "returns", "bound")` | `_ANNOTATION_FIELDS = ("annotation", "returns")` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 16.95s | `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-annotation-type-alias-forgotten` | `scripts/path_ref_checks.py` | `if isinstance(node, ast.TypeAlias):` | `if False:` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.13s | `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten` |
+| review round 5 | `r5-chain-yielded-in-pieces` | `scripts/path_ref_checks.py` | `attributes: list[str] = []\n        while isinstance(node, ast.Attribute):\n            attributes.append(node.attr)\n            node = node.value` | `attributes: list[str] = []\n        while False:\n            attributes.append(node.attr)\n            node = node.value` | `tests/repo/test_rewrite_path_refs.py` | RED: 15 failed, 130 passed, 1 warning in 17.90s | `test_a_report_only_sweep_exits_three_and_check_does_not_call_it_pending`, `test_an_expression_that_names_a_moved_module_is_reported_never_rewritten`, `test_an_expression_under_a_kept_sibling_is_not_reported`, `test_an_unaliased_import_inside_a_function_is_reported_at_its_own_line`, `test_strings_and_comments_in_a_python_file_are_rewritten_as_text` |
+| review round 5 | `r5-export-reads-count` | `scripts/path_ref_checks.py` | `not reads\n            and not isinstance` | `True\n            and not isinstance` | `tests/repo/test_rewrite_path_refs.py` | RED: 2 failed, 143 passed, 1 warning in 17.28s | `test_a_name_that_demonstrably_is_the_submodule_is_still_redirected` |
+| review round 5 | `r5-export-top-level-only` | `scripts/path_ref_checks.py` | `stack += [(child, inner) for child in ast.iter_child_nodes(node)]` | `stack += [(child, inner) for child in ast.iter_child_nodes(node) if node is tree]` | `tests/repo/test_rewrite_path_refs.py` | RED: 14 failed, 131 passed, 1 warning in 17.31s | `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected` |
+| review round 5 | `r5-export-getattr-ignored` | `scripts/path_ref_checks.py` | `watched = {name} if in_class else {name, "__getattr__"}` | `watched = {name}` | `tests/repo/test_rewrite_path_refs.py` | RED: 2 failed, 143 passed, 1 warning in 17.43s | `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected` |
+| review round 5 | `r5-export-class-getattr-counted` | `scripts/path_ref_checks.py` | `watched = {name} if in_class else {name, "__getattr__"}` | `watched = {name, "__getattr__"}` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.21s | `test_a_name_that_demonstrably_is_the_submodule_is_still_redirected` |
+| review round 5 | `r5-export-parameter-counted` | `scripts/path_ref_checks.py` | `isinstance(node, ast.arg \| ast.Constant)` | `isinstance(node, ast.Constant)` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.16s | `test_a_name_that_demonstrably_is_the_submodule_is_still_redirected` |
+| review round 5 | `r5-export-string-counted` | `scripts/path_ref_checks.py` | `isinstance(node, ast.arg \| ast.Constant)` | `isinstance(node, ast.arg)` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 144 passed, 1 warning in 17.23s | `test_a_name_that_demonstrably_is_the_submodule_is_still_redirected` |
+| review round 5 | `r5-export-star-ignored` | `scripts/path_ref_checks.py` | `alias.name == "*"  # binds whatever its source exports: not readable here\n        or (` | `False\n        or (` | `tests/repo/test_rewrite_path_refs.py` | RED: 6 failed, 139 passed, 1 warning in 17.27s | `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected` |
+| live gate provider pin | `livegate-pin-after-up` | `scripts/run_container_test.sh` | `source "${SCRIPT_DIR}/pin_compose_provider.sh"` and, below it, `"${COMPOSE[@]}" up -d --build` | (nothing: the text is removed) and `"${COMPOSE[@]}" up -d --build\nsource "${SCRIPT_DIR}/pin_compose_provider.sh"` | `tests/repo/test_pin_compose_provider.py` | RED: 1 failed, 9 passed, 1 warning in 1.11s | `test_the_gate_pins_the_provider_before_its_first_compose_call` |
 
 Relayed from the lane workers, `[R]`: 21 source mutations for the D13 pins, each RED, of which
 the conductor re-ran two (`d13-*` above); the import rewriter worker's own mutation rows, of
@@ -354,6 +473,7 @@ which the conductor re-ran five (`rewriter-*` above) and two for the string targ
 | 6 | fix the live gate by pinning the compose provider in `scripts/run_container_test.sh`, as one more branch of this stack | 2026-11-28 |
 | 7 | `just give-it-to-God`, when `scripts/ship_scope.py` says the stack touches the live stack: run the full gate, then submit. Chosen over refusing as slim `ship-it` does, and over the static gate alone | 2026-11-28 |
 | 8 | a fourth review-fix round for the open rewriter findings, beyond the budget of three, chosen over filing them and merging | 2026-11-28 |
+| 9 | a fifth review-fix round that closes the class of rewriter findings instead of the cases, then merge; a rewriter finding raised after that push is filed under `FOR-1765` without another stop unless it is a regression of the change. Chosen over filing the four open findings and merging | 2026-11-28 |
 
 Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in the plan.
 
@@ -365,6 +485,7 @@ Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in
 | `integration` stays as a marker | it says what a test NEEDS, a DVC payload or the live stack, not what kind it is; 28 such tests share files and folders with 281 hermetic ones, and the plan gives the data marker to M11 |
 | the floor is a floor, not an equality | an equality would make every lane that adds a test edit one hub file |
 | pull request 444 is forward-ported as the bottom commit by `git cherry-pick -x 787e862e` | the standing ruling of 2026-09-22; the attribution trailer of the original message was dropped |
+| the rewriter reports every expression and every unaliased import of a moved module, not only those whose top-level package changes | stricter than the rule put to the operator for ruling 9; the same-package case has the same holes, and this tree holds no unaliased dotted import to lose, see "Review round 5" |
 
 ## The vehicle
 
@@ -380,7 +501,7 @@ applied, tested and committed every one, serially.
 Engine stages that therefore did not run before publish: the rotated fresh-reviewer rounds,
 the L2 gate-conformance and cross-branch integration checks, the local CodeRabbit loop, and
 the validate stage. What did run is what this file records: the conductor's mutation proofs,
-`just pc-ci`, `just check` and the live gate at each published tip, and three rounds of remote
+`just pc-ci`, `just check` and the live gate at each published tip, and five rounds of remote
 review by Codex and CodeRabbit. This file does not claim those stand in for the stages that
 did not run.
 
@@ -399,4 +520,5 @@ did not run.
 - The lifecycle engine's reviewer rounds, L2 checks, local CodeRabbit loop and validate stage: they did not run, see "The vehicle".
 - The import rewriter has only been applied to copies under a temporary directory, never to this tree.
 - The new rewriter checks have only run on synthetic trees: this tree has no relative import and no ambiguous package export for them to meet.
-- CI at the final tip, the reviewers' answer to the round 4 push and the merge: they are later than this commit and are on Linear `FOR-1730`.
+- The rewriter's report-only paths have met this tree only in a dry run of three mappings, where they reported nothing. No mapping that moves the root package initializer has been swept.
+- CI at the final tip, the reviewers' answer to the round 5 push and the merge: they are later than this commit and are on Linear `FOR-1730`.
