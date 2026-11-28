@@ -76,10 +76,8 @@ class _Scan(ast.NodeVisitor):
         while grew:  # a name bound to the constant, the literal or another such name
             grew = False
             for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Assign)
-                    and _is_schema(node.value, names)
-                    and (fresh := {t.id for t in node.targets if isinstance(t, ast.Name)} - names)
+                if _is_schema(getattr(node, "value", None), names) and (
+                    fresh := _bound_names(node) - names
                 ):
                     names |= fresh
                     grew = True
@@ -131,6 +129,26 @@ class _Scan(ast.NodeVisitor):
         if _is_schema(node.value, self.names) and any(_is_schema_slot(t) for t in node.targets):
             self.writers.append(self._site())
         self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        # ``row["schema"]: str = NAME`` writes the slot exactly as the plain form does
+        if _is_schema(node.value, self.names) and _is_schema_slot(node.target):
+            self.writers.append(self._site())
+        self.generic_visit(node)
+
+
+def _bound_names(node: ast.AST) -> set[str]:
+    """The plain names a statement or expression binds its value to.
+
+    Every binding form counts, not only ``NAME = value``: an annotated
+    assignment and a walrus bind the name just the same, and a scan that
+    followed only one spelling would be evaded by the other two.
+    """
+    if isinstance(node, ast.Assign):
+        return {target.id for target in node.targets if isinstance(target, ast.Name)}
+    if isinstance(node, ast.AnnAssign | ast.NamedExpr) and isinstance(node.target, ast.Name):
+        return {node.target.id}
+    return set()
 
 
 def _is_schema(node: ast.AST | None, names: set[str]) -> bool:
@@ -215,6 +233,11 @@ WRITER_SHAPES = {
     "attribute": 'row = {"schema": runner.PROGRESS_SCHEMA_V2}',
     "bound name": 'NAME = PROGRESS_SCHEMA_V2\nrow = {"schema": NAME}',
     "bound literal": 'NAME = "h-probe-training-progress-v2"\nrow = {"schema": NAME}',
+    # Found in review of pull request 465: an annotated binding or slot is still a write.
+    "annotated bound name": 'NAME: str = PROGRESS_SCHEMA_V2\nrow = {"schema": NAME}',
+    "annotated bound literal": 'NAME: str = "h-probe-training-progress-v2"\nrow = dict(schema=NAME)',
+    "annotated subscript": 'row["schema"]: str = PROGRESS_SCHEMA_V2',
+    "walrus bound name": 'if (NAME := PROGRESS_SCHEMA_V2):\n    row = {"schema": NAME}',
     "inside a function": 'def spill(row):\n    return {"schema": PROGRESS_SCHEMA_V2}',
 }
 
@@ -237,6 +260,8 @@ READER_SHAPES = {
     "set member": 'NAMES = frozenset(("h-probe-training-progress-v2",))',
     "f-string": 'message = f"version is {PROGRESS_SCHEMA_V2}"',
     "another schema": 'row = {"schema": "h-checkpoint-seal-v1"}',
+    "annotation without a value": 'NAME: str\nrow = {"schema": NAME}',
+    "annotated other schema": 'NAME: str = "h-checkpoint-seal-v1"\nrow = {"schema": NAME}',
     "docstring": 'def f():\n    """Writes h-probe-training-progress-v2."""\n',
     "module docstring": '"""h-probe-training-progress-v2."""\nx = 1',
 }
