@@ -29,9 +29,11 @@ in strings such as ``monkeypatch.setattr`` targets, a dotted name is rewritten a
 a whole token, longest first. A dry run reports per file how many references of
 each form it would rewrite.
 
-Exit codes: 0 clean; 1 under ``--check`` while a non-excluded rewrite is pending;
-3 when only unresolved references remain (see ``path_ref_checks``); 2 for an
-invalid mapping.
+Exit codes, first match wins: 2 for an invalid mapping; 1 under ``--check`` while
+a non-excluded rewrite is pending; 3 when a non-excluded reference needs a human
+(see ``path_ref_checks``), with or without pending rewrites; otherwise 0. Without
+``--check`` pending rewrites alone do not change the exit code: a dry run that
+only reports exits 0.
 
 A reference is rewritten only as a whole token. ``tests/test_a.py`` inside
 ``src/tests/test_a.py`` or ``tests/test_a.pyc`` is a different path and is

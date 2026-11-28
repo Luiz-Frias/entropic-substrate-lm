@@ -361,7 +361,10 @@ def _stranded_root(
     top = alias.name.split(".")[0]
     if alias.asname is not None or modules[alias.name].split(".")[0] == top:
         return None
-    for other in ast.walk(tree):  # another import that keeps binding the old root
+    # Another import keeps the old root bound only where it is known to run in
+    # the module's own scope: an unconditional statement at module level. One
+    # inside a function, a class, an `if` or a `try` proves nothing here.
+    for other in getattr(tree, "body", []):
         if isinstance(other, ast.Import):
             for peer in other.names:
                 if peer is alias or peer.asname is not None or peer.name.split(".")[0] != top:

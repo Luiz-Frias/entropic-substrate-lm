@@ -90,7 +90,9 @@ def _bindings(stmt: ast.stmt, package: str, name: str) -> list[str]:
                 kinds.append("submodule" if same else "other")
     elif isinstance(stmt, ast.ImportFrom):
         for alias in stmt.names:
-            if (alias.asname or alias.name) == name:
+            if alias.name == "*":  # binds whatever its source exports: not readable here
+                kinds.append("other")
+            elif (alias.asname or alias.name) == name:
                 source = _import_source(stmt, package)
                 same = alias.name == name and source == package
                 kinds.append("submodule" if same else "other")
@@ -102,7 +104,8 @@ def ambiguous_export(layout: Layout, package: str, name: str) -> bool:
 
     An initializer that cannot be found, read or parsed is not ambiguous by
     itself, and neither is one that never binds the name (the import system then
-    binds the submodule) or binds it by importing exactly that submodule.
+    binds the submodule) or binds it by importing exactly that submodule. A star
+    import anywhere in the initializer may bind any name, so it is ambiguous.
     """
     init = package_init(package, layout)
     if init is None:
@@ -144,6 +147,20 @@ def leftover_root_reference(tree: ast.AST, top: str, modules: Mapping[str, str])
     return None
 
 
+def identities(file_module: str, modules: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Every ``(old name, new name)`` the file at this dotted name may have under the mapping.
+
+    The sweep runs after a move as well as before it, and the path alone does not
+    say which: a name that is a source is about to leave, a name that is a
+    destination came from somewhere else, and a name that is both may be either.
+    """
+    found: list[tuple[str, str]] = []
+    if file_module in modules:
+        found.append((file_module, modules[file_module]))
+    found += [(old, new) for old, new in modules.items() if new == file_module and old != new]
+    return found or [(file_module, file_module)]
+
+
 def stale_relative(
     node: ast.ImportFrom,
     file_module: str,
@@ -152,8 +169,25 @@ def stale_relative(
     modules: Mapping[str, str],
     kept: frozenset[str],
 ) -> bool:
-    """True when ``from .x import y`` reaches a different module once the mapping applies."""
+    """True when ``from .x import y`` reaches a different module once the mapping applies.
 
+    Judged under every identity the importing file may have; one broken reading is enough.
+    """
+    return any(
+        _stale_as(node, old, new, is_init=is_init, modules=modules, kept=kept)
+        for old, new in identities(file_module, modules)
+    )
+
+
+def _stale_as(
+    node: ast.ImportFrom,
+    old_file: str,
+    new_file: str,
+    *,
+    is_init: bool,
+    modules: Mapping[str, str],
+    kept: frozenset[str],
+) -> bool:
     def target(package_of_file: str) -> str | None:
         parts = package_of_file.split(".") if package_of_file else []
         if node.level - 1 > len(parts):
@@ -161,9 +195,8 @@ def stale_relative(
         base = parts[: len(parts) - (node.level - 1)]
         return ".".join([*base, *([node.module] if node.module else [])])
 
-    old_package = file_module if is_init else file_module.rpartition(".")[0]
-    moved_file = modules.get(file_module, file_module)
-    new_package = moved_file if is_init else moved_file.rpartition(".")[0]
+    old_package = old_file if is_init else old_file.rpartition(".")[0]
+    new_package = new_file if is_init else new_file.rpartition(".")[0]
     before, after = target(old_package), target(new_package)
     if before is None or after is None:
         return False

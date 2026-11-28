@@ -656,6 +656,11 @@ EXPORT_BOUND_ELSEWHERE = [
     "worker = 1\n",
     "worker: int = 1\n",
     "if True:\n    worker = 1\n",
+    # a star import may bind the name to anything: what it binds cannot be read here
+    "from .exports import *\n",
+    "from entropic_substrate.ladder.legacy.exports import *\n",
+    "from . import worker\nfrom .exports import *\n",
+    "from .exports import *\nfrom . import worker\n",
 ]
 EXPORT_IS_THE_SUBMODULE = [
     "",
@@ -730,6 +735,26 @@ def test_an_import_that_cannot_strand_a_root_reference_is_still_rewritten(
     assert report.unresolved == []
 
 
+PEER_IMPORT_ELSEWHERE = [
+    "def unrelated():\n    import entropic_substrate.ladder.other\n",
+    "class Holder:\n    import entropic_substrate.ladder.other\n",
+    "if FLAG:\n    import entropic_substrate.ladder.other\n",
+    "try:\n    import entropic_substrate.ladder.other\nexcept ImportError:\n    pass\n",
+]
+
+
+@pytest.mark.parametrize("peer", PEER_IMPORT_ELSEWHERE)
+def test_a_peer_import_that_is_not_a_module_level_statement_does_not_keep_the_root(
+    tmp_path: Path, peer: str
+) -> None:
+    """Only an unconditional import at module level is known to bind the root there."""
+    source = f"import {OLD_WORKER}\n{peer}package = entropic_substrate\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+
+
 def test_an_unaliased_import_that_keeps_its_root_binding_is_rewritten(tmp_path: Path) -> None:
     within = {f"{OLD_PKG}/worker.py": "src/entropic_substrate/ladder/fresh/worker.py"}
     source = f"import {OLD_WORKER}\npackage = entropic_substrate\n"
@@ -778,6 +803,48 @@ def test_a_relative_import_is_reported_only_when_it_stops_resolving(
     assert bool(report.unresolved) is stale
     if stale:
         assert report.unresolved[0].startswith("src/pkg/client.py:1")
+
+
+BOTH_MOVED = {
+    "src/pkg/client.py": "src/other/client.py",
+    "src/pkg/worker.py": "src/other/worker.py",
+}
+
+
+@pytest.mark.parametrize(
+    ("mapping", "source", "stale"),
+    [
+        # the importing file moved and its sibling stayed behind
+        ({"src/pkg/client.py": "src/other/client.py"}, "from . import worker\n", True),
+        ({"src/pkg/client.py": "src/other/client.py"}, "from .worker import go\n", True),
+        # both moved together
+        (BOTH_MOVED, "from . import worker\n", False),
+        (BOTH_MOVED, "from .worker import go\n", False),
+        # a file that has always been at this path
+        ({"src/pkg/unrelated.py": "src/elsewhere/unrelated.py"}, "from . import worker\n", False),
+    ],
+)
+def test_a_moved_file_swept_at_its_new_path_is_judged_by_where_it_came_from(
+    tmp_path: Path, mapping: dict[str, str], source: str, stale: bool
+) -> None:
+    """The sweep runs after the move: the importing file is found at its destination."""
+    report, after = _sweep(tmp_path, {"src/other/client.py": source}, mapping)
+    assert after["src/other/client.py"] == source
+    assert bool(report.unresolved) is stale
+    if stale:
+        assert report.unresolved[0].startswith("src/other/client.py:1")
+
+
+def test_a_path_that_is_both_a_source_and_a_destination_is_judged_both_ways(
+    tmp_path: Path,
+) -> None:
+    """`b.py` may be the old `a.py` or a file about to leave: report if either reading breaks."""
+    chain = {"src/pkg/a.py": "src/pkg/b.py", "src/pkg/b.py": "src/other/c.py"}
+    report, _ = _sweep(tmp_path, {"src/pkg/b.py": "from . import worker\n"}, chain)
+    assert len(report.unresolved) == 1
+    harmless = {"src/pkg/a.py": "src/pkg/b.py", "src/pkg/b.py": "src/pkg/c.py"}
+    report, _ = _sweep(tmp_path, {"src/pkg/b.py": "from . import worker\n"}, harmless)
+    assert report.unresolved == []
 
 
 def test_an_unmoved_namespace_subpackage_is_kept_with_its_old_package(tmp_path: Path) -> None:
