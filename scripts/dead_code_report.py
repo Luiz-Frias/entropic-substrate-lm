@@ -159,15 +159,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     chosen: Path | None = args.package
-    packages = default_packages() if chosen is None else (chosen,)
+    registered = default_packages()
+    # A package the member table registers keeps the repository as its base,
+    # whether it was named or defaulted: the files that name its entrypoints
+    # (the justfile, scripts/, tools/) live at the repository root. Any other
+    # directory is a stand-alone package and is judged from its own parent.
+    is_registered = chosen is None or chosen.resolve() in {path.resolve() for path in registered}
+    packages = registered if chosen is None else (chosen.resolve() if is_registered else chosen,)
     try:
         dead = [
             path
             for package in packages
             for path in _report(
                 package,
-                base=REPO_ROOT if chosen is None else package.parent,
-                others=[other for other in packages if other != package],
+                base=REPO_ROOT if is_registered else package.parent,
+                others=[other for other in registered if other.resolve() != package.resolve()]
+                if is_registered
+                else [],
             )
         ]
     except (OSError, SyntaxError, ValueError) as error:

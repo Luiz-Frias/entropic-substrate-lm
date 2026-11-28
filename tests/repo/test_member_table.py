@@ -235,3 +235,24 @@ def test_the_dead_code_report_covers_every_members_package() -> None:
     assert dead_code_report.default_packages() == (
         repo_paths.REPO_ROOT / "src" / "entropic_substrate",
     )
+
+
+def test_naming_a_registered_package_reports_exactly_what_the_default_run_reports(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--package src/entropic_substrate`` used to equal no flag at all, and must again.
+
+    Found in review of pull request 460: an explicit package was given its own
+    parent as the base, so the root files and folders that name entrypoints
+    (the justfile, ``scripts/``, ``tools/``) were looked for under ``src/`` and
+    two modules with live importers under ``scripts/`` were reported unreached.
+    """
+    assert dead_code_report.main([]) == 0
+    default = capsys.readouterr().out
+    for spelling in (
+        "src/entropic_substrate",
+        str(repo_paths.REPO_ROOT / "src" / "entropic_substrate"),
+    ):
+        assert dead_code_report.main(["--package", spelling]) == 0
+        assert capsys.readouterr().out == default, spelling
+    assert default.count("\n") >= 1, "the report printed nothing, so the comparison shows nothing"
