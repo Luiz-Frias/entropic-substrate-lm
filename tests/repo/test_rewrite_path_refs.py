@@ -527,6 +527,25 @@ def test_the_cli_takes_extra_source_roots_and_prints_each_form(
     assert (tmp_path / "a.py").read_text().startswith(f"import {OLD_RUNNER}")
 
 
+def test_an_import_of_only_an_unmoved_sibling_is_not_counted_as_a_rewrite(tmp_path: Path) -> None:
+    """Found in review of pull request 463. The statement is left alone on purpose, but it
+    was still counted, so ``--apply`` reported a rewrite of an unchanged file and
+    ``--check`` kept exiting 1 over a tree with nothing left to rewrite."""
+    package = {
+        "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",
+    }
+    user = "from entropic_substrate.ladder.run import stayer\n"
+    files = {
+        "src/entropic_substrate/ladder/run/__init__.py": "",
+        "src/entropic_substrate/ladder/run/stayer.py": "",
+        "user.py": user,
+    }
+    report, after = _sweep(tmp_path, files, package)
+    assert after["user.py"] == user
+    assert "user.py" not in report.rewritten, report.rewritten
+    assert report.unresolved == []
+
+
 def test_a_moved_package_does_not_carry_an_unmoved_sibling(tmp_path: Path) -> None:
     package = {
         "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",

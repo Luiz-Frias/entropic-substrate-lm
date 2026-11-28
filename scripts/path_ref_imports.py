@@ -335,7 +335,11 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
         lines = [_statement(dest, names) for dest, names in runs]
         joined = (note + "\n" + indent).join(lines)
         edits.append(_Edit(start, end, joined))
-    if module in modules:
+    # Counted only when the statement's module really changes for some name. A
+    # statement whose every name is an unmoved sibling of a moved package is left
+    # alone on purpose; counting it would report a rewrite of an unchanged file and
+    # keep `--check` red over a tree with nothing left to rewrite.
+    if module in modules and any(destination != module for destination, _names in runs):
         result.counts[FORM_FROM] += 1
     if moved_names:
         result.counts[FORM_SUBMODULE] += moved_names
