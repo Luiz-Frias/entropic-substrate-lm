@@ -329,6 +329,24 @@ Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in
 | the floor is a floor, not an equality | an equality would make every lane that adds a test edit one hub file |
 | pull request 444 is forward-ported as the bottom commit by `git cherry-pick -x 787e862e` | the standing ruling of 2026-09-22; the attribution trailer of the original message was dropped |
 
+## The vehicle
+
+The horizon was hand-conducted. It did not run through the `mass-patch-fanout` lifecycle
+engine, which the operator expected each horizon to implement through `[R, the sprint
+conductor, 2026-11-28]`; the M1 brief named no vehicle. Measured by the sprint conductor from
+the M1 session's transcript, `[R]`: no Workflow call, six subagent spawns (five Sonnet lanes
+for recon and drafting, one Opus read-only verifier for the round 3 leftovers) and one
+`pr-stack-comment-triage` skill call. The drafting lanes worked in scratch copies of the tree
+under the session's scratchpad, not in git worktrees, and handed back patches. The conductor
+applied, tested and committed every one, serially.
+
+Engine stages that therefore did not run before publish: the rotated fresh-reviewer rounds,
+the L2 gate-conformance and cross-branch integration checks, the local CodeRabbit loop, and
+the validate stage. What did run is what this file records: the conductor's mutation proofs,
+`just pc-ci`, `just check` and the live gate at each published tip, and three rounds of remote
+review by Codex and CodeRabbit. This file does not claim those stand in for the stages that
+did not run.
+
 ## Defects found on the way
 
 | defect | how it was found | what was done |
@@ -341,6 +359,7 @@ Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in
 
 - CUDA: two ported hand-off pins are skipped on a host without CUDA, by the ref's own `skipif`. They have not run in this horizon.
 - The 19 D13 source mutations the conductor did not re-run.
+- The lifecycle engine's reviewer rounds, L2 checks, local CodeRabbit loop and validate stage: they did not run, see "The vehicle".
 - The import rewriter has only been applied to copies under a temporary directory, never to this tree.
 - The new rewriter checks have only run on synthetic trees: this tree has no relative import and no ambiguous package export for them to meet.
 - CI at the published tip, the filing of the round 3 leftovers and the merge: they are later than this commit and are on Linear `FOR-1730`.
