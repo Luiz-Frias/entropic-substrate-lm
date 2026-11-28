@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -21,13 +22,15 @@ from entropic_substrate.kernel.evidence_class.resource_provenance import (
     PowerIntegrationMethod,
 )
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm
-from entropic_substrate.ladder.capture.adapters.d1_tracking import D1MetricExtractor
 from entropic_substrate.ladder.capture.records.d1_journal import read_journal
 from entropic_substrate.ladder.capture.records.d1_journal_values import JournalEventKind
 from entropic_substrate.ladder.capture.resource.resource_meter_models import (
     PositionFlopModel,
     PowerSample,
     ResourcePhase,
+)
+from entropic_substrate.ladder.capture.resource.resource_work_codec import (
+    resource_snapshot_from_mapping,
 )
 from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     D1ProductionResourceActivationFactory,
@@ -97,7 +100,7 @@ def _locations(tmp_path: Path) -> tuple[D1FreshRunLocations, Path]:
     return D1FreshRunLocations(journal, checkpoint), journal
 
 
-def test_fresh_run_records_exact_phase_work_snapshot_and_mlflow_projection(
+def test_fresh_run_records_exact_phase_work_snapshot(
     tmp_path: Path,
 ) -> None:
     plan = micro_plan(D1Arm.NONE)
@@ -146,11 +149,14 @@ def test_fresh_run_records_exact_phase_work_snapshot_and_mlflow_projection(
     final_eval = [
         event for event in read_journal(journal) if event.event_kind is JournalEventKind.EVAL
     ][-1]
-    extracted = D1MetricExtractor().extract(final_eval)
-    assert extracted is not None
-    assert extracted.metrics["d1/resource/measured/gpu_train_device_seconds"] == 1.0
-    assert extracted.metrics["d1/resource/model_estimate/cumulative_eval_flops"] == 165.0
-    assert extracted.metrics["d1/resource/measured/energy_sample_count"] == 2.0
+    journaled = resource_snapshot_from_mapping(
+        cast(dict[str, Any], final_eval.manifest["payload"])["resource_work"]
+    )
+    assert journaled.training_step == final_eval.successful_step
+    assert journaled.logical_run_id == final_eval.logical_run_id
+    assert journaled.gpu_train_device_seconds.value == 1.0  # type: ignore[union-attr]
+    assert journaled.cumulative_eval_flops.value == 165.0  # type: ignore[union-attr]
+    assert journaled.energy_sample_count == 2
 
 
 def test_fresh_default_keeps_optional_channels_as_gaps(tmp_path: Path) -> None:

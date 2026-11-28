@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -15,12 +16,14 @@ from d1_resume_fixtures import (
     resume_start,
 )
 from d1_trainer_fixtures import DeterministicTrainerClock
-from entropic_substrate.ladder.capture.adapters.d1_tracking import D1MetricExtractor
 from entropic_substrate.ladder.capture.records.d1_journal import read_journal
 from entropic_substrate.ladder.capture.records.d1_journal_values import JournalEventKind
 from entropic_substrate.ladder.capture.resource.resource_meter_models import (
     PositionFlopModel,
     ResourcePhase,
+)
+from entropic_substrate.ladder.capture.resource.resource_work_codec import (
+    resource_snapshot_from_mapping,
 )
 from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     D1ProductionResourceActivationFactory,
@@ -70,7 +73,7 @@ def _factory(timers: list[_Timer]) -> D1ProductionResourceActivationFactory:
     )
 
 
-def test_resume_restores_meter_state_and_emits_exact_snapshot_and_mlflow_values(
+def test_resume_restores_meter_state_and_emits_exact_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     timers: list[_Timer] = []
@@ -110,10 +113,13 @@ def test_resume_restores_meter_state_and_emits_exact_snapshot_and_mlflow_values(
         for event in read_journal(case.journal_path)
         if event.event_kind is JournalEventKind.EVAL
     ][-1]
-    extracted = D1MetricExtractor().extract(final_eval)
-    assert extracted is not None
-    assert extracted.metrics["d1/resource/measured/gpu_eval_device_seconds"] == 0.75
-    assert extracted.metrics["d1/resource/model_estimate/cumulative_train_flops"] == 46.0
+    journaled = resource_snapshot_from_mapping(
+        cast(dict[str, Any], final_eval.manifest["payload"])["resource_work"]
+    )
+    assert journaled.training_step == final_eval.successful_step
+    assert journaled.logical_run_id == final_eval.logical_run_id
+    assert journaled.gpu_eval_device_seconds.value == 0.75  # type: ignore[union-attr]
+    assert journaled.cumulative_train_flops.value == 46.0  # type: ignore[union-attr]
 
 
 def test_failed_resumed_train_is_timed_without_modeling_a_complete_step(

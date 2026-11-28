@@ -327,18 +327,24 @@ _REPO_ROOT = repo_paths.REPO_ROOT
 _D1_MARKER = "# D1-MUST-FAIL"
 _H_EXTRACTOR_MARKER = "# H-MUST-FAIL"
 _LEGACY_EXTRACTOR_MARKER = "# LEGACY-MUST-FAIL"
-_D1_OBSERVER_MARKER = "# D1-OBSERVER-MUST-FAIL"
 _TYPING_FIXTURE = """
 from pathlib import Path
 
 from entropic_substrate.ladder.capture.adapters.composite import build_sink_for_run
-from entropic_substrate.ladder.capture.adapters.d1_observability import D1MlflowObserver
-from entropic_substrate.ladder.capture.adapters.d1_tracking import D1MetricExtractor
 from entropic_substrate.ladder.capture.ports.run_descriptor import (
+    ExtractedMetrics,
     LegacyMetricExtractor,
     TrackingRunDescriptor,
 )
+from entropic_substrate.ladder.capture.records.d1_journal_values import D1JournalEvent
 from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtractor
+
+
+class JournalEventExtractor:
+    # Typed on the D1 journal event, not on a record mapping: the shape D1MetricExtractor had.
+    def extract(self, event: D1JournalEvent) -> ExtractedMetrics | None:
+        return None
+
 
 descriptor = TrackingRunDescriptor(run_name="r", tiny=True, params={}, tags={})
 results = Path("results.jsonl")
@@ -351,16 +357,13 @@ legacy_sink = build_sink_for_run(
     descriptor, results_path=results, metric_extractor=legacy_extractor
 )
 default_sink = build_sink_for_run(descriptor, results_path=results)
-d1_extractor = D1MetricExtractor()
+d1_extractor = JournalEventExtractor()
 d1_sink = build_sink_for_run(
     descriptor, results_path=results, metric_extractor=d1_extractor  # D1-MUST-FAIL
 )
 # Direct-call negatives: H and Legacy extractors cannot accept non-mapping inputs
 h_extract_bad = h_extractor.extract("x")  # H-MUST-FAIL
 legacy_extract_bad = legacy_extractor.extract(1)  # LEGACY-MUST-FAIL
-# D1MlflowObserver with incompatible extractor
-d1_observer_bad = D1MlflowObserver(sink=default_sink, extractor=h_extractor)  # D1-OBSERVER-MUST-FAIL
-d1_observer_ok = D1MlflowObserver(sink=default_sink, extractor=d1_extractor)
 
 """
 
@@ -368,12 +371,14 @@ d1_observer_ok = D1MlflowObserver(sink=default_sink, extractor=d1_extractor)
 def test_door_rejects_the_d1_extractor_and_admits_the_h_and_legacy_ones(
     tmp_path: Path,
 ) -> None:
-    """The narrowed extractor signatures are type errors at the four wrong-input sites.
+    """The narrowed extractor signatures are type errors at the three wrong-input sites.
 
-    FOR-1569: ``build_sink_for_run(metric_extractor=D1MetricExtractor())``, a direct
-    ``extract`` call on the H and legacy extractors with a non-mapping, and a
-    ``D1MlflowObserver`` built with the H extractor. The controls (H, legacy and
-    default through the door, the D1 extractor through the observer) must stay clean.
+    FOR-1569: ``build_sink_for_run`` given an extractor typed on the D1 journal event, and a
+    direct ``extract`` call on the H and legacy extractors with a non-mapping. The controls
+    (H, legacy and default through the door) must stay clean. (D22 2026-11-27: the real
+    ``D1MetricExtractor`` and the fourth site, ``D1MlflowObserver`` built with the H
+    extractor, were deleted; the fixture now carries a journal-event-typed stand-in so the
+    door negative keeps its subject.)
 
     Run by the venv-pinned checker ``just typecheck`` uses, from the repo root so
     the repo's basedpyright config applies and ``entropic_substrate`` resolves
@@ -391,7 +396,6 @@ def test_door_rejects_the_d1_extractor_and_admits_the_h_and_legacy_ones(
                 _D1_MARKER,
                 _H_EXTRACTOR_MARKER,
                 _LEGACY_EXTRACTOR_MARKER,
-                _D1_OBSERVER_MARKER,
             ]
         )
     ]
@@ -410,8 +414,8 @@ def test_door_rejects_the_d1_extractor_and_admits_the_h_and_legacy_ones(
         for item in report["generalDiagnostics"]
     ]
     assert report["summary"]["filesAnalyzed"] == 1
-    # Expect exactly 4 reportArgumentType diagnostics, one per MUST-FAIL marker
-    assert len(diagnostics) == 4, (diagnostics, result.stderr)
+    # Expect exactly 3 reportArgumentType diagnostics, one per MUST-FAIL marker
+    assert len(diagnostics) == 3, (diagnostics, result.stderr)
     assert all(rule == "reportArgumentType" for rule, _ in diagnostics), (
         diagnostics,
         result.stderr,

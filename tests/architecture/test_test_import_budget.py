@@ -11,9 +11,10 @@ distinct importer-to-provider edges and must EQUAL the live count: adding an
 edge fails, and so does removing one without lowering the budget, so the
 number can only walk down: 387 edges onto 94 provider modules, plus 6 sites
 where a ``tests/support`` module imports a test module, which inverts the
-intended direction. Two spellings are banned outright because the move to
-folders removed every instance: relative imports between test modules and
-bare ``import test_x``.
+intended direction. RETRACTED 2026-11-27 (D22): measured 385 edges onto 93 providers
+after the unwired-path deletions removed test files and their importers. Two spellings
+are banned outright because the move to folders removed every instance: relative imports
+between test modules and bare ``import test_x``.
 """
 
 from __future__ import annotations
@@ -28,8 +29,8 @@ import repo_paths
 
 pytestmark = pytest.mark.unit
 
-EDGE_BUDGET = 387
-PROVIDER_BUDGET = 94
+EDGE_BUDGET = 385
+PROVIDER_BUDGET = 93
 SUPPORT_SITE_BUDGET = 6
 
 

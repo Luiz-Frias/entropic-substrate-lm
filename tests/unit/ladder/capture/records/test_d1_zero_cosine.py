@@ -101,24 +101,6 @@ def test_gap_payload_refuses_unknown_or_invalid_counts(mutation: dict[str, objec
         parse_quality(quality)
 
 
-def test_tracking_preserves_gap_counts_without_emitting_numeric_cosine() -> None:
-    from tests.unit.ladder.capture.adapters.test_d1_tracking import _event
-
-    from entropic_substrate.ladder.capture.adapters.d1_tracking import D1MetricExtractor
-
-    event = _event()
-    payload = dict(event.manifest["payload"])
-    payload["quality"] = {
-        "numerical_rank": 0,
-        "online_positions": 24,
-        "mean_pairwise_cosine_distance": D1CosineGap(24, 24).manifest,
-    }
-    observed = D1MetricExtractor().extract(replace(event, payload=payload))
-    assert observed is not None
-    assert not any(key.endswith("/mean_pairwise_cosine_distance") for key in observed.metrics)
-    assert observed.metrics["d1/diagnostic_gap/undefined_zero_norm/affected_positions"] == 24.0
-
-
 def test_analysis_retains_gap_population_while_admitting_other_metrics(tmp_path: Path) -> None:
     from tests.unit.ladder.capture.custody.test_d1_analysis_capture import _analysis_case
 

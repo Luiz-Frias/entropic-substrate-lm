@@ -12,8 +12,9 @@ constructs :class:`~entropic_substrate.ladder.capture.adapters.jsonl.JsonlSink`
 and :class:`~entropic_substrate.ladder.capture.adapters.mlflow.MlflowSink`.
 Together with :class:`~entropic_substrate.ladder.capture.ports.run_descriptor.TrackingRunDescriptor`
 it is the run-descriptor door (``kind: door``, ``frozen_after: p3b``) -- the
-single construction seam every later phase (p8's ``d1_tracking_descriptor``
-included) consumes.
+single construction seam every later phase consumes. (RETRACTED 2026-11-27, D22: p8's
+``d1_tracking_descriptor``, once named here as a consumer, was deleted; it had no
+production caller.)
 
 **Cycle note:** ``build_sink_for_run`` reads ``mlflow_enabled``,
 ``MLFLOW_TRACKING_ENV``, ``MLFLOW_EXPERIMENT_ENV`` and the default experiment

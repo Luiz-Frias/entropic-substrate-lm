@@ -1144,7 +1144,9 @@ def test_p2_one_module_in_all_three_import_forms_and_a_patch_target_is_found() -
     report = _live_dry_run(MOVED_OLD, MOVED_NEW)
     assert report.unresolved == []
     forms = _by_form(report)
-    assert forms == {"import": 1, "from": 6, "from-submodule": 2, "dotted": 3}
+    # RE-MEASURED 2026-11-28: "from" was 6 until the D22 deletions removed one importer
+    # (the test of a deleted analysis module).
+    assert forms == {"import": 1, "from": 5, "from-submodule": 2, "dotted": 3}
 
 
 def test_p2_applying_to_a_copy_of_the_referencing_files_leaves_no_old_name(

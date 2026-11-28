@@ -100,7 +100,7 @@ from entropic_substrate.ladder.run.construction.d1_r2_runtime_composition import
     D1BoundR2CheckpointSync,
 )
 from entropic_substrate.ladder.run.h_runpod_transport import _object as h_runpod_object
-from entropic_substrate.ladder.run.provider import d1_build_cloud_adapter, d1_runpod_adapter
+from entropic_substrate.ladder.run.provider import d1_runpod_adapter
 from entropic_substrate.ladder.run.trainer.d1_evaluation_codec import (
     D1EvaluationCodecError,
     parse_d1_evaluation,
@@ -218,15 +218,6 @@ _NEG_INFINITY = '{"schema_version":-Infinity}'
 _OVERFLOW = '{"schema_version":1e999}'
 
 
-def _build_cloud_metadata(payload: str) -> object:
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "metadata.json"
-        path.write_text(payload, encoding="utf-8")
-        return d1_build_cloud_adapter._metadata(  # pyright: ignore[reportPrivateUsage]
-            path, subject="image"
-        )
-
-
 _TEXT_DECODERS: list[tuple[str, Callable[[str], object], type[Exception]]] = [
     ("checkpoint", parse_campaign_checkpoint, D1CampaignCheckpointError),
     (
@@ -245,11 +236,6 @@ _TEXT_DECODERS: list[tuple[str, Callable[[str], object], type[Exception]]] = [
         D1CaptureFinalizeRequestError,
     ),
     ("custody", parse_d1_finalized_cell_custody, D1FinalizedCellCustodyError),
-    (
-        "build_cloud",
-        lambda payload: _build_cloud_metadata(payload),
-        D1OperatorTransportError,
-    ),
     (
         "runpod",
         lambda payload: d1_runpod_adapter._decode(  # pyright: ignore[reportPrivateUsage]

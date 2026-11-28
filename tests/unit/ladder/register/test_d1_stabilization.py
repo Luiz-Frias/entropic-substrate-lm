@@ -69,7 +69,6 @@ def test_retired_dead_modules_are_not_importable(module_path: str) -> None:
     "module_path",
     [
         "entropic_substrate.kernel.identity.d1_primitives",
-        "entropic_substrate.ladder.register.d1",
     ],
 )
 def test_retired_width_only_encoder_contract_is_absent(module_path: str) -> None:
