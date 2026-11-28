@@ -152,6 +152,8 @@ def _bound_names(node: ast.AST) -> set[str]:
 
 
 def _is_schema(node: ast.AST | None, names: set[str]) -> bool:
+    if isinstance(node, ast.NamedExpr):  # ``(NAME := value)`` evaluates to its value
+        return _is_schema(node.value, names)
     return (
         (isinstance(node, ast.Name) and node.id in names)
         or (isinstance(node, ast.Attribute) and node.attr == CONSTANT)
@@ -238,6 +240,9 @@ WRITER_SHAPES = {
     "annotated bound literal": 'NAME: str = "h-probe-training-progress-v2"\nrow = dict(schema=NAME)',
     "annotated subscript": 'row["schema"]: str = PROGRESS_SCHEMA_V2',
     "walrus bound name": 'if (NAME := PROGRESS_SCHEMA_V2):\n    row = {"schema": NAME}',
+    # Found in review round 3: the walrus itself as the value, with no later use of the name.
+    "walrus as the value": 'row = {"schema": (NAME := PROGRESS_SCHEMA_V2)}',
+    "walrus as a keyword value": "row = dict(schema=(NAME := PROGRESS_SCHEMA_V2))",
     "inside a function": 'def spill(row):\n    return {"schema": PROGRESS_SCHEMA_V2}',
 }
 
