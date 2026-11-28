@@ -21,6 +21,13 @@ Usage:
     python scripts/suite_stages.py pre-commit       # the hook: staged scope
     python scripts/suite_stages.py post-commit
     python scripts/suite_stages.py pre-push
+    python scripts/suite_stages.py table            # this tree's table, as JSON
+
+The folders come from ``scripts/member_table.py``, and the table TRAVELS with
+the tree: a commit exported for a stage is judged by the table of that commit,
+read by running the export's own copy of this script (``table``). A stack that
+spans a layout change is then judged commit by commit, each by its own layout,
+instead of every commit by the layout of whichever checkout ran the hook.
 
 The post-commit stage runs against a throwaway ``git worktree`` of the commit
 in a temp directory, never the live tree, which may already hold the next
@@ -42,10 +49,13 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import member_table
+from member_table import Member
+
 RECORD_DIR_NAME = "suite-records"
 TREE_HEX = 40
-# Folders no local stage runs: they need the live MLflow stack, which only
-# `just ship-it-full` (scripts/run_container_test.sh) brings up.
+# The kind no local stage runs, for any member: it needs the live MLflow stack,
+# which only the full gate (scripts/run_container_test.sh) brings up.
 FULL_TIER_ONLY = ("live",)
 # tests/suite_lock.py exits pytest with this (sysexits EX_TEMPFAIL) when another
 # session holds the host suite lock. It is "try again", not a verdict on the tree.
@@ -71,17 +81,140 @@ class Record:
     summary: str
 
 
-STAGES: dict[str, Stage] = {
-    "pre-commit": Stage(("tests/unit",), "not slow"),
-    "post-commit": Stage(
-        ("tests/repo", "tests/integration", "tests/architecture", "tests/e2e", "tests/fault"),
-        "not slow",
-    ),
-    "pre-push": Stage(("tests/unit", "tests/e2e"), None),
-    "post-ship": Stage(
-        ("tests/repo", "tests/integration", "tests/architecture", "tests/fault"), None
-    ),
-}
+def stage_table(*, members: Sequence[Member] = member_table.MEMBERS) -> dict[str, Stage]:
+    """Each stage as KINDS of test, resolved to the tier folders of ``members``.
+
+    The folders come from scripts/member_table.py, never from a literal here:
+    a member added there is selected by every stage that runs its kinds.
+    tests/repo/test_member_table.py proves that with a member that does not
+    exist yet, because a re-hardcoded table passes every pin on today's layout.
+    """
+
+    def tiers(*kinds: str) -> tuple[str, ...]:
+        return member_table.tier_paths(*kinds, members=members)
+
+    return {
+        "pre-commit": Stage(tiers("unit"), "not slow"),
+        "post-commit": Stage(
+            tiers("repo", "integration", "architecture", "e2e", "fault"), "not slow"
+        ),
+        "pre-push": Stage(tiers("unit", "e2e"), None),
+        "post-ship": Stage(tiers("repo", "integration", "architecture", "fault"), None),
+    }
+
+
+STAGES: dict[str, Stage] = stage_table()
+
+TABLE_SCHEMA = "suite-stage-table-v1"
+
+
+def table_document(*, members: Sequence[Member] = member_table.MEMBERS) -> dict[str, object]:
+    """This tree's stage table as plain data: what ``table`` prints."""
+    return {
+        "schema": TABLE_SCHEMA,
+        "source_roots": [member.source_root for member in members],
+        "stages": {
+            name: {"paths": list(stage.paths), "marker": stage.marker}
+            for name, stage in stage_table(members=members).items()
+        },
+    }
+
+
+class StageTableError(RuntimeError):
+    """A commit's own stage table could not be read, or does not define the stage."""
+
+
+@dataclass(frozen=True)
+class ExportTable:
+    """One stage as an exported commit defines it, and where its source lives.
+
+    ``travelled`` is False when the commit predates the travelling table: it
+    carries no ``table`` command, so the checkout that ran the hook judged it
+    with its own table. That is the behaviour every commit had before, named.
+    """
+
+    stage: Stage
+    source_roots: tuple[str, ...]
+    travelled: bool
+
+
+def _strings(value: object, *, what: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        message = f"{what} is not a list of non-empty strings: {value!r}"
+        raise StageTableError(message)
+    return tuple(value)
+
+
+def decode_table(text: str, stage_name: str) -> ExportTable:
+    """Decode ``table`` output strictly; anything unexpected is refused, never guessed."""
+    try:
+        loaded = json.loads(text)
+    except ValueError as error:
+        message = f"stage table is not JSON: {error}"
+        raise StageTableError(message) from error
+    if not isinstance(loaded, dict) or set(loaded) != {"schema", "source_roots", "stages"}:
+        message = f"stage table has unexpected keys: {sorted(loaded) if isinstance(loaded, dict) else type(loaded).__name__}"
+        raise StageTableError(message)
+    if loaded["schema"] != TABLE_SCHEMA:
+        message = f"stage table schema is {loaded['schema']!r}, this reader knows {TABLE_SCHEMA!r}"
+        raise StageTableError(message)
+    stages = loaded["stages"]
+    if not isinstance(stages, dict) or stage_name not in stages:
+        message = f"stage table does not define the stage {stage_name!r}"
+        raise StageTableError(message)
+    entry = stages[stage_name]
+    if not isinstance(entry, dict) or set(entry) != {"paths", "marker"}:
+        message = f"stage {stage_name!r} has unexpected keys"
+        raise StageTableError(message)
+    marker = entry["marker"]
+    if marker is not None and not isinstance(marker, str):
+        message = f"stage {stage_name!r} marker is neither a string nor null"
+        raise StageTableError(message)
+    paths = _strings(entry["paths"], what=f"stage {stage_name!r} paths")
+    if not paths:
+        message = f"stage {stage_name!r} selects no folder"
+        raise StageTableError(message)
+    return ExportTable(
+        Stage(paths, marker), _strings(loaded["source_roots"], what="source_roots"), travelled=True
+    )
+
+
+TABLE_COMMAND = "table"
+ARGPARSE_USAGE_EXIT = 2
+
+
+def export_table(export: Path, stage_name: str) -> ExportTable:
+    """The stage as the exported commit's OWN table defines it.
+
+    Runs the export's copy of this script. A commit with no such script, or
+    whose script does not know ``table`` (argparse refuses the choice with
+    exit 2), predates the travelling table and is judged by this checkout's
+    table. Any other failure is the commit's own table failing to load, which
+    is a defect of that commit and raises.
+    """
+    script = export / "scripts" / "suite_stages.py"
+    here = ExportTable(
+        STAGES[stage_name],
+        tuple(member.source_root for member in member_table.MEMBERS),
+        travelled=False,
+    )
+    if not script.is_file():
+        return here
+    done = subprocess.run(  # nosec B603 -- this interpreter, the export's own stage script
+        [sys.executable, str(script), TABLE_COMMAND],
+        cwd=export,
+        env=_clean_env(),
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode == ARGPARSE_USAGE_EXIT and "invalid choice" in done.stderr:
+        return here
+    if done.returncode != 0:
+        tail = (done.stderr.strip().splitlines() or ["no output"])[-1]
+        message = f"the commit's stage table failed to load (exit {done.returncode}): {tail}"
+        raise StageTableError(message)
+    return decode_table(done.stdout, stage_name)
 
 
 # --- the commit stage is scoped by path ------------------------------------
@@ -94,56 +227,70 @@ STAGES: dict[str, Stage] = {
 # paths name. What it leaves out is NOT moved to post-commit (git waits for
 # that hook, so the wall time would come straight back); it runs, in full and
 # blocking, at pre-push.
-PACKAGE_ROOT = "src/entropic_substrate"
-UNIT_ROOT = "tests/unit"
-FULL_UNIT = (UNIT_ROOT,)
+# The mirrored pairs are member_table.mirrors(): each member's package and the
+# unit tier that mirrors it. FULL_UNIT is the unit tier of every member.
+FULL_UNIT = member_table.tier_paths("unit")
 SCOPE_DEPTH = 2
 # Paths that add nothing to the commit stage: a later stage owns them, or no
 # fast unit test is expected to depend on them. Anything not named here and
-# not under the two mirrored roots WIDENS to the whole unit folder, so a new
-# top-level path is tested in full until someone classifies it.
-DEFERRED_PREFIXES = (
+# not under a mirrored root WIDENS to every unit folder, so a new top-level
+# path is tested in full until someone classifies it.
+DEFERRED_ROOTS = (
     "docs/",
     "scripts/",
     "tools/",
     "notebooks/",
     "references/",
     ".github/",
-    "tests/repo/",
-    "tests/integration/",
-    "tests/architecture/",
-    "tests/e2e/",
-    "tests/fault/",
-    "tests/live/",
 )
 DEFERRED_NAMES = frozenset({"justfile", ".pre-commit-config.yaml", "LICENSE", ".gitignore"})
 
 
-def _is_deferred(path: str) -> bool:
-    return path in DEFERRED_NAMES or path.endswith(".md") or path.startswith(DEFERRED_PREFIXES)
+def deferred_prefixes(*, members: Sequence[Member] = member_table.MEMBERS) -> tuple[str, ...]:
+    """The fixed roots, then every member's tier folder that is not a unit tier."""
+    later = tuple(kind for kind in member_table.KINDS if kind != "unit")
+    return (
+        *DEFERRED_ROOTS,
+        *(f"{path}/" for path in member_table.tier_paths(*later, members=members)),
+    )
 
 
-def _mirror(path: str, *, root: Path) -> str | None:
+DEFERRED_PREFIXES = deferred_prefixes()
+
+
+def _is_deferred(path: str, *, prefixes: tuple[str, ...]) -> bool:
+    return path in DEFERRED_NAMES or path.endswith(".md") or path.startswith(prefixes)
+
+
+def _mirror(path: str, *, root: Path, members: Sequence[Member]) -> str | None:
     """The deepest existing unit folder covering ``path``, or None to widen."""
-    for base in (PACKAGE_ROOT, UNIT_ROOT):
-        if not path.startswith(base + "/"):
-            continue
-        folders = path[len(base) + 1 :].split("/")[:-1][:SCOPE_DEPTH]
-        while folders and not (root / UNIT_ROOT / "/".join(folders)).is_dir():
-            folders.pop()
-        return f"{UNIT_ROOT}/{'/'.join(folders)}" if folders else None
+    for package, unit in member_table.mirrors(members=members):
+        for base in (package, unit):
+            if not path.startswith(base + "/"):
+                continue
+            folders = path[len(base) + 1 :].split("/")[:-1][:SCOPE_DEPTH]
+            while folders and not (root / unit / "/".join(folders)).is_dir():
+                folders.pop()
+            return f"{unit}/{'/'.join(folders)}" if folders else None
     return None
 
 
-def unit_scope(changed: Iterable[str], *, root: Path) -> tuple[str, ...]:
-    """The unit folders a change set names: sorted, never nested, () for none."""
+def unit_scope(
+    changed: Iterable[str], *, root: Path, members: Sequence[Member] = member_table.MEMBERS
+) -> tuple[str, ...]:
+    """The unit folders a change set names: sorted, never nested, () for none.
+
+    A path no mirror covers widens to the unit tier of EVERY member, not only
+    its own: a member's package is imported by the members above it.
+    """
+    prefixes = deferred_prefixes(members=members)
     chosen: set[str] = set()
     for path in changed:
-        if _is_deferred(path):
+        if _is_deferred(path, prefixes=prefixes):
             continue
-        folder = _mirror(path, root=root)
+        folder = _mirror(path, root=root, members=members)
         if folder is None:
-            return FULL_UNIT
+            return member_table.tier_paths("unit", members=members)
         chosen.add(folder)
     return tuple(
         sorted(
@@ -335,10 +482,20 @@ def _live_trees(repo: Path) -> set[str]:
     return {_git(repo, "rev-parse", ref) for ref in [*heads, "HEAD^{tree}"]}
 
 
-def run_stage(stage: Stage, *, cwd: Path, src: Path) -> tuple[bool | None, str]:
-    """Run one stage's tests in ``cwd`` against the package under ``src``."""
+def source_paths(root: Path, source_roots: Sequence[str] | None = None) -> tuple[Path, ...]:
+    """Every member's source root under ``root`` (this checkout's table by default)."""
+    roots = (
+        tuple(member.source_root for member in member_table.MEMBERS)
+        if source_roots is None
+        else tuple(source_roots)
+    )
+    return tuple(root / source for source in roots)
+
+
+def run_stage(stage: Stage, *, cwd: Path, sources: Sequence[Path]) -> tuple[bool | None, str]:
+    """Run one stage's tests in ``cwd`` against the packages under ``sources``."""
     env = _clean_env()
-    env["PYTHONPATH"] = str(src)
+    env["PYTHONPATH"] = os.pathsep.join(str(source) for source in sources)
     done = subprocess.run(  # nosec B603 -- this interpreter, fixed pytest argv
         [sys.executable, "-m", "pytest", *pytest_argv(stage), "-p", "no:cacheprovider"],
         cwd=cwd,
@@ -381,18 +538,27 @@ def link_dvc_data(repo: Path, export: Path) -> list[str]:
 
 def export_run(
     repo: Path,
-    stage: Stage,
+    stage_name: str,
     commit: str,
     *,
     run: Callable[..., tuple[bool | None, str]] = run_stage,
 ) -> tuple[bool | None, str]:
-    """Run a stage against a throwaway worktree of ``commit``."""
+    """Run a stage against a throwaway worktree of ``commit``, by that commit's table."""
     scratch = Path(tempfile.mkdtemp(prefix="suite-export-"))
     export = scratch / "tree"
     try:
         _git(repo, "worktree", "add", "--detach", str(export), commit)
+        try:
+            table = export_table(export, stage_name)
+        except StageTableError as error:
+            return False, f"{stage_name} not run for {commit[:12]}: {error}"
+        if not table.travelled:
+            _say(
+                f"{commit[:12]} predates the travelling stage table; "
+                f"{stage_name} is judged by this checkout's table"
+            )
         link_dvc_data(repo, export)
-        return run(stage, cwd=export, src=export / "src")
+        return run(table.stage, cwd=export, sources=source_paths(export, table.source_roots))
     finally:
         subprocess.run(  # nosec B603 B607 -- git from PATH by design, fixed argv
             ["git", "worktree", "remove", "--force", str(export)],
@@ -423,7 +589,7 @@ def run_in_export(
     # could file commit B's result under commit A's tree if HEAD moved between.
     commit = _git(repo, "rev-parse", f"{commit or 'HEAD'}^{{commit}}")
     tree = _git(repo, "rev-parse", f"{commit}^{{tree}}")
-    passed, summary = export_run(repo, STAGES[stage_name], commit, run=run)
+    passed, summary = export_run(repo, stage_name, commit, run=run)
     record = Record(tree, stage_name, bool(passed), summary)
     # A lock refusal is not a result: leave the record ABSENT so the next
     # post-commit or pre-push runs the stage, instead of a failed record that
@@ -456,9 +622,9 @@ def push_gate(repo: Path, commits: Sequence[str], *, full_for: Sequence[str]) ->
             continue
         done.add(tree_of[commit])
         if commit == head and clean:
-            passed, summary = run_stage(STAGES["pre-push"], cwd=repo, src=repo / "src")
+            passed, summary = run_stage(STAGES["pre-push"], cwd=repo, sources=source_paths(repo))
         else:
-            passed, summary = export_run(repo, STAGES["pre-push"], commit)
+            passed, summary = export_run(repo, "pre-push", commit)
         _say(f"pre-push unit + e2e for {commit[:12]}: {summary}")
         if not passed:
             return False
@@ -490,11 +656,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("pre-commit")
     commands.add_parser("post-commit")
     commands.add_parser("pre-push")
+    commands.add_parser(TABLE_COMMAND)
     args = parser.parse_args(argv)
+    if args.command == TABLE_COMMAND:
+        # No git here: the table is a property of this file's tree, wherever it sits.
+        print(json.dumps(table_document(), indent=2))
+        return 0
     repo = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel"))
 
     if args.command == "run":
-        passed, summary = run_stage(STAGES[args.stage], cwd=repo, src=repo / "src")
+        passed, summary = run_stage(STAGES[args.stage], cwd=repo, sources=source_paths(repo))
         _say(f"{args.stage}: {summary}")
         return 0 if passed else 1
 
@@ -504,7 +675,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if stage is None:
             _say("pre-commit: no staged path maps to tests/unit; pre-push runs it in full")
             return 0
-        passed, summary = run_stage(stage, cwd=repo, src=repo / "src")
+        passed, summary = run_stage(stage, cwd=repo, sources=source_paths(repo))
         _say(f"pre-commit [{' '.join(scope)}]: {summary}")
         return 0 if passed else 1
 

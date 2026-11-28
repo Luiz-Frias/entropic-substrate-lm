@@ -1,0 +1,237 @@
+"""Teeth for ``scripts/member_table.py``: one table of where each member lives.
+
+Four scripts used to spell the layout out themselves: the stage driver
+(``tests/<tier>`` and ``src/entropic_substrate``), the ship scope guard (its
+path patterns), the dead-code report (its package) and the logger smoke (whose
+registry test globbed ``src``). The platform refactor turns one package into a
+workspace of members, each with its own source root and tests root. A script
+that keeps its own literal then runs, guards or reports on a layout that is
+gone, with nothing red.
+
+Two hazards are pinned here. The table must be TRUE (every row names
+directories that exist, and no tier folder exists that a row does not
+declare), and each script must DERIVE from it: handed a second member, its
+table grows by that member's paths. A script that re-hardcodes its constant
+still passes every pin on today's one-member layout, so the derivation is
+tested with a member that does not exist yet.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import dead_code_report
+import member_table
+import pytest
+import ship_scope
+import suite_stages as stages
+
+import repo_paths
+
+pytestmark = pytest.mark.unit
+
+RESIDUE = member_table.MEMBERS[0]
+KERNEL = member_table.Member(
+    name="entropic-kernel",
+    source_root="packages/entropic-kernel/src",
+    import_roots=("entropic_kernel",),
+    tests_root="packages/entropic-kernel/tests",
+    kinds=("unit", "live"),
+)
+BOTH = (RESIDUE, KERNEL)
+
+
+# --- the table is true -------------------------------------------------------
+
+
+def test_today_there_is_one_member_and_it_is_the_whole_package() -> None:
+    assert member_table.MEMBERS == (
+        member_table.Member(
+            name="residue",
+            source_root="src",
+            import_roots=("entropic_substrate",),
+            tests_root="tests",
+            kinds=("unit", "repo", "integration", "architecture", "e2e", "fault", "live"),
+        ),
+    )
+
+
+def test_member_names_roots_and_import_roots_are_unique() -> None:
+    members = member_table.MEMBERS
+    assert len({member.name for member in members}) == len(members)
+    assert len({member.tests_root for member in members}) == len(members)
+    packages = member_table.package_dirs()
+    assert len(set(packages)) == len(packages)
+
+
+def test_every_declared_directory_exists() -> None:
+    declared = [*member_table.package_dirs(), *member_table.tier_paths(*member_table.KINDS)]
+    assert [path for path in declared if not (repo_paths.REPO_ROOT / path).is_dir()] == []
+
+
+def test_every_declared_kind_is_in_the_closed_vocabulary() -> None:
+    for member in member_table.MEMBERS:
+        assert set(member.kinds) <= set(member_table.KINDS), member.name
+        assert len(set(member.kinds)) == len(member.kinds), member.name
+
+
+def test_no_folder_under_a_tests_root_is_undeclared() -> None:
+    """A new tier folder that no row declares is a folder no stage can select."""
+    undeclared = [
+        f"{member.tests_root}/{folder.name}"
+        for member in member_table.MEMBERS
+        for folder in sorted((repo_paths.REPO_ROOT / member.tests_root).iterdir())
+        if folder.is_dir()
+        and not folder.name.startswith((".", "__"))
+        and folder.name not in (*member.kinds, *member_table.NON_TEST_DIRS)
+    ]
+    assert undeclared == []
+
+
+# --- the pure helpers --------------------------------------------------------
+
+
+def test_tier_paths_are_ordered_by_member_then_by_the_kinds_asked_for() -> None:
+    assert member_table.tier_paths("unit", "e2e") == ("tests/unit", "tests/e2e")
+    assert member_table.tier_paths("unit", "repo", "live", members=BOTH) == (
+        "tests/unit",
+        "tests/repo",
+        "tests/live",
+        "packages/entropic-kernel/tests/unit",
+        "packages/entropic-kernel/tests/live",
+    )
+
+
+def test_a_kind_outside_the_vocabulary_is_refused_not_dropped() -> None:
+    with pytest.raises(ValueError, match=r"^unknown test kind: 'smoke'$"):
+        member_table.tier_paths("unit", "smoke")
+
+
+def test_package_dirs_and_mirrors_pair_each_package_with_its_unit_folder() -> None:
+    assert member_table.package_dirs(members=BOTH) == (
+        "src/entropic_substrate",
+        "packages/entropic-kernel/src/entropic_kernel",
+    )
+    assert member_table.mirrors(members=BOTH) == (
+        ("src/entropic_substrate", "tests/unit"),
+        ("packages/entropic-kernel/src/entropic_kernel", "packages/entropic-kernel/tests/unit"),
+    )
+
+
+def test_a_member_without_a_unit_tier_has_no_mirror() -> None:
+    bare = member_table.Member(
+        "spec-only", "packages/spec/src", ("spec",), "packages/spec/tests", ()
+    )
+    assert member_table.mirrors(members=(bare,)) == ()
+
+
+def test_module_files_name_both_spellings_of_a_dotted_module() -> None:
+    assert member_table.module_files("entropic_kernel.runtime.logging", members=BOTH) == (
+        "packages/entropic-kernel/src/entropic_kernel/runtime/logging.py",
+        "packages/entropic-kernel/src/entropic_kernel/runtime/logging/__init__.py",
+    )
+    # A bare import root can be a module file or a package. The second member's
+    # root is used on purpose: tests/architecture/test_no_old_prefix.py reads a
+    # string naming the first root followed by a dotted segment as a retired address.
+    assert member_table.module_files("entropic_kernel", members=BOTH) == (
+        "packages/entropic-kernel/src/entropic_kernel.py",
+        "packages/entropic-kernel/src/entropic_kernel/__init__.py",
+    )
+    assert member_table.module_files("torch.nn", members=BOTH) == ()
+
+
+# --- each script derives from the table --------------------------------------
+
+
+def test_the_stage_table_grows_by_a_new_members_tiers() -> None:
+    table = stages.stage_table(members=BOTH)
+    assert table["pre-commit"] == stages.Stage(
+        ("tests/unit", "packages/entropic-kernel/tests/unit"), "not slow"
+    )
+    assert table["pre-push"].paths == (
+        "tests/unit",
+        "tests/e2e",
+        "packages/entropic-kernel/tests/unit",
+    )
+    assert "packages/entropic-kernel/tests/live" not in {
+        path for stage in table.values() for path in stage.paths
+    }, "the live tier belongs to the full gate only, for every member"
+    assert stages.STAGES == stages.stage_table()
+
+
+def test_the_commit_scope_mirrors_a_new_members_package() -> None:
+    root = repo_paths.REPO_ROOT
+    kernel_file = "packages/entropic-kernel/src/entropic_kernel/codec/x.py"
+    # No such folder exists yet, so the scope widens to that member's whole
+    # unit tier, never to nothing and never to another member's tests.
+    assert stages.unit_scope([kernel_file], root=root, members=BOTH) == (
+        "tests/unit",
+        "packages/entropic-kernel/tests/unit",
+    )
+    assert (
+        stages.unit_scope(
+            ["packages/entropic-kernel/tests/live/test_x.py"], root=root, members=BOTH
+        )
+        == ()
+    )
+    assert stages.unit_scope(
+        ["src/entropic_substrate/core/sentence/x.py"], root=root, members=BOTH
+    ) == ("tests/unit/core/sentence",)
+
+
+def test_the_commit_scope_narrows_to_a_new_members_own_mirror_folder(tmp_path: Path) -> None:
+    """With a mirror folder present the scope is that folder, in that member's tier."""
+    (tmp_path / "packages/entropic-kernel/tests/unit/codec").mkdir(parents=True)
+    (tmp_path / "tests/unit/codec").mkdir(parents=True)  # a same-named folder in another member
+    assert stages.unit_scope(
+        ["packages/entropic-kernel/src/entropic_kernel/codec/strict.py"],
+        root=tmp_path,
+        members=BOTH,
+    ) == ("packages/entropic-kernel/tests/unit/codec",)
+    assert stages.unit_scope(
+        ["packages/entropic-kernel/tests/unit/codec/test_strict.py"], root=tmp_path, members=BOTH
+    ) == ("packages/entropic-kernel/tests/unit/codec",)
+
+
+def test_the_ship_scope_patterns_grow_by_a_new_members_roots() -> None:
+    patterns = ship_scope.infra_patterns(members=BOTH)
+    assert "packages/entropic-kernel/tests/live/*" in patterns
+    assert "packages/entropic-kernel/src/entropic_kernel/*_log_events.py" in patterns
+    assert ship_scope.requires_full(
+        ["packages/entropic-kernel/tests/live/test_x.py"], patterns=patterns
+    ) == ["packages/entropic-kernel/tests/live/test_x.py"]
+    assert ship_scope.INFRA_PATTERNS == ship_scope.infra_patterns()
+
+
+def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
+    """The move to a derived table must not drop or add one guard."""
+    assert set(ship_scope.INFRA_PATTERNS) == {
+        "compose.yaml",
+        "Containerfile*",
+        ".containerignore",
+        ".dockerignore",
+        "Caddyfile",
+        "pyproject.toml",
+        "uv.lock",
+        "scripts/run_container_test.sh",
+        "scripts/derive_compose_project.sh",
+        "scripts/give_it_to_god.sh",
+        "scripts/logger_smoke.py",
+        "src/entropic_substrate/ladder/capture/adapters/mlflow*.py",
+        "src/entropic_substrate/ladder/capture/reader/sinks.py",
+        "src/entropic_substrate/kernel/runtime/logging.py",
+        "src/entropic_substrate/*_log_events.py",
+        "src/entropic_substrate/*_host_log.py",
+        "tests/live/*",
+    }
+    assert len(set(ship_scope.INFRA_PATTERNS)) == len(ship_scope.INFRA_PATTERNS)
+
+
+def test_the_dead_code_report_covers_every_members_package() -> None:
+    assert dead_code_report.default_packages(members=BOTH) == (
+        repo_paths.REPO_ROOT / "src" / "entropic_substrate",
+        repo_paths.REPO_ROOT / "packages" / "entropic-kernel" / "src" / "entropic_kernel",
+    )
+    assert dead_code_report.default_packages() == (
+        repo_paths.REPO_ROOT / "src" / "entropic_substrate",
+    )

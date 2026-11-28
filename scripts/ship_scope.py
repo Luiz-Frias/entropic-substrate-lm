@@ -24,10 +24,14 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import member_table
+from member_table import Member
+
 EXIT_NEEDS_FULL = 3
 EXIT_NOTHING_EXAMINED = 2
 
-INFRA_PATTERNS: tuple[str, ...] = (
+# Files at fixed places in the repository.
+ROOT_PATTERNS: tuple[str, ...] = (
     "compose.yaml",
     "Containerfile*",
     ".containerignore",
@@ -40,17 +44,40 @@ INFRA_PATTERNS: tuple[str, ...] = (
     # The READY publish path decides which gate runs; a change to it takes
     # the full gate, never the one it could have just weakened.
     "scripts/give_it_to_god.sh",
-    "src/entropic_substrate/ladder/capture/adapters/mlflow*.py",
-    "src/entropic_substrate/ladder/capture/reader/sinks.py",
-    "tests/live/*",
-    # The logger smoke's subject: the logging substrate, each series' emission
-    # path and the smoke itself. `just logger-smoke-image` (ship-it-full only)
-    # is the one place they run inside the pinned image.
-    "src/entropic_substrate/kernel/runtime/logging.py",
-    "src/entropic_substrate/*_log_events.py",
-    "src/entropic_substrate/*_host_log.py",
+    # The logger smoke itself (its subject is in PACKAGE_PATTERNS below).
     "scripts/logger_smoke.py",
 )
+# Paths inside a member's package directory, applied to every member
+# (scripts/member_table.py). A file that moves between members keeps its guard
+# only if its pattern here still matches a tracked path;
+# tests/repo/test_ship_scope.py fails a pattern that matches nothing.
+PACKAGE_PATTERNS: tuple[str, ...] = (
+    "ladder/capture/adapters/mlflow*.py",
+    "ladder/capture/reader/sinks.py",
+    # The logger smoke's subject: the logging substrate and each series'
+    # emission path. `just logger-smoke-image` (the full gate only) is the one
+    # place they run inside the pinned image.
+    "kernel/runtime/logging.py",
+    "*_log_events.py",
+    "*_host_log.py",
+)
+
+
+def infra_patterns(*, members: Sequence[Member] = member_table.MEMBERS) -> tuple[str, ...]:
+    """Every path pattern that sends a stack through the full gate."""
+    return (
+        *ROOT_PATTERNS,
+        *(
+            f"{package}/{pattern}"
+            for package in member_table.package_dirs(members=members)
+            for pattern in PACKAGE_PATTERNS
+        ),
+        # Every member's live tier: the tests only the full gate runs.
+        *(f"{tier}/*" for tier in member_table.tier_paths("live", members=members)),
+    )
+
+
+INFRA_PATTERNS: tuple[str, ...] = infra_patterns()
 # The gate's own entry point. The justfile as a whole is not a live-stack
 # file (most recipes are unrelated), so only a change to THIS recipe counts;
 # `changed_files` reports it under this label.

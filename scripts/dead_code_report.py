@@ -25,7 +25,10 @@ import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-DEFAULT_PACKAGE = Path("src/entropic_substrate")
+import member_table
+from member_table import Member
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT_FILES = (
     "justfile",
     "justfile.local",
@@ -35,6 +38,13 @@ DEFAULT_ROOT_FILES = (
 )
 DEFAULT_ROOT_DIRS = ("scripts", "tools", ".github")
 ENTRYPOINT_DIRS = ("composition",)
+
+
+def default_packages(
+    *, members: Sequence[Member] = member_table.MEMBERS, root: Path = REPO_ROOT
+) -> tuple[Path, ...]:
+    """Every member's package directory under ``root`` (scripts/member_table.py)."""
+    return tuple(root / package for package in member_table.package_dirs(members=members))
 
 
 def _modules(package: Path) -> dict[str, Path]:
@@ -125,17 +135,41 @@ def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
     )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--package", type=Path, default=DEFAULT_PACKAGE)
-    args = parser.parse_args(argv)
-    package: Path = args.package
-    base = package.parent.parent if package == DEFAULT_PACKAGE else package.parent
+def _report(package: Path, *, base: Path, others: Sequence[Path]) -> list[str]:
+    """Unreached modules of one package, as paths relative to ``base`` where possible."""
     outside = [
         base / name for name in (*DEFAULT_ROOT_FILES, *DEFAULT_ROOT_DIRS) if (base / name).exists()
     ]
+    # Another member's package counts as a root: a module the members above
+    # import is alive. That over-approximates (dead code there keeps it alive).
+    dead = unreached(package, extra_roots=[*outside, *others])
+    paths = [(package.parent / Path(*name.split("."))).with_suffix(".py") for name in dead]
+    return [
+        (path.relative_to(base) if path.is_relative_to(base) else path).as_posix() for path in paths
+    ]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument(
+        "--package",
+        type=Path,
+        default=None,
+        help="one package directory; default: every member in scripts/member_table.py",
+    )
+    args = parser.parse_args(argv)
+    chosen: Path | None = args.package
+    packages = default_packages() if chosen is None else (chosen,)
     try:
-        dead = unreached(package, extra_roots=outside)
+        dead = [
+            path
+            for package in packages
+            for path in _report(
+                package,
+                base=REPO_ROOT if chosen is None else package.parent,
+                others=[other for other in packages if other != package],
+            )
+        ]
     except (OSError, SyntaxError, ValueError) as error:
         # Warning-only by contract: a file this report cannot read or parse
         # must not turn the post-ship step red.
@@ -147,8 +181,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"dead-code: WARNING {len(dead)} source module(s) no entrypoint reaches (candidates, not verdicts):"
     )
-    for name in dead:
-        print(f"    {(package.parent / Path(*name.split('.'))).as_posix()}.py")
+    for path in dead:
+        print(f"    {path}")
     return 0
 
 
