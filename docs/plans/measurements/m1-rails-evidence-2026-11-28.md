@@ -6,8 +6,8 @@ produced it. Labels: `[M]` measured by the M1 conductor in the M1 worktree on 20
 `[R]` relayed from a lane worker's report and not re-run by the conductor. Nothing here is
 estimated.
 
-What this file cannot hold is listed last: the pull request numbers, the CI runs, the review
-rounds and the merge are later than this commit and are recorded on the Linear issue.
+What this file cannot hold is listed last: CI at the final tip, later review rounds and the
+merge are later than this commit and are recorded on the Linear issue.
 
 ## Baseline
 
@@ -21,22 +21,26 @@ rounds and the merge are later than this commit and are recorded on the Linear i
 
 ## The stack
 
-Base `65ab8d1a12b939d7905246e28d008fba8e4f9b88`, tip `2d1f32a189dcd96f4087fd4ec950a7189bce6322` at the commit below this one.
+Thirteen branches on trunk tip `65ab8d1a12b939d7905246e28d008fba8e4f9b88`, published as pull requests 457 to 469 on
+2026-11-28 with `just give-it-to-God`. This table names branches and pull requests, not commits:
+a review fix restacks every branch above it and changes their hashes. The pinned tip of each
+publish is on Linear `FOR-1730`.
 
-| # | branch | commit | subject | issue |
+| # | branch | pull request | first commit's subject | issue |
 | --- | --- | --- | --- | --- |
-| 1 | `refactor/hooks/m1-forward-port-pr-444` | `01b07d976aaca9eb278f237a3fd118383c72f97d` | docs(hooks): FOR-1724 retract the "plugin already runs uv sync" claim | FOR-1753 |
-| 2 | `refactor/charter/m1-status-r26` | `df7d915eb80b7939e78578c3460e06be0784f9c9` | docs(plans): record ruling R26 and mark horizon M1 active | FOR-1753 |
-| 3 | `refactor/tooling/m1-give-it-to-god` | `9baac92ff8590376592cafee5c8abfbe57354917` | chore(tooling): add give-it-to-God READY publish recipe | FOR-1754 |
-| 4 | `refactor/tests/m1-member-table` | `4c4787569e6aa93cb254d98200d6a39b2322d023` | refactor(tooling): derive stage and scope paths from member table | FOR-1755 |
-| 5 | `refactor/tests/m1-collected-floor` | `c16ac58e315aae59e5fef8c280458bdfcadecbbb` | test(repo): add the collected-test floor | FOR-1756 |
-| 6 | `refactor/tests/m1-scope-self-tests` | `1ff9b9f20ffa503af28567ac2d8571e18803c332` | test(repo): pin every scope pattern to a tracked path | FOR-1757 |
-| 7 | `refactor/tooling/m1-import-rewriter` | `34d456d074822aa7b1bd43a1f7cdb0ef28465a2d` | feat(tooling): rewrite import forms and string targets on a dry run | FOR-1759 |
-| 8 | `refactor/tests/m1-suite-plugin` | `c3f579bc92a14cd9eefb6b34b1bdc5cf689cfe29` | refactor(tests): move conftest jobs to a plugin with an origin probe | FOR-1758 and FOR-1760 |
-| 9 | `refactor/tests/m1-d13-equivalence-pins` | `61e05581e5d2cbf1c1a26a217429279188c65d04` | test(h1): port the L4e golden and the FOR-1713 hand-off pins | FOR-1761 |
-| 10 | `refactor/cleanup/m1-d22-deletions` | `8075d16b1c0466577b6c511507b91bf3b6c333db` | refactor(ladder): delete the paths only tests construct (D22) | FOR-1762 |
-| 11 | `refactor/tests/m1-folder-is-kind` | `83e1d831fb515df032a29750e0830fdce8ab138c` | refactor(tests): select gates by folder and drop the unit marker | FOR-1758 |
-| 12 | `refactor/infra/m1-live-gate-provider` | `2d1f32a189dcd96f4087fd4ec950a7189bce6322` | fix(infra): pin the live gate to the compose provider it measures | FOR-1763 |
+| 1 | `refactor/hooks/m1-forward-port-pr-444` | 457 | docs(hooks): FOR-1724 retract the "plugin already runs uv sync" claim | FOR-1753 |
+| 2 | `refactor/charter/m1-status-r26` | 458 | docs(plans): record ruling R26 and mark horizon M1 active | FOR-1753 |
+| 3 | `refactor/tooling/m1-give-it-to-god` | 459 | chore(tooling): add give-it-to-God READY publish recipe | FOR-1754 |
+| 4 | `refactor/tests/m1-member-table` | 460 | refactor(tooling): derive stage and scope paths from member table | FOR-1755 |
+| 5 | `refactor/tests/m1-collected-floor` | 461 | test(repo): add the collected-test floor | FOR-1756 |
+| 6 | `refactor/tests/m1-scope-self-tests` | 462 | test(repo): pin every scope pattern to a tracked path | FOR-1757 |
+| 7 | `refactor/tooling/m1-import-rewriter` | 463 | feat(tooling): rewrite import forms and string targets on a dry run | FOR-1759 |
+| 8 | `refactor/tests/m1-suite-plugin` | 464 | refactor(tests): move conftest jobs to a plugin with an origin probe | FOR-1758 and FOR-1760 |
+| 9 | `refactor/tests/m1-d13-equivalence-pins` | 465 | test(h1): port the L4e golden and the FOR-1713 hand-off pins | FOR-1761 |
+| 10 | `refactor/cleanup/m1-d22-deletions` | 466 | refactor(ladder): delete the paths only tests construct (D22) | FOR-1762 |
+| 11 | `refactor/tests/m1-folder-is-kind` | 467 | refactor(tests): select gates by folder and drop the unit marker | FOR-1758 |
+| 12 | `refactor/infra/m1-live-gate-provider` | 468 | fix(infra): pin the live gate to the compose provider it measures | FOR-1763 |
+| 13 | `refactor/charter/m1-exit` | 469 | docs(plans): record M1 exit evidence and mark the horizon done | FOR-1730 |
 
 ## Contracts
 
@@ -64,7 +68,7 @@ compose provider pin, found by this horizon's own exit gate, is pinned by
 | --- | --- | --- |
 | reader identity, regime rows | byte-identical before and after the deletions, 229 bytes | `[M]` `tools/regime_rows.py --python 3.12.15 --torch 2.13.0 --pysbd 0.3.4`, stdout of an export of the commit before and of the tree after, compared with `cmp` |
 | the two rows | `_CHECKPOINT_REGIME_TABLE[('3.12.15', '2.13.0')]` begins `258ec53bb9c9ee76` and `_SOURCE_REGIME_TABLE[('3.12.15', '0.3.4')]` begins `2e140f6e277307d6`: the first 16 hex digits of each. The full values are the ones pinned in `tests/unit/core/observation/test_identity_epoch.py` | `[M]` same run |
-| reader-identity member files | no byte changed across the whole stack | `[M]` `git diff --stat 65ab8d1a..2d1f32a1` over the 54 member files is empty |
+| reader-identity member files | no byte changed across the whole stack | `[M]` `git diff --stat` from the trunk tip to the stack tip over the 54 member files is empty, re-run after the review fixes |
 | what the hermetic gate selects | the old `-m unit` set was 11,334 tests; `check` selects 11,339: the same tests, minus 9 pins this change rewrote, plus their 13 replacements and the one test that carried no marker, `tests/e2e/test_logger_smoke.py::test_every_active_series_path_records_what_it_emits` | `[M]` `pytest --collect-only -q` before and after on one tree, node ids compared with `comm` |
 | what the live gate selects | `-m integration` is 49 tests before and after | `[M]` same method |
 | dead-code report | 13 modules before the deletions, 5 after: the four H1 groundwork modules and the kept analysis adapter | `[M]` `scripts/dead_code_report.py` |
@@ -74,9 +78,37 @@ compose provider pin, found by this horizon's own exit gate, is pinned by
 | live gate, default compose provider | FAILED at `676ee2fd`: health wait timed out with the server answering 200; nothing was published | `[M]` the same run |
 | live gate, `PODMAN_COMPOSE_PROVIDER` set to podman-compose | exit 0 at `676ee2fd`: 43 passed, 3 passed, 3 passed | `[M]` one control run of `just container-test` |
 
+## Gates at the first published tip
+
+All `[M]`, at stack tip `5419a7d8d0ee44fb514725860505dd4ab4e90a44`, tree clean, on 2026-11-28.
+
+| gate | result |
+| --- | --- |
+| `just pc-ci`, base the trunk | exit 0 |
+| `just check`, inside `just give-it-to-God` | 11346 passed, 2 skipped, 3 import contracts kept |
+| `just container-test`, provider pinned | 43 passed, 3 passed, 3 passed across its three phases |
+| `just logger-smoke-image` | PASS on both active series paths |
+| `gt submit --stack --publish` | pull requests 457 to 469 created, pre-push hook passed |
+| `just post-ship` | 1702 passed; dead-code report lists the 5 kept modules |
+
+## Review round 1
+
+Reviewers: Codex on all thirteen pull requests, each at its head commit. CodeRabbit on 457 to
+461; on 462 to 469 it answered "Review limit reached" and offered a paid on-demand review, which
+was not triggered. Six inline findings, each checked against the stack tip.
+
+| pull request | reviewer, severity | finding | class | disposition |
+| --- | --- | --- | --- | --- |
+| 458 | CodeRabbit, major | R26 and R23 together do not say what happens to a major finding left when the budget ends | confirmed | fixed in `refactor/charter/m1-status-r26`: R26 says such a finding is never a leftover |
+| 458 | CodeRabbit, minor | `CLAUDE.md` does not name the publish supersession | superseded | pull request 459, the next in the stack, adds the dated retraction to house rule 1; R26 now points at it |
+| 460 | Codex, P2 | `dead_code_report.py --package src/entropic_substrate` reads entrypoint roots under `src/` | confirmed, reproduced: 7 modules against 5 | fixed in `refactor/tests/m1-member-table` |
+| 461 | CodeRabbit, minor | the floor's child collection inherits `PYTEST_ADDOPTS` | confirmed | fixed in `refactor/tests/m1-folder-is-kind`, which holds the file's current version |
+| 463 | Codex, P2 | a split import regroups names and changes import order | confirmed, reproduced | fixed in `refactor/tooling/m1-import-rewriter`: contiguous runs keep the order |
+| 468 | Codex, P2 | the provider pin tests search `/usr/bin` and `/bin` | test hardening, not reproducible on this host | fixed in `refactor/infra/m1-live-gate-provider` |
+
 ## Mutation proofs
 
-70 one-line mutations, each applied to the file named, the named tests run serially, and
+74 one-line mutations, each applied to the file named, the named tests run serially, and
 the file restored byte-identical. All `[M]`. One row was NOT RED on its first run: the test
 could not tell a mirrored scope from a widened one. The test was strengthened and the same
 mutation then went RED; both rows are kept.
@@ -153,6 +185,10 @@ mutation then went RED; both rows are kept.
 | live gate provider pin | `livegate-pin-keeps-foreign-preset` | `scripts/pin_compose_provider.sh` | `export PODMAN_COMPOSE_PROVIDER="${_pinned_provider}"` to `export PODMAN_COMPOSE_PROVIDER="${PODMAN_COMPOSE_PROVIDER:-$` | RED: 1 failed, 8 passed, 1 warning in 0.67s | `test_the_pin_replaces_a_different_provider_already_in_the_environment_and_says_so` |
 | live gate provider pin | `livegate-no-existence-check` | `scripts/run_container_test.sh` | `if ! podman container exists "$MLFLOW_CONTAINER"; then` to `if false; then` | RED: 1 failed, 8 passed, 1 warning in 0.64s | `test_the_gate_names_a_missing_container_before_it_waits_for_health` |
 | live gate provider pin | `livegate-pin-after-compose` | `scripts/run_container_test.sh` | `source "${SCRIPT_DIR}/pin_compose_provider.sh" COMPOSE=(podm` to `COMPOSE=(podman compose -p "$PROJECT" -f compose.yaml) sourc` | RED: 1 failed, 8 passed, 1 warning in 0.63s | `test_the_gate_pins_the_provider_before_its_first_compose_call` |
+| review round 1 | `r1-deadcode-explicit-package-base` | `scripts/dead_code_report.py` | `base=REPO_ROOT if is_registered else package.parent,` to `base=REPO_ROOT if chosen is None else package.parent,` | RED: 1 failed, 16 passed, 1 warning in 3.26s | `test_naming_a_registered_package_reports_exactly_what_the_default_run_reports` |
+| review round 1 | `r1-rewriter-regroups-across-names` | `scripts/path_ref_imports.py` | `if runs and runs[-1][0] == destination:` to `if any(run[0] == destination for run in runs): next(run for ` | RED: 1 failed, 53 passed, 1 warning in 11.08s | `test_a_split_keeps_the_order_the_names_were_imported_in` |
+| review round 1 | `r1-floor-child-inherits-pytest-options` | `tests/repo/test_collected_floor.py` | `if not key.startswith(("GIT_", "PYTEST_"))` to `if not key.startswith("GIT_")` | RED: 1 failed, 11 passed, 1 warning in 14.40s | `test_the_child_collection_ignores_pytest_options_from_the_callers_environment` |
+| review round 1 | `r1-livegate-test-path-not-private` | `tests/repo/test_pin_compose_provider.py` | `env = {"PATH": ":".join(str(folder) for folder in path_dirs)` to `env = {"PATH": ":".join([*(str(folder) for folder in path_di` | RED: 1 failed, 9 passed, 1 warning in 0.85s | `test_a_provider_in_a_system_directory_is_only_found_when_that_directory_is_on_the_path` |
 
 Relayed from the lane workers, `[R]`: 21 source mutations for the D13 pins, each RED, of which
 the conductor re-ran two (`d13-*` above); the import rewriter worker's own mutation rows, of
@@ -193,5 +229,4 @@ Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in
 - CUDA: two ported hand-off pins are skipped on a host without CUDA, by the ref's own `skipif`. They have not run in this horizon.
 - The 19 D13 source mutations the conductor did not re-run.
 - The import rewriter has only been applied to copies under a temporary directory, never to this tree.
-- The live gate has not run at this commit's own tree: the control run above was at `676ee2fd`, before the provider pin. The publish recipe runs it at the published tip.
-- The pull request numbers, the CI result at the published tip, the live gate run of the publish recipe, the review rounds and the merge: they are later than this commit.
+- CI at the published tip, later review rounds and the merge: they are later than this commit and are on Linear `FOR-1730`.
