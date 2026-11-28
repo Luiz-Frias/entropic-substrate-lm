@@ -1,0 +1,247 @@
+"""Every path a guard is keyed on must name something that exists.
+
+The tooling is full of path-shaped scope: the ship scope guard's patterns, the
+commit stage's deferred roots, the logger smoke's registry of module names,
+the dead-code report's roots, and the three configs that tell the type
+checker, the linter and the import contracts where first-party code lives.
+A pattern that matches nothing guards nothing, and nothing says so: move
+``kernel/runtime/logging.py`` and the pattern that sent a logging change
+through the live gate keeps passing every test while matching no file.
+
+Each table below is checked against what git TRACKS. A pattern kept for a
+file that does not exist today sits in a named allow-list with its reason, so
+"matches nothing" is always either a failure or a written decision.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import re
+import subprocess  # nosec B404 -- fixed git argv, no shell
+import tomllib
+from collections.abc import Iterable, Sequence
+from configparser import ConfigParser
+
+import dead_code_report
+import logger_smoke
+import member_table
+import pytest
+import ship_scope
+import suite_stages as stages
+import yaml
+
+import repo_paths
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = repo_paths.REPO_ROOT
+
+# A personal, gitignored recipe file: a root for the dead-code report where it
+# exists, and legitimately absent from a clone.
+UNTRACKED_ROOT_FILES = {"justfile.local": "personal recipes, gitignored"}
+
+
+def _tracked() -> list[str]:
+    listing = subprocess.run(  # nosec B603 B607 -- git from PATH, fixed argv
+        ["git", "ls-files", "-z"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+    ).stdout
+    return [name for name in listing.split("\0") if name]
+
+
+def unmatched(patterns: Iterable[str], tracked: Sequence[str]) -> list[str]:
+    """The fnmatch patterns that match no tracked path."""
+    return [
+        pattern
+        for pattern in patterns
+        if not any(fnmatch.fnmatchcase(path, pattern) for path in tracked)
+    ]
+
+
+def missing_prefixes(prefixes: Iterable[str], tracked: Sequence[str]) -> list[str]:
+    """The directory prefixes under which nothing is tracked."""
+    return [prefix for prefix in prefixes if not any(path.startswith(prefix) for path in tracked)]
+
+
+TRACKED = _tracked()
+
+
+# --- the two pure helpers have teeth of their own ----------------------------
+
+
+def test_a_pattern_or_prefix_that_matches_nothing_is_named() -> None:
+    tracked = ["src/pkg/a_log_events.py", "docs/x.md"]
+    assert unmatched(["src/pkg/*_log_events.py", "src/pkg/moved.py"], tracked) == [
+        "src/pkg/moved.py"
+    ]
+    assert missing_prefixes(["docs/", "notebooks/"], tracked) == ["notebooks/"]
+
+
+# --- scripts/ship_scope.py ---------------------------------------------------
+
+
+def test_every_ship_scope_root_pattern_matches_a_tracked_path() -> None:
+    assert unmatched(ship_scope.ROOT_PATTERNS, TRACKED) == []
+
+
+def test_every_ship_scope_package_pattern_matches_inside_some_members_package() -> None:
+    """Per TEMPLATE, across members: a member need not hold every guarded file."""
+    packages = member_table.package_dirs()
+    dead = [
+        pattern
+        for pattern in ship_scope.PACKAGE_PATTERNS
+        if len(unmatched([f"{package}/{pattern}" for package in packages], TRACKED))
+        == len(packages)
+    ]
+    assert dead == [], "a guard pattern no member's package matches: the file moved or was deleted"
+
+
+def test_some_members_live_tier_is_guarded_and_holds_tests() -> None:
+    live = [pattern for pattern in ship_scope.INFRA_PATTERNS if pattern.endswith("/live/*")]
+    assert live == [f"{tier}/*" for tier in member_table.tier_paths("live")]
+    assert unmatched(live, TRACKED) == []
+
+
+def test_the_gate_recipe_the_guard_watches_exists() -> None:
+    justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
+    assert ship_scope.recipe_text(justfile, ship_scope.GATE_RECIPE) != ""
+
+
+# --- scripts/suite_stages.py -------------------------------------------------
+
+
+def test_every_deferred_root_and_name_is_tracked() -> None:
+    assert missing_prefixes(stages.DEFERRED_ROOTS, TRACKED) == []
+    assert sorted(stages.DEFERRED_NAMES - set(TRACKED)) == []
+
+
+def test_every_deferred_prefix_is_a_directory_prefix() -> None:
+    """``startswith`` on a prefix without its slash would also defer a sibling path."""
+    assert [prefix for prefix in stages.DEFERRED_PREFIXES if not prefix.endswith("/")] == []
+
+
+# --- scripts/logger_smoke.py -------------------------------------------------
+
+
+def _module_exists(dotted: str) -> bool:
+    return any(path in TRACKED for path in member_table.module_files(dotted))
+
+
+def test_every_series_path_names_tracked_first_party_modules() -> None:
+    missing = [
+        f"{entry.name}: {dotted}"
+        for entry in logger_smoke.SERIES_PATHS
+        for dotted in (
+            entry.vocabulary,
+            *([entry.emitter.split(":", 1)[0]] if entry.emitter else []),
+        )
+        if not _module_exists(dotted)
+    ]
+    assert missing == []
+
+
+def test_a_module_name_under_no_member_is_not_treated_as_present() -> None:
+    # A landed layer root with a made-up leaf: a made-up FIRST segment would read
+    # as a retired address to tests/architecture/test_no_old_prefix.py.
+    assert not _module_exists("entropic_substrate.kernel.no_such_module")
+    assert not _module_exists("torch.nn")
+    assert _module_exists("entropic_substrate.kernel.runtime.logging")
+
+
+def test_the_logger_smoke_image_mounts_every_source_root_it_needs() -> None:
+    """The image supplies an interpreter; the tree under test is mounted over it."""
+    justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
+    recipe = ship_scope.recipe_text(justfile, "logger-smoke-image")
+    assert recipe != ""
+    for member in member_table.MEMBERS:
+        mount = f"/{member.source_root}:/app/{member.source_root}:ro"
+        assert mount in recipe, f"logger-smoke-image does not mount {member.source_root}"
+
+
+# --- scripts/dead_code_report.py ---------------------------------------------
+
+
+def test_every_dead_code_root_exists_or_is_allow_listed_with_a_reason() -> None:
+    files = set(dead_code_report.DEFAULT_ROOT_FILES)
+    assert set(UNTRACKED_ROOT_FILES) <= files, "an allow-list entry the report no longer reads"
+    assert sorted(files - set(TRACKED) - set(UNTRACKED_ROOT_FILES)) == []
+    assert (
+        missing_prefixes([f"{name}/" for name in dead_code_report.DEFAULT_ROOT_DIRS], TRACKED) == []
+    )
+    for package in dead_code_report.default_packages():
+        assert (package / "__init__.py").is_file(), package
+
+
+def test_every_entrypoint_directory_exists_in_some_package() -> None:
+    packages = member_table.package_dirs()
+    for name in dead_code_report.ENTRYPOINT_DIRS:
+        assert missing_prefixes([f"{package}/{name}/" for package in packages], TRACKED) != [
+            f"{package}/{name}/" for package in packages
+        ], f"entrypoint directory {name!r} exists in no member's package"
+
+
+# --- configs that say where first-party code lives ---------------------------
+#
+# These are read, never written, here. The hook file is an operator ask; a red
+# test below is what tells the next horizon that an ask is due.
+
+
+def _pyproject() -> dict[str, object]:
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _table(config: object, *keys: str) -> dict[str, object]:
+    for key in keys:
+        assert isinstance(config, dict), keys
+        config = config[key]
+    assert isinstance(config, dict), keys
+    return config
+
+
+def test_the_type_checker_sees_every_members_source_root() -> None:
+    include = _table(_pyproject(), "tool", "basedpyright")["include"]
+    assert isinstance(include, list)
+    unseen = [
+        member.source_root for member in member_table.MEMBERS if member.source_root not in include
+    ]
+    assert unseen == [], "a member's source root the strict type checker never reads"
+
+
+def test_the_type_check_hook_fires_on_every_members_package() -> None:
+    config = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    hooks = [
+        hook for repo in config["repos"] for hook in repo["hooks"] if hook["id"] == "basedpyright"
+    ]
+    assert len(hooks) == 1
+    files = re.compile(hooks[0]["files"])
+    unseen = [
+        package
+        for package in member_table.package_dirs()
+        if not files.search(f"{package}/module.py")
+    ]
+    assert unseen == [], "a package whose changes never trigger the type-check hook"
+
+
+def test_the_linter_and_the_import_contracts_know_every_import_root() -> None:
+    roots = {root for member in member_table.MEMBERS for root in member.import_roots}
+    first_party = _table(_pyproject(), "tool", "ruff", "lint", "isort")["known-first-party"]
+    assert isinstance(first_party, list)
+    assert sorted(roots - set(first_party)) == [], "an import root ruff sorts as third-party"
+    contracts = ConfigParser()
+    contracts.read(REPO_ROOT / ".importlinter", encoding="utf-8")
+    declared = set(contracts["importlinter"]["root_packages"].split())
+    assert sorted(roots - declared) == [], "an import root the import contracts never analyse"
+
+
+def test_ruff_resolves_every_members_source_and_tests_root() -> None:
+    sources = _table(_pyproject(), "tool", "ruff")["src"]
+    assert isinstance(sources, list)
+    wanted = {
+        root for member in member_table.MEMBERS for root in (member.source_root, member.tests_root)
+    }
+    assert sorted(wanted - set(sources)) == []
+
+
+def test_pytest_collects_from_every_members_tests_root() -> None:
+    testpaths = _table(_pyproject(), "tool", "pytest", "ini_options")["testpaths"]
+    assert isinstance(testpaths, list)
+    assert sorted({member.tests_root for member in member_table.MEMBERS} - set(testpaths)) == []
