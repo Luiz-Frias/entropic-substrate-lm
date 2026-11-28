@@ -151,7 +151,7 @@ Fixed in this round, 15 comments:
 | 469 | CodeRabbit, minor | a corrected guard is described as a re-run of one mutation | confirmed | fixed here: the row and the paragraph say a different line was mutated |
 | 469 | CodeRabbit, minor | the file-move row cannot be reproduced by the text procedure | confirmed | fixed here: its own procedure is stated |
 
-Each of the four major findings and the Codex P2 findings has a mutation row above, labelled
+Each of the four major findings and the Codex P2 findings has a mutation row below, labelled
 `r3-rewriter-*`. No CodeRabbit major and no Codex P0 to P2 finding from any round is left
 unfixed at this commit.
 
@@ -168,9 +168,26 @@ filed, after a check against the stack tip and a duplicate search, under the mil
 | 463 | 1 | the dry-run test compares content, so it cannot tell "no write" from "wrote the same bytes" |
 | 465 | 1 | the writer scan tracks an alias for the whole module, not per function |
 
+### The publish recipe's submit line, changed in the same push
+
+Not a review finding. Two messages from the sprint conductor, written on 2026-11-27, reached
+the M1 session only on 2026-11-28 at 17:39 UTC, after three publishes `[M, the session's
+message queue]`. They relayed the operator's own shape for the recipe: "its basically the
+`just ship-it` but `--publish` instead of `--stack`". The recipe had been written with
+`gt submit --stack --publish`. It now submits with
+`gt submit --publish --no-edit --no-interactive --always`, in `refactor/tooling/m1-give-it-to-god`,
+test first: 4 tests RED against the old line, then GREEN, and two mutation rows below,
+`r3-gitg-*`. The three earlier publishes were run from the stack tip, where the two lines
+publish the same branches, so nothing published differs. The earlier rows `gitg-ai` and
+`gitg-no-publish` were measured against the old line and are kept as measured.
+
+The same messages asked for two more things. Preflight question Q6, ruled (b) by the operator,
+is recorded beside R26 in the plan. And the recipe's behaviour on the needs-full exit was to be
+put to the operator before the recipe lands: it was, and the answer is ruling 7 below.
+
 ## Mutation proofs
 
-88 runs. All `[M]`. 87 rows are one run of the same procedure: replace the text in the first
+90 runs. All `[M]`. 89 rows are one run of the same procedure: replace the text in the first
 column of the pair with the text in the second, in the file named; run
 `PYTHONPATH=src python -m pytest <tests run> -q --disable-warnings -p no:cacheprovider`
 serially from the repository root; restore the file and compare its SHA-256 with the original.
@@ -282,6 +299,8 @@ same label mutates that new condition, which is a different line.
 | review round 3 | `r3-rewriter-stale-relative-off` | `scripts/path_ref_imports.py` | `if stale_relative(node, file_module, is_init=is_init, modules=modules, kept=kept):` | `if False:` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 82 passed, 1 warning in 10.70s | `test_a_relative_import_is_reported_only_when_it_stops_resolving` |
 | review round 3 | `r3-rewriter-kept-descendant-guard-off` | `scripts/rewrite_path_refs.py` | `guard = rf"(?!\.(?:{'\|'.join(map(re.escape, below))})(?!\w))" if below else ""` | `guard = ""` | `tests/repo/test_rewrite_path_refs.py` | RED: 3 failed, 83 passed, 1 warning in 10.44s | `test_a_moved_package_does_not_carry_an_unmoved_sibling`, `test_a_shorter_mapped_prefix_does_not_rewrite_a_kept_descendant`, `test_an_unmoved_namespace_subpackage_is_kept_with_its_old_package` |
 | review round 3 | `r3-rewriter-excluded-reports-unresolved` | `scripts/rewrite_path_refs.py` | `if not excluded:  # a file left stale on purpose owes the sweep nothing` | `if True:` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 85 passed, 1 warning in 10.50s | `test_an_excluded_file_adds_nothing_to_unresolved_or_the_exit_code` |
+| review round 3 | `r3-gitg-stack-back` | `scripts/give_it_to_god.sh` | `gt submit --publish --no-edit` | `gt submit --stack --publish --no-edit` | `tests/repo/test_give_it_to_god.py`, `tests/repo/test_pr_authoring.py` | RED: 4 failed, 16 passed, 1 warning in 1.67s | `test_a_failed_submit_is_the_exit_code_and_skips_the_post_step`, `test_a_stack_off_the_live_stack_runs_the_static_gate_then_publishes_ready`, `test_a_stack_on_the_live_stack_runs_the_full_gate_then_publishes_ready`, `test_ready_publish_is_ship_it_with_publish_in_place_of_stack` |
+| review round 3 | `r3-gitg-publish-dropped` | `scripts/give_it_to_god.sh` | `gt submit --publish --no-edit` | `gt submit --no-edit` | `tests/repo/test_give_it_to_god.py`, `tests/repo/test_pr_authoring.py` | RED: 4 failed, 16 passed, 1 warning in 1.54s | `test_a_failed_submit_is_the_exit_code_and_skips_the_post_step`, `test_a_stack_off_the_live_stack_runs_the_static_gate_then_publishes_ready`, `test_a_stack_on_the_live_stack_runs_the_full_gate_then_publishes_ready`, `test_ready_publish_is_ship_it_with_publish_in_place_of_stack` |
 
 Relayed from the lane workers, `[R]`: 21 source mutations for the D13 pins, each RED, of which
 the conductor re-ran two (`d13-*` above); the import rewriter worker's own mutation rows, of
@@ -297,6 +316,7 @@ which the conductor re-ran five (`rewriter-*` above) and two for the string targ
 | 4 | D22 row 4, the Docker analysis adapter: keep it in M1, disposition at M9 | 2026-11-28 |
 | 5 | approve the one-step edit of `.github/workflows/ci.yaml` so CI runs the stage table's `check` stage | 2026-11-28 |
 | 6 | fix the live gate by pinning the compose provider in `scripts/run_container_test.sh`, as one more branch of this stack | 2026-11-28 |
+| 7 | `just give-it-to-God`, when `scripts/ship_scope.py` says the stack touches the live stack: run the full gate, then submit. Chosen over refusing as slim `ship-it` does, and over the static gate alone | 2026-11-28 |
 
 Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in the plan.
 
