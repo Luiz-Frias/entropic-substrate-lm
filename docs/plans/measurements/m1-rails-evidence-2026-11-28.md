@@ -6,8 +6,8 @@ produced it. Labels: `[M]` measured by the M1 conductor in the M1 worktree on 20
 `[R]` relayed from a lane worker's report and not re-run by the conductor. Nothing here is
 estimated.
 
-What this file cannot hold is listed last: CI at the final tip, the filing of the round 3
-leftovers and the merge are later than this commit and are recorded on the Linear issue.
+What this file cannot hold is listed last: CI at the final tip, the reviewers' answer to the
+round 4 push and the merge are later than this commit and are recorded on the Linear issue.
 
 ## Baseline
 
@@ -132,7 +132,9 @@ Corpus: the comments posted after the round 2 fixes were published at stack tip
 `9c3efb69f05bff59a0a0d05a935e8eb1cf26e26b`. 37 new inline comments: two replies from
 CodeRabbit on its own earlier threads, and 35 findings. Codex left three, all on 463.
 CodeRabbit left 27 on 463, two on 465 and three on 469. This was the third round of a budget
-of three, so the loop ends here.
+of three, so the loop ends here. RETRACTED 2026-11-28: it did not end here. The answer to this
+round's push left findings open that may not be filed, and the operator ruled a fourth round;
+see "Review round 4".
 
 Fixed in this round, 15 comments:
 
@@ -153,12 +155,13 @@ Fixed in this round, 15 comments:
 
 Each of the four major findings and the Codex P2 findings has a mutation row below, labelled
 `r3-rewriter-*`. No CodeRabbit major and no Codex P0 to P2 finding from any round is left
-unfixed at this commit.
+unfixed at this commit. RETRACTED 2026-11-28: true only of the comments posted before that
+commit was pushed. The reviewers' answer to the push opened one Codex P2 and a further case on
+three of the major threads; "Review round 4" has them.
 
 Not fixed in the horizon, 20 comments, every one minor or trivial. By ruling R26 they are
 filed, after a check against the stack tip and a duplicate search, under the milestone
-"Bug squashing (second pass)". The issue numbers are later than this commit and are on Linear
-`FOR-1730`.
+"Bug squashing (second pass)". The issue numbers are in "Review round 4".
 
 | pull request | comments | subject |
 | --- | --- | --- |
@@ -168,7 +171,7 @@ filed, after a check against the stack tip and a duplicate search, under the mil
 | 463 | 1 | the dry-run test compares content, so it cannot tell "no write" from "wrote the same bytes" |
 | 465 | 1 | the writer scan tracks an alias for the whole module, not per function |
 
-### The publish recipe's submit line, changed in the same push
+### The publish recipe's submit line, changed in the round 3 push
 
 Not a review finding. Two messages from the sprint conductor, written on 2026-11-27, reached
 the M1 session only on 2026-11-28 at 17:39 UTC, after three publishes `[M, the session's
@@ -185,9 +188,38 @@ The same messages asked for two more things. Preflight question Q6, ruled (b) by
 is recorded beside R26 in the plan. And the recipe's behaviour on the needs-full exit was to be
 put to the operator before the recipe lands: it was, and the answer is ruling 7 below.
 
+## Review round 4
+
+A round beyond the budget, by operator ruling 8 below. Corpus: what the reviewers posted after
+the round 3 fixes were published at stack tip `68d7060475c7506a2e51e19d67d13e18f025d475`.
+Codex reviewed all thirteen heads: no findings on twelve, one new P2 on 463. CodeRabbit posted
+six replies on its round 3 threads on 463 and one new finding on 465.
+
+Why the stack was not merged at that tip: ruling R26, as worded on 2026-11-28, says a
+CodeRabbit major or a Codex P0 to P2 finding is never a leftover. The conductor stopped with
+DECISION-NEEDED and the operator chose a fourth round over filing them.
+
+| pull request | reviewer, severity | finding | class | disposition |
+| --- | --- | --- | --- | --- |
+| 463 | Codex, P2; CodeRabbit on a major thread | a sweep after the move finds the importing file at its new path, treats it as unmoved, and misses its broken relative import | confirmed, reproduced: exit 0 and no diagnostic on a temporary tree | fixed in `refactor/tooling/m1-import-rewriter`: a relative import is judged under every identity the file may have, its source name and its destination name, and one broken reading reports it |
+| 463 | CodeRabbit on a major thread | an import of the old root inside another function is accepted as keeping the module-level binding | confirmed, reproduced | fixed: only an unconditional module-level import counts |
+| 463 | CodeRabbit on a major thread | a star import in the package initializer hides what a name is bound to | confirmed, reproduced | fixed: a star import makes the name ambiguous, so the statement is reported and left |
+| 463 | CodeRabbit, minor | the documented exit codes omit what a dry run without `--check` returns; "every string patch target" overstates the scan | confirmed | fixed in the same commit: the codes are documented in the order the code tests them, and the claim is narrowed |
+| 465 | CodeRabbit, minor | an alias made by an unpacking assignment is not followed by the writer scan | confirmed, reproduced with the file's own `scan` | filed as Linear `FOR-1779` |
+| 463 | CodeRabbit, two replies | withdraws its recommendation to drop the count floor; will not mark the annotation nit addressed | no action | both were already excluded with reasons on `FOR-1764` |
+
+Before the fix all four probes of the residual cases behaved as the reviewers said; after it
+each exits 3 with a `needs a human` line. Ten new tests were RED before the fix. The four
+mutation rows are below, labelled `r4-rewriter-*`.
+
+The leftovers of round 3 were filed between the two rounds: Linear `FOR-1764` to `FOR-1778`,
+two parents and thirteen children, after a read-only verification lane classified each of the
+twenty against the tip: 14 confirmed, 2 test hardening, 2 measurement gated, 1 not valid and
+1 annotation nit. The last two were not filed; their reasons are on `FOR-1764`.
+
 ## Mutation proofs
 
-90 runs. All `[M]`. 89 rows are one run of the same procedure: replace the text in the first
+94 runs. All `[M]`. 93 rows are one run of the same procedure: replace the text in the first
 column of the pair with the text in the second, in the file named; run
 `PYTHONPATH=src python -m pytest <tests run> -q --disable-warnings -p no:cacheprovider`
 serially from the repository root; restore the file and compare its SHA-256 with the original.
@@ -301,6 +333,10 @@ same label mutates that new condition, which is a different line.
 | review round 3 | `r3-rewriter-excluded-reports-unresolved` | `scripts/rewrite_path_refs.py` | `if not excluded:  # a file left stale on purpose owes the sweep nothing` | `if True:` | `tests/repo/test_rewrite_path_refs.py` | RED: 1 failed, 85 passed, 1 warning in 10.50s | `test_an_excluded_file_adds_nothing_to_unresolved_or_the_exit_code` |
 | review round 3 | `r3-gitg-stack-back` | `scripts/give_it_to_god.sh` | `gt submit --publish --no-edit` | `gt submit --stack --publish --no-edit` | `tests/repo/test_give_it_to_god.py`, `tests/repo/test_pr_authoring.py` | RED: 4 failed, 16 passed, 1 warning in 1.67s | `test_a_failed_submit_is_the_exit_code_and_skips_the_post_step`, `test_a_stack_off_the_live_stack_runs_the_static_gate_then_publishes_ready`, `test_a_stack_on_the_live_stack_runs_the_full_gate_then_publishes_ready`, `test_ready_publish_is_ship_it_with_publish_in_place_of_stack` |
 | review round 3 | `r3-gitg-publish-dropped` | `scripts/give_it_to_god.sh` | `gt submit --publish --no-edit` | `gt submit --no-edit` | `tests/repo/test_give_it_to_god.py`, `tests/repo/test_pr_authoring.py` | RED: 4 failed, 16 passed, 1 warning in 1.54s | `test_a_failed_submit_is_the_exit_code_and_skips_the_post_step`, `test_a_stack_off_the_live_stack_runs_the_static_gate_then_publishes_ready`, `test_a_stack_on_the_live_stack_runs_the_full_gate_then_publishes_ready`, `test_ready_publish_is_ship_it_with_publish_in_place_of_stack` |
+| review round 4 | `r4-rewriter-destination-identity-off` | `scripts/path_ref_checks.py` | `found += [(old, new) for old, new in modules.items() if new == file_module and old != new]` | `found += []` | `tests/repo/test_rewrite_path_refs.py` | RED: 2 failed, 98 passed, 1 warning in 13.14s | `test_a_moved_file_swept_at_its_new_path_is_judged_by_where_it_came_from` |
+| review round 4 | `r4-rewriter-source-identity-off` | `scripts/path_ref_checks.py` | `if file_module in modules:\n        found.append((file_module, modules[file_module]))` | `if False:\n        found.append((file_module, modules[file_module]))` | `tests/repo/test_rewrite_path_refs.py` | RED: 5 failed, 95 passed, 1 warning in 10.95s | `test_a_path_that_is_both_a_source_and_a_destination_is_judged_both_ways`, `test_a_relative_import_is_reported_only_when_it_stops_resolving` |
+| review round 4 | `r4-rewriter-peer-any-scope` | `scripts/path_ref_imports.py` | `for other in getattr(tree, "body", []):` | `for other in ast.walk(tree):` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 96 passed, 1 warning in 10.86s | `test_a_peer_import_that_is_not_a_module_level_statement_does_not_keep_the_root` |
+| review round 4 | `r4-rewriter-star-export-ignored` | `scripts/path_ref_checks.py` | `if alias.name == "*":  # binds whatever its source exports: not readable here\n                kinds.append("other")` | `if alias.name == "*":  # binds whatever its source exports: not readable here\n                pass` | `tests/repo/test_rewrite_path_refs.py` | RED: 4 failed, 96 passed, 1 warning in 10.83s | `test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected` |
 
 Relayed from the lane workers, `[R]`: 21 source mutations for the D13 pins, each RED, of which
 the conductor re-ran two (`d13-*` above); the import rewriter worker's own mutation rows, of
@@ -317,6 +353,7 @@ which the conductor re-ran five (`rewriter-*` above) and two for the string targ
 | 5 | approve the one-step edit of `.github/workflows/ci.yaml` so CI runs the stage table's `check` stage | 2026-11-28 |
 | 6 | fix the live gate by pinning the compose provider in `scripts/run_container_test.sh`, as one more branch of this stack | 2026-11-28 |
 | 7 | `just give-it-to-God`, when `scripts/ship_scope.py` says the stack touches the live stack: run the full gate, then submit. Chosen over refusing as slim `ship-it` does, and over the static gate alone | 2026-11-28 |
+| 8 | a fourth review-fix round for the open rewriter findings, beyond the budget of three, chosen over filing them and merging | 2026-11-28 |
 
 Ruling R26 itself was relayed in the sprint conductor's brief and is recorded in the plan.
 
@@ -362,4 +399,4 @@ did not run.
 - The lifecycle engine's reviewer rounds, L2 checks, local CodeRabbit loop and validate stage: they did not run, see "The vehicle".
 - The import rewriter has only been applied to copies under a temporary directory, never to this tree.
 - The new rewriter checks have only run on synthetic trees: this tree has no relative import and no ambiguous package export for them to meet.
-- CI at the published tip, the filing of the round 3 leftovers and the merge: they are later than this commit and are on Linear `FOR-1730`.
+- CI at the final tip, the reviewers' answer to the round 4 push and the merge: they are later than this commit and are on Linear `FOR-1730`.
