@@ -325,6 +325,41 @@ def test_a_split_parenthesised_function_local_import_keeps_its_indent(tmp_path: 
     )
 
 
+def test_a_split_keeps_the_order_the_names_were_imported_in(tmp_path: Path) -> None:
+    """Imports run top to bottom, and a module may rely on one imported before it.
+
+    Found in review of pull request 463: names were grouped by destination, so
+    ``runner, helper, tail`` with ``runner`` and ``tail`` moving came out as
+    ``runner, tail`` then ``helper``. Each CONTIGUOUS run of one destination is
+    one statement instead, in the original order.
+    """
+    mapping = {
+        RUNNER_OLD: RUNNER_NEW,
+        RUNNER_OLD.replace("runner.py", "tail.py"): RUNNER_NEW.replace("runner.py", "tail.py"),
+    }
+    source = "from entropic_substrate.ladder.run import runner, helper, tail as t, last\n"
+    _report, after = _sweep(tmp_path, {"user.py": source}, mapping)
+    assert after["user.py"] == (
+        "from entropic_kernel.run import runner\n"
+        "from entropic_substrate.ladder.run import helper\n"
+        "from entropic_kernel.run import tail as t\n"
+        "from entropic_substrate.ladder.run import last\n"
+    )
+
+
+def test_adjacent_names_with_one_destination_still_share_a_statement(tmp_path: Path) -> None:
+    mapping = {
+        RUNNER_OLD: RUNNER_NEW,
+        RUNNER_OLD.replace("runner.py", "tail.py"): RUNNER_NEW.replace("runner.py", "tail.py"),
+    }
+    source = "from entropic_substrate.ladder.run import runner, tail, helper, last\n"
+    _report, after = _sweep(tmp_path, {"user.py": source}, mapping)
+    assert after["user.py"] == (
+        "from entropic_kernel.run import runner, tail\n"
+        "from entropic_substrate.ladder.run import helper, last\n"
+    )
+
+
 def test_a_split_that_would_drop_an_inner_comment_is_reported_not_guessed(
     tmp_path: Path,
 ) -> None:

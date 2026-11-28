@@ -211,23 +211,35 @@ class _Offsets:
 
 def _plan_from(
     node: ast.ImportFrom, modules: Mapping[str, str], kept: frozenset[str]
-) -> dict[str, list[_Name]]:
-    """Group a ``from`` statement's names by the module each is now imported from."""
+) -> list[tuple[str, list[_Name]]]:
+    """A ``from`` statement's names as RUNS: each destination with the adjacent names it takes.
+
+    The runs keep the order the names were imported in. Imports execute top to
+    bottom and a module may rely on one imported before it, so names are never
+    regrouped across a name that goes elsewhere: ``a, b, c`` with ``a`` and
+    ``c`` moving is three statements, not ``a, c`` followed by ``b``.
+    """
     module = node.module or ""
     home = modules.get(module, module)
-    groups: dict[str, list[_Name]] = {}
+    runs: list[tuple[str, list[_Name]]] = []
+
+    def place(destination: str, name: _Name) -> None:
+        if runs and runs[-1][0] == destination:
+            runs[-1][1].append(name)
+        else:
+            runs.append((destination, [name]))
+
     for alias in node.names:
         moved = modules.get(f"{module}.{alias.name}")
         if f"{module}.{alias.name}" in kept:  # an unmoved sibling stays where it is
-            groups.setdefault(module, []).append(_Name(alias.name, alias.asname))
-            continue
-        if moved is None:
-            groups.setdefault(home, []).append(_Name(alias.name, alias.asname))
-            continue
-        parent, _, leaf = moved.rpartition(".")
-        local = alias.asname or (alias.name if leaf != alias.name else None)
-        groups.setdefault(parent, []).append(_Name(leaf, local))
-    return groups
+            place(module, _Name(alias.name, alias.asname))
+        elif moved is None:
+            place(home, _Name(alias.name, alias.asname))
+        else:
+            parent, _, leaf = moved.rpartition(".")
+            local = alias.asname or (alias.name if leaf != alias.name else None)
+            place(parent, _Name(leaf, local))
+    return runs
 
 
 def _statement(destination: str, names: Sequence[_Name]) -> str:
@@ -286,7 +298,7 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
     label: str,
 ) -> None:
     module = node.module or ""
-    groups = _plan_from(node, modules, kept)
+    runs = _plan_from(node, modules, kept)
     moved_names = sum(
         1 for alias in node.names if f"{module}.{alias.name}" in modules and alias.name != "*"
     )
@@ -295,8 +307,8 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
         return
     start, end = offsets.span(node)
     where = f"{label}:{node.lineno}"
-    if len(groups) == 1 and "" not in groups:
-        (destination,) = groups
+    if len(runs) == 1 and runs[0][0]:
+        destination, written_names = runs[0]
         header = re.match(r"from\s+", text[start:end])
         module_at = start + header.end() if header else -1
         if text[module_at : module_at + len(module)] != module:
@@ -304,7 +316,7 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             return
         if destination != module:
             edits.append(_Edit(module_at, module_at + len(module), destination))
-        for alias, written in zip(node.names, next(iter(groups.values())), strict=True):
+        for alias, written in zip(node.names, written_names, strict=True):
             if (alias.name, alias.asname) != (written.name, written.alias):
                 a_start, a_end = offsets.span(alias)
                 edits.append(_Edit(a_start, a_end, written.render()))
@@ -320,7 +332,7 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             return
         tail = re.match(r"[ \t]*(#[^\r\n]*)", text[end:])
         note = f"  {tail.group(1)}" if tail else ""
-        lines = [_statement(dest, names) for dest, names in groups.items()]
+        lines = [_statement(dest, names) for dest, names in runs]
         joined = (note + "\n" + indent).join(lines)
         edits.append(_Edit(start, end, joined))
     if module in modules:
