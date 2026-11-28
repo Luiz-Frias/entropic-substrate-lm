@@ -238,7 +238,7 @@ def test_the_dead_code_report_covers_every_members_package() -> None:
 
 
 def test_naming_a_registered_package_reports_exactly_what_the_default_run_reports(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``--package src/entropic_substrate`` used to equal no flag at all, and must again.
 
@@ -247,6 +247,9 @@ def test_naming_a_registered_package_reports_exactly_what_the_default_run_report
     (the justfile, ``scripts/``, ``tools/``) were looked for under ``src/`` and
     two modules with live importers under ``scripts/`` were reported unreached.
     """
+    # The relative spelling is resolved against the working directory, as the
+    # command line resolves it. Pin that directory: pytest may be started anywhere.
+    monkeypatch.chdir(repo_paths.REPO_ROOT)
     assert dead_code_report.main([]) == 0
     default = capsys.readouterr().out
     for spelling in (
@@ -256,3 +259,18 @@ def test_naming_a_registered_package_reports_exactly_what_the_default_run_report
         assert dead_code_report.main(["--package", spelling]) == 0
         assert capsys.readouterr().out == default, spelling
     assert default.count("\n") >= 1, "the report printed nothing, so the comparison shows nothing"
+
+
+def test_a_relative_package_named_from_another_directory_is_not_mistaken_for_a_member(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The control for the pin above: the same spelling from elsewhere names another path."""
+    (tmp_path / "src" / "entropic_substrate").mkdir(parents=True)
+    (tmp_path / "src" / "entropic_substrate" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "src" / "entropic_substrate" / "orphan.py").write_text("A = 1\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert dead_code_report.main(["--package", "src/entropic_substrate"]) == 0
+    out = capsys.readouterr().out
+    # Judged from its own parent: the path is printed relative to it. Judged as
+    # the repository's member, the base would be the repository and the path absolute.
+    assert out.splitlines()[1:] == ["    entropic_substrate/orphan.py"], out

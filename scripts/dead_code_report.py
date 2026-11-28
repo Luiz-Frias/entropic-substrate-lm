@@ -91,6 +91,28 @@ def _edges(
     return {target for target in resolved if target and target != name}
 
 
+def _imported_names(file: Path, text: str) -> list[str]:
+    """Dotted names an outside Python file imports, submodule imports included.
+
+    ``from pkg import leaf`` never spells ``pkg.leaf``, so the text match
+    above cannot see it. A root file that does not parse is still counted by
+    its text: this report warns, it does not judge the file.
+    """
+    if file.suffix != ".py":
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names += [node.module, *[f"{node.module}.{alias.name}" for alias in node.names]]
+        elif isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+    return names
+
+
 def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
     """Dotted names of non-package modules no root reaches, sorted."""
     modules = _modules(package)
@@ -118,9 +140,8 @@ def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
                 text = file.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
-            roots |= {
-                target for match in dotted.findall(text) if (target := _resolve(match, modules))
-            }
+            named = dotted.findall(text) + _imported_names(file, text)
+            roots |= {target for match in named if (target := _resolve(match, modules))}
 
     seen: set[str] = set()
     stack = list(roots)
