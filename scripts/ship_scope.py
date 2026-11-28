@@ -37,6 +37,9 @@ INFRA_PATTERNS: tuple[str, ...] = (
     "uv.lock",
     "scripts/run_container_test.sh",
     "scripts/derive_compose_project.sh",
+    # The READY publish path decides which gate runs; a change to it takes
+    # the full gate, never the one it could have just weakened.
+    "scripts/give_it_to_god.sh",
     "src/entropic_substrate/ladder/capture/adapters/mlflow*.py",
     "src/entropic_substrate/ladder/capture/reader/sinks.py",
     "tests/live/*",
@@ -92,7 +95,8 @@ def decide(changed: Sequence[str]) -> tuple[int, str]:
         listed = "\n".join(f"    {path}" for path in hits)
         return (
             EXIT_NEEDS_FULL,
-            f"this change touches the live stack:\n{listed}\n  publish it with: just ship-it-full",
+            f"this change touches the live stack:\n{listed}\n  publish it with: just ship-it-full"
+            " (drafts), or just give-it-to-God (READY; it runs the full gate itself)",
         )
     return 0, f"{len(changed)} changed file(s), none touch the live stack"
 

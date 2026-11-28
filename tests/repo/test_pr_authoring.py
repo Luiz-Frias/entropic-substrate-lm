@@ -66,6 +66,30 @@ def test_ship_it_still_submits_the_whole_stack_noninteractively() -> None:
         assert flag in recipe, f"ship-it lost {flag} while --ai was removed"
 
 
+def _ready_submit_lines() -> list[str]:
+    """Every ``gt submit`` line of the READY publish script (ruling R26)."""
+    script = (REPO_ROOT / "scripts" / "give_it_to_god.sh").read_text(encoding="utf-8")
+    return [line.strip() for line in script.splitlines() if line.strip().startswith("gt submit")]
+
+
+def test_ready_publish_does_not_regenerate_pr_titles_with_ai() -> None:
+    """``just give-it-to-God`` inherits the title rule: no ``--ai`` on its submit."""
+    lines = _ready_submit_lines()
+    assert len(lines) == 1, "the READY publish script must submit exactly once"
+    assert "--ai" not in lines[0].split(), (
+        "give-it-to-God passes --ai to gt submit, which REPLACES the PR title the "
+        "gitlint/commitizen-checked commit subject would otherwise become"
+    )
+
+
+def test_ready_publish_marks_the_whole_stack_ready_noninteractively() -> None:
+    """``--publish`` is what R26 asked for; the neighbouring flags stay."""
+    (line,) = _ready_submit_lines()
+    for flag in ("--publish", "--stack", "--no-edit", "--no-interactive", "--always"):
+        assert flag in line.split(), f"give-it-to-God lost {flag}"
+    assert "--draft" not in line.split()
+
+
 def test_pr_template_is_registered_by_existing() -> None:
     """Graphite/GitHub discover the template by path — existence is registration."""
     template = REPO_ROOT / ".github" / "pull_request_template.md"

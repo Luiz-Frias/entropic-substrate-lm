@@ -191,6 +191,7 @@ just container-build         # podman build (CUDA 12.6 image; deploy: docs/deplo
 just pc-ci                   # prek commit + pre-push stages (CI parity)
 just ship-it                 # static checks, submit, post step; refuses infra changes
 just ship-it-full            # check + live container gate, submit, post step
+just give-it-to-God          # R26: scope guard picks the static or the full live gate, submits READY
 ```
 
 mise loads `.env` into the environment; `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` there
@@ -224,6 +225,14 @@ still belongs here.)
    substrate and the series emission paths (`ship-it-full` also runs the logger smoke inside the
    pinned image). A bot's
    dependency PR passes through neither recipe.
+   RETRACTED 2026-11-27 (operator ruling R26, `docs/plans/series-plugin-topology.plan.md`):
+   "publish with `just ship-it` or `just ship-it-full`" as the pair the platform refactor
+   uses. The sprint publishes with `just give-it-to-God`, which marks the pull requests
+   READY. It is one recipe and still two gates: `scripts/ship_scope.py` exit 0 runs the
+   static gate, its needs-full exit runs `just check`, `just container-test` and
+   `just logger-smoke-image`, any other exit publishes nothing, and only then does it
+   submit. The two older recipes stay as the draft-publishing pair; a bare `gt submit`
+   stays forbidden. `tests/repo/test_give_it_to_god.py` runs the script with stub tools.
 
 2. **Probe sequentially. Never draw a conclusion from concurrent containers.** The
    podman VM is 4 vCPU / 4 GB. Several MLflow containers booting at once each import

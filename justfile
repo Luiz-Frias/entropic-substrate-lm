@@ -359,6 +359,22 @@ ship-it:
 ship-it-full:
     uv run python tests/suite_lock.py ship-it-full -- bash -c 'just check && just container-test && just logger-smoke-image && gt submit --stack --no-edit --no-interactive --always && just post-ship'
 
+# Publish the stack READY, behind the gate its diff calls for (operator ruling
+# R26, 2026-11-27, docs/plans/series-plugin-topology.plan.md). The platform
+# refactor publishes with this instead of `ship-it` and `ship-it-full`, which
+# stay as the two draft-publishing recipes: the fan-out engine and the older
+# briefs under .claude/workflows name them. MEASURED 2026-11-27 before this
+# recipe existed: `just --dry-run give-it-to-God` answered "justfile does not
+# contain recipe".
+# One recipe, two gates: scripts/ship_scope.py picks the static gate or the
+# full live gate from the stack's diff, so the live MLflow path stays
+# reachable. The steps live in scripts/give_it_to_god.sh because they branch;
+# tests/repo/test_give_it_to_god.py runs that script with stub tools.
+# `--stack` also publishes UPSTACK branches (MEASURED 2026-11-04): run it from
+# the top of what you mean to publish.
+give-it-to-God:
+    uv run python tests/suite_lock.py give-it-to-God -- bash scripts/give_it_to_god.sh
+
 # After the submit: the folders the push did not run, slow tests included, then
 # the dead-code WARNING report (never fails; candidates for a later refactor).
 # A failure here is reported after the drafts are already up, by design.
