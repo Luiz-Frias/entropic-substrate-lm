@@ -22,12 +22,26 @@ examined nothing must not report clean.
 
 ``--dotted`` derives every dotted module name from the SAME path mapping, via
 the source roots in ``member_table`` plus any ``--source-root DIR`` (a root the
-table does not hold yet, for the new side of a move). In Python files it then
-rewrites the three import forms by ``ast`` (``import a.b``, ``from a.b import
-x``, ``from a import submodule``, see ``path_ref_imports``); everywhere else, and
-in strings such as ``monkeypatch.setattr`` targets, a dotted name is rewritten as
-a whole token, longest first. A dry run reports per file how many references of
-each form it would rewrite.
+table does not hold yet, for the new side of a move). In other files a dotted
+name is rewritten as a whole token, longest first. A dry run reports per file how
+many references of each form it would rewrite.
+
+In a Python file the tool edits two things and nothing else:
+
+* an import statement whose local names stay bound to the same thing, by ``ast``:
+  ``import a.b as m``, ``from a.b import x``, ``from a import submodule`` (see
+  ``path_ref_imports``);
+* text inside string literals and comments, as whole tokens: a
+  ``monkeypatch.setattr`` target, a docstring, the literal part of an f-string.
+
+It edits no expression. ``old.mod.f()``, a decorator, an annotation written as
+code, and the unaliased ``import old.mod`` those are read through are reported as
+``needs a human`` and left as they were: whether the new name is bound where the
+expression runs cannot be read from a path mapping. A quoted annotation is an
+expression too and is reported the same way. Any other string is text whatever
+evaluates it later (``eval``, ``typing.cast``). A reference through a local alias
+(``r.runner`` after ``from old import pkg as r``) names no moved module in full
+and is not found. A Python file that does not parse is reported and left alone.
 
 Exit codes, first match wins: 2 for an invalid mapping; 1 under ``--check`` while
 a non-excluded rewrite is pending; 3 when a non-excluded reference needs a human
@@ -43,18 +57,20 @@ left alone (pinned by tests/repo/test_rewrite_path_refs.py).
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import json
 import re
 import subprocess  # nosec B404 -- fixed git argv, validated revisions, no shell
 import sys
+import tokenize
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import path_ref_imports
-from path_ref_checks import Layout
+from path_ref_checks import Layout, code_references, text_spans
 from path_ref_imports import (
     AmbiguousPackageMoveError,
     InvalidModuleNameError,
@@ -179,17 +195,13 @@ def compile_rules(
     return tuple(rules)
 
 
-def _rewrite_tokens(
-    text: str, rules: Sequence[Rule], blocked: frozenset[str] = frozenset()
-) -> tuple[str, Counter[str]]:
+def _rewrite_tokens(text: str, rules: Sequence[Rule]) -> tuple[str, Counter[str]]:
     counts: Counter[str] = Counter()
     for rule in rules:
         done = 0
 
         def replace(match: re.Match[str], rule: Rule = rule) -> str:
             nonlocal done
-            if rule.form == FORM_DOTTED and match.group(0) in blocked:
-                return match.group(0)  # its import was left alone, so its uses stay
             done += 1
             return rule.replacements[match.group(0)]
 
@@ -208,29 +220,56 @@ def rewrite_text(text: str, rules: Sequence[Rule]) -> tuple[str, int]:
 def rewrite_source(
     text: str, rules: Sequence[Rule], *, python: bool, label: str = ""
 ) -> path_ref_imports.ImportResult:
-    """Rewrite one file: import statements by ``ast`` first (Python), then tokens."""
+    """Rewrite one file.
+
+    Any other file is text from end to end. A Python file has its import
+    statements rewritten by ``ast``, then the token rules run over its string
+    literals and comments only, and every expression that names a moved module
+    is reported instead of edited. One that cannot be read is left as it was.
+    """
+    if not python:
+        new_text, counts = _rewrite_tokens(text, rules)
+        return path_ref_imports.ImportResult(new_text, counts)
+    dotted = next((rule for rule in rules if rule.form == FORM_DOTTED), None)
+    if dotted is None and not any(rule.pattern.search(text) for rule in rules):
+        return path_ref_imports.ImportResult(text)  # no path named: nothing to read it for
+
+    def left_alone(reason: str) -> path_ref_imports.ImportResult:
+        return path_ref_imports.ImportResult(text, unresolved=[f"{label}: {reason}"])
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return left_alone(path_ref_imports.UNPARSEABLE)
     result = path_ref_imports.ImportResult(text)
-    if python:
-        modules = {
-            old: new
-            for rule in rules
-            if rule.form == FORM_DOTTED
-            for old, new in rule.replacements.items()
-        }
-        kept = frozenset(name for rule in rules for name in rule.keep)
-        layout = next((rule.layout for rule in rules if rule.layout), None)
-        if modules:
-            result = path_ref_imports.rewrite_imports(text, modules, label, kept, layout)
+    if dotted is not None:
+        result = path_ref_imports.rewrite_imports(
+            text, tree, dotted.replacements, label, dotted.keep, dotted.layout
+        )
+    try:
+        if result.text != text:
+            tree = ast.parse(result.text)
+        wanted = any(rule.pattern.search(result.text) for rule in rules)
+        spans = text_spans(result.text, tree) if wanted else []
+    except SyntaxError:
+        return left_alone(
+            "its rewritten imports do not parse, a defect in this tool: left as it was"
+        )
+    except tokenize.TokenError:
+        return left_alone(path_ref_imports.UNLOCATED)
+    if dotted is not None:
+        result.unresolved += [
+            f"{label}:{line} `{moved}` is named in an expression: not rewritten"
+            for line, moved in code_references(tree, dotted.pattern)
+        ]
     pieces: list[str] = []
     position = 0
-    for start, end in [*result.protected, (len(result.text), len(result.text))]:
-        gap, token_counts = _rewrite_tokens(
-            result.text[position:start], rules, frozenset(result.blocked)
-        )
-        pieces += [gap, result.text[start:end]]
+    for start, end in spans:
+        inside, token_counts = _rewrite_tokens(result.text[start:end], rules)
+        pieces += [result.text[position:start], inside]
         result.counts.update(token_counts)
         position = end
-    result.text = "".join(pieces)
+    result.text = "".join([*pieces, result.text[position:]])
     return result
 
 

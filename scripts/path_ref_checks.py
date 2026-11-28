@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Cases the import rewriter must NOT guess at: pure checks for ``path_ref_imports``.
+"""What the rewriter may edit in a Python file, and the cases it must not guess at.
 
-Each function answers one question that a rewrite of a single statement cannot
-answer from the mapping alone, so the caller reports the statement instead of
-rewriting it:
+The rewriter edits two things in a Python file: an import statement whose local
+names it keeps bound, and text inside string literals and comments. It edits no
+expression. Whether ``new`` is bound where ``new.mod.f()`` runs cannot be read
+from a path mapping, and reading part of what a file binds was wrong two review
+rounds in a row. The pure functions here draw that line:
 
-* ``ambiguous_export``: does ``pkg/__init__.py`` bind a name to something other
+* ``text_spans``: where the comments and string literals of a source are. A
+  quoted annotation is not among them: Python evaluates it as an expression.
+* ``code_references``: every expression that names a moved module in full.
+* ``ambiguous_export``: may ``pkg/__init__.py`` bind a name to something other
   than the submodule of that name?
-* ``leftover_root_reference``: after ``import old.mod`` becomes ``import new.mod``
-  the file no longer binds ``old``; does it still use the bare name?
 * ``stale_relative``: does a relative import still reach the same module after
   the mapping moves the importing file, its target, or only one of them?
 
@@ -18,9 +21,17 @@ Standard library only.
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+import re
+import token
+import tokenize
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+_NEWLINE = re.compile(r"\r\n|\r|\n")
+_TEXT_TOKENS = frozenset({token.COMMENT, token.STRING, token.FSTRING_MIDDLE})
+# Where a string literal is an expression Python evaluates later (``typing.get_type_hints``).
+_ANNOTATION_FIELDS = ("annotation", "returns", "bound")
 
 
 @dataclass(frozen=True)
@@ -50,18 +61,91 @@ def package_init(dotted: str, layout: Layout) -> Path | None:
     return None
 
 
-def _walk_statements(body: Sequence[ast.stmt]) -> list[ast.stmt]:
-    """Top-level statements, descending into ``if``/``try``/``with``/loops but not defs."""
-    found: list[ast.stmt] = []
-    for stmt in body:
-        found.append(stmt)
-        if isinstance(stmt, ast.If | ast.For | ast.While | ast.With):
-            found += _walk_statements(stmt.body)
-            found += _walk_statements(getattr(stmt, "orelse", []))
-        elif isinstance(stmt, ast.Try):
-            for block in (stmt.body, stmt.orelse, stmt.finalbody, *(h.body for h in stmt.handlers)):
-                found += _walk_statements(block)
+def quoted_annotations(tree: ast.AST) -> list[ast.Constant]:
+    """String literals written where an annotation goes: parameters, returns, variables."""
+    found: list[ast.Constant] = []
+    for node in ast.walk(tree):
+        held = [getattr(node, name, None) for name in _ANNOTATION_FIELDS]
+        if isinstance(node, ast.TypeAlias):
+            held.append(node.value)
+        for expression in held:
+            if isinstance(expression, ast.expr):
+                found += [
+                    inner
+                    for inner in ast.walk(expression)
+                    if isinstance(inner, ast.Constant) and isinstance(inner.value, str)
+                ]
     return found
+
+
+def text_spans(text: str, tree: ast.AST) -> list[tuple[int, int]]:
+    """Character spans of the comments and string literals of a Python source.
+
+    The literal parts of an f-string count; the expressions between its braces
+    are code and do not, and neither does a quoted annotation. Raises
+    ``tokenize.TokenError`` or ``SyntaxError`` on a source the tokenizer cannot
+    read, and ``tokenize.TokenError`` when a token is not found where its
+    position says: a span that is off must not be edited.
+    """
+    starts = [0, *(match.end() for match in _NEWLINE.finditer(text))]
+    held = [text[a:b] for a, b in zip(starts, [*starts[1:], len(text)], strict=True)]
+    lines = iter(held)
+    # ``ast`` columns are UTF-8 bytes; the tokenizer's are characters.
+    code = [
+        ((node.lineno, node.col_offset), (node.end_lineno or node.lineno, node.end_col_offset or 0))
+        for node in quoted_annotations(tree)
+    ]
+    spans: list[tuple[int, int]] = []
+    for tok in tokenize.generate_tokens(lambda: next(lines, "")):
+        if tok.type not in _TEXT_TOKENS:
+            continue
+        row, column = tok.start
+        start = starts[row - 1] + column
+        end = starts[tok.end[0] - 1] + tok.end[1]
+        if text[start:end] != tok.string:
+            message = f"token at line {row} is not where the tokenizer placed it"
+            raise tokenize.TokenError(message, tok.start)
+        at = (row, len(held[row - 1][:column].encode()))
+        if not any(first <= at < last for first, last in code):
+            spans.append((start, end))
+    return spans
+
+
+def _dotted_names(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """``(line, dotted name)`` for every name with all the attributes read off it.
+
+    Each chain is yielded once and whole: ``old.pkg.stayer.f`` never also as
+    ``old.pkg``, which would read as a use of the package beside an unmoved sibling.
+    """
+    stack: list[ast.AST] = [tree]
+    while stack:
+        node = stack.pop()
+        attributes: list[str] = []
+        while isinstance(node, ast.Attribute):
+            attributes.append(node.attr)
+            node = node.value
+        if isinstance(node, ast.Name):
+            yield node.lineno, ".".join([node.id, *reversed(attributes)])
+        else:
+            stack += ast.iter_child_nodes(node)
+
+
+def code_references(tree: ast.AST, moved: re.Pattern[str]) -> list[tuple[int, str]]:
+    """``(line, moved module)`` for every expression that names a moved module in full.
+
+    ``old.mod.f`` is matched as one dotted name however the source spells its
+    dots (``old . mod``, a line continuation). A parameter or a local that only
+    shares the name cannot be told apart from the package, so it is found too.
+    A quoted annotation is an expression as well, and is searched as one.
+    """
+    found: set[tuple[int, str]] = set()
+    for line, dotted in _dotted_names(tree):
+        if match := moved.match(dotted):
+            found.add((line, match.group(0)))
+    for quoted in quoted_annotations(tree):
+        if isinstance(quoted.value, str):
+            found.update((quoted.lineno, hit.group(0)) for hit in moved.finditer(quoted.value))
+    return sorted(found)
 
 
 def _import_source(stmt: ast.ImportFrom, package: str) -> str | None:
@@ -73,39 +157,69 @@ def _import_source(stmt: ast.ImportFrom, package: str) -> str | None:
     return None
 
 
-def _bindings(stmt: ast.stmt, package: str, name: str) -> list[str]:
-    """``"submodule"`` or ``"other"`` for each way a statement binds ``name``."""
-    kinds: list[str] = []
-    if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-        if stmt.name == name:
-            kinds.append("other")
-    elif isinstance(stmt, ast.Assign | ast.AnnAssign | ast.AugAssign):
-        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
-        if any(isinstance(n, ast.Name) and n.id == name for t in targets for n in ast.walk(t)):
-            kinds.append("other")
-    elif isinstance(stmt, ast.Import):
-        for alias in stmt.names:
-            if (alias.asname or alias.name.split(".")[0]) == name:
-                same = alias.asname == name and alias.name == f"{package}.{name}"
-                kinds.append("submodule" if same else "other")
-    elif isinstance(stmt, ast.ImportFrom):
-        for alias in stmt.names:
-            if alias.name == "*":  # binds whatever its source exports: not readable here
-                kinds.append("other")
-            elif (alias.asname or alias.name) == name:
-                source = _import_source(stmt, package)
-                same = alias.name == name and source == package
-                kinds.append("submodule" if same else "other")
-    return kinds
+def _import_rebinds(node: ast.Import | ast.ImportFrom, package: str, name: str) -> bool:
+    """True when an import statement binds ``name`` to anything but the submodule."""
+    if isinstance(node, ast.Import):
+        return any(
+            (alias.asname or alias.name.split(".")[0]) == name
+            and not (alias.asname == name and alias.name == f"{package}.{name}")
+            for alias in node.names
+        )
+    source = _import_source(node, package)
+    return any(
+        alias.name == "*"  # binds whatever its source exports: not readable here
+        or ((alias.asname or alias.name) == name and not (alias.name == name and source == package))
+        for alias in node.names
+    )
+
+
+def _names_in(node: ast.AST) -> list[str]:
+    """Every identifier a node spells itself, outside its child nodes."""
+    found: list[str] = []
+    for _field, value in ast.iter_fields(node):
+        items: list[object] = value if isinstance(value, list) else [value]
+        found += [item for item in items if isinstance(item, str)]
+    return found
+
+
+def _may_rebind(tree: ast.AST, package: str, name: str) -> bool:
+    """True when anything in a package initializer may bind ``name`` at module level.
+
+    Not a list of statement kinds: every node that spells the identifier counts,
+    wherever it sits (``for``, ``with``, ``except ... as``, a walrus, a ``match``
+    capture, ``global`` in a function, a keyword argument, an attribute that is
+    stored). Left out are the places that cannot bind a module name: a use that
+    only reads it, a function parameter, a string, and an import of exactly the
+    submodule. A ``__getattr__`` bound outside a class answers for any name.
+    """
+    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
+    while stack:
+        node, in_class = stack.pop()
+        watched = {name} if in_class else {name, "__getattr__"}
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            if any(_import_rebinds(node, package, each) for each in watched):
+                return True
+            continue  # its aliases were judged with it
+        reads = isinstance(getattr(node, "ctx", None), ast.Load)
+        if (
+            not reads
+            and not isinstance(node, ast.arg | ast.Constant)
+            and watched.intersection(_names_in(node))
+        ):
+            return True
+        inner = in_class or isinstance(node, ast.ClassDef)
+        stack += [(child, inner) for child in ast.iter_child_nodes(node)]
+    return False
 
 
 def ambiguous_export(layout: Layout, package: str, name: str) -> bool:
-    """True when the package initializer binds ``name`` to something but the submodule.
+    """True when the package initializer may bind ``name`` to something but the submodule.
 
     An initializer that cannot be found, read or parsed is not ambiguous by
     itself, and neither is one that never binds the name (the import system then
-    binds the submodule) or binds it by importing exactly that submodule. A star
-    import anywhere in the initializer may bind any name, so it is ambiguous.
+    binds the submodule) or binds it by importing exactly that submodule. A
+    binding made at run time through ``globals()`` or ``setattr`` with the name
+    in a string is not readable from the source and is not found.
     """
     init = package_init(package, layout)
     if init is None:
@@ -114,37 +228,7 @@ def ambiguous_export(layout: Layout, package: str, name: str) -> bool:
         tree = ast.parse(init.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, SyntaxError):
         return False
-    return any(
-        kind == "other"
-        for stmt in _walk_statements(tree.body)
-        for kind in _bindings(stmt, package, name)
-    )
-
-
-def _chain(name: ast.Name, parents: Mapping[ast.AST, ast.AST]) -> list[str]:
-    parts = [name.id]
-    node: ast.AST = name
-    while isinstance((parent := parents.get(node)), ast.Attribute) and parent.value is node:
-        parts.append(parent.attr)
-        node = parent
-    return parts
-
-
-def leftover_root_reference(tree: ast.AST, top: str, modules: Mapping[str, str]) -> int | None:
-    """Line of a use of the bare name ``top`` that the dotted-token pass cannot repair.
-
-    A use is repaired when some prefix of its attribute chain is a mapped module
-    (``old.mod.f`` with ``old.mod`` mapped). Import statements do not count.
-    """
-    parents = {child: p for p in ast.walk(tree) for child in ast.iter_child_nodes(p)}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Name) or node.id != top:
-            continue
-        chain = _chain(node, parents)
-        prefixes = {".".join(chain[:n]) for n in range(1, len(chain) + 1)}
-        if not prefixes & set(modules):
-            return node.lineno
-    return None
+    return _may_rebind(tree, package, name)
 
 
 def identities(file_module: str, modules: Mapping[str, str]) -> list[tuple[str, str]]:

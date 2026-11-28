@@ -14,15 +14,20 @@ pieces live here, both derived from that one mapping:
   it never looked at.
 * ``rewrite_imports``: the three import forms of one Python file, by ``ast``
   with exact source-span edits, so comments, layout and ``# noqa`` outside the
-  touched names stay byte-identical.
+  touched names stay byte-identical. A form is rewritten only when every local
+  name the statement binds is the same before and after.
 
-    form A        ``import old.mod [as m]``               -> ``import new.mod [as m]``
+    form A        ``import old.mod as m``                 -> ``import new.mod as m``
     form B        ``from old.mod import a [as b]``        -> ``from new.mod import ...``
     form B-sub    ``from old.pkg import sub [as s]`` where ``old/pkg/sub.py`` moves:
                   each name is imported from where it now lives; a statement
                   whose names land in different modules is split, ``as`` aliases
                   are kept, and a renamed leaf keeps the old local name bound
                   (``from new.pkg2 import newleaf as sub``).
+
+An unaliased ``import old.mod`` is never rewritten. It binds the top-level name,
+and every use of that is an expression (``old.mod.f()``, a bare ``old``), which
+this tool does not edit; the statement is reported with the uses.
 
 Dotted names in strings, comments and other files are the caller's token rule.
 Standard library only (plus the member table beside it).
@@ -39,16 +44,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import member_table
-from path_ref_checks import (
-    Layout,
-    ambiguous_export,
-    leftover_root_reference,
-    stale_relative,
-)
+from path_ref_checks import Layout, ambiguous_export, stale_relative
 
 FORM_IMPORT = "import"
 FORM_FROM = "from"
 FORM_SUBMODULE = "from-submodule"
+UNPARSEABLE = "does not parse: nothing in it was examined or rewritten"
+UNLOCATED = "its strings and comments could not be located: nothing in it was rewritten"
 
 
 class MappingError(ValueError):
@@ -194,12 +196,6 @@ class ImportResult:
     text: str
     counts: Counter[str] = field(default_factory=Counter)
     unresolved: list[str] = field(default_factory=list)
-    # Import statements in the NEW text. The ast owns them: the caller's token
-    # rule must not run over them again (``from old.pkg import stayer`` keeps its
-    # module on purpose). Empty when the file was not examined as Python.
-    protected: list[tuple[int, int]] = field(default_factory=list)
-    # Old module names whose dotted tokens must stay: their import was not rewritten.
-    blocked: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -291,36 +287,27 @@ def _file_module(label: str, layout: Layout | None) -> str | None:
 
 def rewrite_imports(
     text: str,
+    tree: ast.AST,
     modules: Mapping[str, str],
     label: str = "",
     kept: frozenset[str] = frozenset(),
     layout: Layout | None = None,
 ) -> ImportResult:
-    """Rewrite every import of a mapped module in one Python source."""
+    """Rewrite every import of a mapped module in one parsed Python source."""
     result = ImportResult(text)
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        result.unresolved.append(f"{label}: does not parse, import statements not examined")
-        return result
     offsets = _Offsets(text)
     edits: list[_Edit] = []
-    statements: list[tuple[int, int]] = []
     file_module = _file_module(label, layout)
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            statements.append(offsets.span(node))
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name not in modules:
                     continue
-                stranded = _stranded_root(tree, node, alias, modules)
-                if stranded is not None:
-                    result.blocked.add(alias.name)
+                if alias.asname is None:
                     result.unresolved.append(
-                        f"{label}:{node.lineno} import {alias.name} not rewritten: it would stop "
-                        f"binding {alias.name.split('.')[0]!r}, still used at line {stranded}"
+                        f"{label}:{node.lineno} `import {alias.name}` not rewritten: unaliased, "
+                        f"it binds {alias.name.split('.')[0]!r} and is used through expressions"
                     )
                     continue
                 start, _ = offsets.span(alias)
@@ -340,38 +327,10 @@ def rewrite_imports(
                     "no longer reaches the same module after the move"
                 )
 
-    def shift(position: int) -> int:
-        return sum(len(e.text) - (e.end - e.start) for e in edits if e.end <= position)
-
-    result.protected = sorted((a + shift(a), b + shift(b)) for a, b in statements)
     for edit in sorted(edits, key=lambda e: e.start, reverse=True):
         text = text[: edit.start] + edit.text + text[edit.end :]
     result.text = text
     return result
-
-
-def _stranded_root(
-    tree: ast.AST, node: ast.Import, alias: ast.alias, modules: Mapping[str, str]
-) -> int | None:
-    """Line of a bare-root use an unaliased ``import a.b`` rewrite would strand.
-
-    ``import old.mod`` binds ``old``; ``import new.mod`` binds ``new``. Uses of
-    ``old.mod.x`` follow through the token pass, but a bare ``old`` does not.
-    """
-    top = alias.name.split(".")[0]
-    if alias.asname is not None or modules[alias.name].split(".")[0] == top:
-        return None
-    # Another import keeps the old root bound only where it is known to run in
-    # the module's own scope: an unconditional statement at module level. One
-    # inside a function, a class, an `if` or a `try` proves nothing here.
-    for other in getattr(tree, "body", []):
-        if isinstance(other, ast.Import):
-            for peer in other.names:
-                if peer is alias or peer.asname is not None or peer.name.split(".")[0] != top:
-                    continue
-                if peer.name not in modules or modules[peer.name].split(".")[0] == top:
-                    return None
-    return leftover_root_reference(tree, top, modules)
 
 
 def _plan_edits(  # one statement's inputs; splitting them hides the shared span helper

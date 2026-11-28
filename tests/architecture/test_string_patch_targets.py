@@ -1,10 +1,22 @@
-"""Every string patch target in the test suite names something that exists.
+"""A string patch target the scanner recognises names something that exists.
 
 ``monkeypatch.setattr("pkg.mod.name", ...)`` resolves its string at call time,
 so a module move that leaves the string behind fails only when that one test
 runs, and only if the test runs. This scan reads the suite statically (``ast``
-over git-tracked files only, never an untracked scratch file) and asks of each
-target what ``pytest`` will ask at run time:
+over git-tracked files only, never an untracked scratch file).
+
+It recognises these call forms and no others; a target passed any other way is
+not seen:
+
+* ``<x>.setattr(target, value)`` and ``<x>.delattr(target)``: the string form,
+  told from the object form by arity, on any receiver;
+* ``patch(target, ...)`` and ``<...>mock.patch(target, ...)``;
+* ``patch.dict(target, ...)`` and ``patch.object(target, ...)`` when the first
+  argument is string-shaped;
+* ``<x>.setitem(sys.modules, name, fake)``.
+
+A call with a starred argument is skipped. Of each target it recognises, the
+scan asks what ``pytest`` will ask at run time:
 
 * the longest dotted prefix that is a first-party MODULE file is the module
   (``member_table.module_files``); the next segment must be BOUND at that
@@ -171,7 +183,7 @@ def _call_kind(call: ast.Call) -> tuple[str, int, bool] | None:
 
 
 def scan(source: str, file: str) -> list[Target]:
-    """Every string patch target in one source text, in source order."""
+    """The string patch targets ``_call_kind`` recognises in one source text, in source order."""
     tree = ast.parse(source)
     consts = _constants(tree)
     found: list[Target] = []

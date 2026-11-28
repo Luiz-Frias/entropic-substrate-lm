@@ -16,8 +16,10 @@ import os
 import re
 import shutil
 import subprocess
+import tokenize
 from pathlib import Path
 
+import path_ref_checks
 import path_ref_imports
 import pytest
 import rewrite_path_refs as tool
@@ -206,15 +208,13 @@ def _rewritten(tmp_path: Path, source: str, mapping: dict[str, str] = RUNNER_MAP
     return _sweep(tmp_path, {"user.py": source}, mapping)[1]["user.py"]
 
 
-def test_form_a_import_is_rewritten_with_and_without_alias(tmp_path: Path) -> None:
+def test_form_a_aliased_import_is_rewritten_and_keeps_its_alias(tmp_path: Path) -> None:
     report, after = _sweep(
         tmp_path,
         {
             "user.py": (
                 f"import {OLD_RUNNER} as r  # noqa: F401\n"
                 f"import os, {OLD_RUNNER} as r2\n"
-                f"import {OLD_RUNNER}\n"
-                f"{OLD_RUNNER}.go()\n"
                 "import entropic_substrate\n"
             )
         },
@@ -223,19 +223,16 @@ def test_form_a_import_is_rewritten_with_and_without_alias(tmp_path: Path) -> No
     assert after["user.py"] == (
         f"import {NEW_RUNNER} as r  # noqa: F401\n"
         f"import os, {NEW_RUNNER} as r2\n"
-        f"import {NEW_RUNNER}\n"
-        f"{NEW_RUNNER}.go()\n"
         "import entropic_substrate\n"
     )
-    assert report.forms["user.py"] == {"import": 3, "dotted": 1}
+    assert report.forms["user.py"] == {"import": 2}
+    assert report.unresolved == []
 
 
-def test_bare_package_root_import_follows_only_when_the_root_itself_is_mapped(
-    tmp_path: Path,
-) -> None:
+def test_an_aliased_import_of_a_mapped_package_root_follows_it(tmp_path: Path) -> None:
     root_map = {"src/entropic_substrate/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/__init__.py"}
-    assert _rewritten(tmp_path, "import entropic_substrate\n", root_map) == (
-        "import entropic_kernel\n"
+    assert _rewritten(tmp_path, "import entropic_substrate as es\n", root_map) == (
+        "import entropic_kernel as es\n"
     )
 
 
@@ -504,12 +501,66 @@ def test_apply_is_idempotent_and_leaves_python_parseable(tmp_path: Path) -> None
     assert (report.total, after["a.py"]) == (0, once)
 
 
-def test_an_unparseable_python_file_is_reported_and_still_token_rewritten(
-    tmp_path: Path,
+UNPARSEABLE = "does not parse: nothing in it was examined or rewritten"
+
+
+def test_an_unparseable_python_file_is_reported_and_left_alone(tmp_path: Path) -> None:
+    """RETRACTED 2026-11-28 (round 5): "reported and still token-rewritten".
+
+    A file that does not parse has no strings or comments the tool can tell from
+    code, and the tool edits nothing else. It is left as it was and reported.
+    """
+    source = f"def (:\n# {OLD_RUNNER}\nP = '{RUNNER_OLD}'\n"
+    report, after = _sweep(tmp_path, {"bad.py": source}, RUNNER_MAP)
+    assert after["bad.py"] == source
+    assert report.unresolved == [f"bad.py: {UNPARSEABLE}"]
+    assert report.rewritten == {}
+
+
+def test_an_unparseable_python_file_is_left_alone_by_the_path_form_too(tmp_path: Path) -> None:
+    source = "def (:\n# tests/test_a.py\n"
+    (tmp_path / "bad.py").write_text(source)
+    report = tool.run(
+        tmp_path, [Path("bad.py")], tool.compile_rules(MAPPING), excludes=(), apply=True
+    )
+    assert (tmp_path / "bad.py").read_text() == source
+    assert report.unresolved == [f"bad.py: {UNPARSEABLE}"]
+    assert report.rewritten == {}
+
+
+def test_a_token_the_tokenizer_misplaces_leaves_the_file_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    report, after = _sweep(tmp_path, {"bad.py": f"def (:\n# {OLD_RUNNER}\n"}, RUNNER_MAP)
-    assert after["bad.py"] == f"def (:\n# {NEW_RUNNER}\n"
-    assert report.unresolved == ["bad.py: does not parse, import statements not examined"]
+    """A span that is off by one would edit code. The spans are checked against the source."""
+    real = path_ref_checks.tokenize.generate_tokens
+
+    def shifted(readline: object) -> list[tokenize.TokenInfo]:
+        return [
+            tok._replace(start=(tok.start[0], tok.start[1] + 1))
+            if tok.type == tokenize.STRING
+            else tok
+            for tok in real(readline)  # type: ignore[arg-type]  # the stub passes readline through
+        ]
+
+    monkeypatch.setattr(path_ref_checks.tokenize, "generate_tokens", shifted)
+    source = f'T = "{OLD_RUNNER}.go"\n'
+    report, after = _sweep(tmp_path, {"user.py": source}, RUNNER_MAP)
+    assert after["user.py"] == source
+    assert report.unresolved == [f"user.py: {path_ref_imports.UNLOCATED}"]
+
+
+def test_imports_the_tool_rewrote_into_something_unparseable_are_not_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(text: str, *_args: object, **_kwargs: object) -> path_ref_imports.ImportResult:
+        return path_ref_imports.ImportResult(f"def (:\n{text}")
+
+    monkeypatch.setattr(path_ref_imports, "rewrite_imports", broken)
+    source = f'T = "{OLD_RUNNER}.go"\n'
+    report, after = _sweep(tmp_path, {"user.py": source}, RUNNER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "a defect in this tool" in report.unresolved[0]
 
 
 def test_the_cli_takes_extra_source_roots_and_prints_each_form(
@@ -580,9 +631,9 @@ def test_a_moved_package_does_not_carry_an_unmoved_sibling(tmp_path: Path) -> No
 
 def test_a_mapped_package_root_is_not_matched_inside_a_path_string(tmp_path: Path) -> None:
     root_map = {"src/entropic_substrate/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/__init__.py"}
-    source = 'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_substrate\n'
+    source = 'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_substrate as es\n'
     assert _rewritten(tmp_path, source, root_map) == (
-        'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_kernel\n'
+        'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_kernel as es\n'
     )
 
 
@@ -661,6 +712,23 @@ EXPORT_BOUND_ELSEWHERE = [
     "from entropic_substrate.ladder.legacy.exports import *\n",
     "from . import worker\nfrom .exports import *\n",
     "from .exports import *\nfrom . import worker\n",
+    # round 5: wherever the binding sits and whatever statement makes it
+    "match FLAG:\n    case 1:\n        from .exports import *\n",
+    "try:\n    pass\nexcept* ValueError:\n    from .exports import *\n",
+    "match FLAG:\n    case 1:\n        worker = 1\n",
+    "match FLAG:\n    case worker:\n        pass\n",
+    "for worker in ():\n    pass\n",
+    "with open(PATH) as worker:\n    pass\n",
+    "try:\n    pass\nexcept OSError as worker:\n    pass\n",
+    "if (worker := 1):\n    pass\n",
+    "def setup():\n    global worker\n    worker = 1\n",
+    "import os as worker\n",
+    "import worker\n",
+    "globals().update(worker=1)\n",
+    "import sys\nsys.modules[__name__].worker = 1\n",
+    # a module-level __getattr__ answers for any name the package does not hold yet
+    "def __getattr__(name):\n    raise AttributeError(name)\n",
+    "from ._lazy import __getattr__\n",
 ]
 EXPORT_IS_THE_SUBMODULE = [
     "",
@@ -668,6 +736,13 @@ EXPORT_IS_THE_SUBMODULE = [
     "from entropic_substrate.ladder.legacy import worker\n",
     "import entropic_substrate.ladder.legacy.worker as worker\n",
     "def broken(:\n",  # an initializer that cannot be read is not ambiguous by itself
+    # round 5: mentions of the name that bind nothing at module level
+    "from .worker import go\n",
+    "from . import worker as w\n",
+    '__all__ = ["worker"]\n',
+    "from . import worker\nrun = worker.go\n",
+    "def run(worker):\n    return worker\n",
+    "class Holder:\n    def __getattr__(self, name):\n        raise AttributeError(name)\n",
 ]
 
 
@@ -699,71 +774,183 @@ def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
 
 
-def test_an_unaliased_import_that_changes_its_root_binding_is_not_rewritten_if_the_root_is_used(
-    tmp_path: Path,
-) -> None:
-    source = f"import {OLD_WORKER}\npackage = entropic_substrate\n{OLD_WORKER}.go()\n"
-    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
-    assert after["user.py"] == source  # the body chain is not rewritten either
-    assert len(report.unresolved) == 1
-    assert report.unresolved[0].startswith("user.py:1")
-    assert "line 2" in report.unresolved[0]
+# --- round 5: imports the tool can keep bound, strings and comments; nothing else -------
+#
+# RETRACTED 2026-11-28 (round 5, operator ruling 9): the rules of rounds 3 and 4 that
+# rewrote an unaliased `import old.mod` when the old root was "not stranded" (no bare
+# use, a peer import keeping it bound, a root that did not change) and rewrote the
+# attribute chains read off it. Each rule read part of what the file binds, and two
+# review rounds in a row found a case just past the part read. The tool now edits no
+# expression at all and reports every one that names a moved module.
+
+SAME_ROOT_MAP = {f"{OLD_PKG}/worker.py": "src/entropic_substrate/ladder/fresh/worker.py"}
+ROOT_MAP = {"src/entropic_substrate/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/__init__.py"}
 
 
 @pytest.mark.parametrize(
-    ("source", "expected"),
+    ("mapping", "source"),
     [
-        (  # aliased: the alias keeps the binding
-            f"import {OLD_WORKER} as w\npackage = entropic_substrate\n",
-            "import entropic_kernel.worker as w\npackage = entropic_substrate\n",
+        (WORKER_MAP, f"import {OLD_WORKER}\n"),  # the top-level package changes
+        (SAME_ROOT_MAP, f"import {OLD_WORKER}\n"),  # it does not
+        (ROOT_MAP, "import entropic_substrate\n"),  # the root itself moves
+        (WORKER_MAP, f"import os, {OLD_WORKER}\n"),
+        (  # a peer import after the use kept the root "bound" in round 4
+            WORKER_MAP,
+            f"import {OLD_WORKER}\npackage = entropic_substrate\n"
+            "import entropic_substrate.ladder.other\n",
         ),
-        (  # nothing but covered chains is left behind
-            f"import {OLD_WORKER}\n{OLD_WORKER}.go()\n",
-            "import entropic_kernel.worker\nentropic_kernel.worker.go()\n",
-        ),
-        (  # another import still binds the old root
-            f"import {OLD_WORKER}\nimport entropic_substrate.ladder.other\npackage = entropic_substrate\n",
-            "import entropic_kernel.worker\nimport entropic_substrate.ladder.other\npackage = entropic_substrate\n",
+        (  # and so did one before it
+            WORKER_MAP,
+            f"import {OLD_WORKER}\nimport entropic_substrate.ladder.other\n"
+            "package = entropic_substrate\n",
         ),
     ],
 )
-def test_an_import_that_cannot_strand_a_root_reference_is_still_rewritten(
-    tmp_path: Path, source: str, expected: str
+def test_an_unaliased_import_of_a_moved_module_is_reported_never_rewritten(
+    tmp_path: Path, mapping: dict[str, str], source: str
 ) -> None:
-    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
-    assert after["user.py"] == expected
-    assert report.unresolved == []
+    """It binds the top-level name, and every use of that is an expression."""
+    report, after = _sweep(tmp_path, {"user.py": source}, mapping)
+    assert after["user.py"] == source
+    assert report.rewritten == {}
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1 `import ")
 
 
-PEER_IMPORT_ELSEWHERE = [
-    "def unrelated():\n    import entropic_substrate.ladder.other\n",
-    "class Holder:\n    import entropic_substrate.ladder.other\n",
-    "if FLAG:\n    import entropic_substrate.ladder.other\n",
-    "try:\n    import entropic_substrate.ladder.other\nexcept ImportError:\n    pass\n",
-]
-
-
-@pytest.mark.parametrize("peer", PEER_IMPORT_ELSEWHERE)
-def test_a_peer_import_that_is_not_a_module_level_statement_does_not_keep_the_root(
-    tmp_path: Path, peer: str
+def test_an_unaliased_import_inside_a_function_is_reported_at_its_own_line(
+    tmp_path: Path,
 ) -> None:
-    """Only an unconditional import at module level is known to bind the root there."""
-    source = f"import {OLD_WORKER}\n{peer}package = entropic_substrate\n"
+    source = f"def f():\n    import {OLD_WORKER}\n    return {OLD_WORKER}.go()\n"
     report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
     assert after["user.py"] == source
-    assert len(report.unresolved) == 1
-    assert report.unresolved[0].startswith("user.py:1")
+    assert [note.split(" ")[0] for note in report.unresolved] == ["user.py:2", "user.py:3"]
 
 
-def test_an_unaliased_import_that_keeps_its_root_binding_is_rewritten(tmp_path: Path) -> None:
-    within = {f"{OLD_PKG}/worker.py": "src/entropic_substrate/ladder/fresh/worker.py"}
-    source = f"import {OLD_WORKER}\npackage = entropic_substrate\n"
-    report, after = _sweep(tmp_path, {"user.py": source}, within)
-    assert (
-        after["user.py"]
-        == "import entropic_substrate.ladder.fresh.worker\npackage = entropic_substrate\n"
+def test_an_aliased_import_is_rewritten_beside_an_unaliased_one_that_is_not(
+    tmp_path: Path,
+) -> None:
+    source = f"import {OLD_WORKER} as w, {OLD_WORKER}\npackage = entropic_substrate\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == (
+        f"import entropic_kernel.worker as w, {OLD_WORKER}\npackage = entropic_substrate\n"
     )
-    assert report.unresolved == []
+    assert report.forms["user.py"] == {"import": 1}
+    assert len(report.unresolved) == 1
+
+
+PKG_MAP = {"src/pkg/a.py": "src/newpkg/a.py"}
+FROM_NEW = "import pkg\nfrom newpkg import a\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "lines"),
+    [
+        # found in review of the round 4 push: `newpkg` was bound by nothing
+        ("import pkg\nfrom pkg import a\nprint(pkg.a)\n", FROM_NEW + "print(pkg.a)\n", [3]),
+        # found in the same review: the dots may be spelled apart
+        ("import pkg.a\nprint(pkg . a)\n", None, [1, 2]),
+        # nothing in the file spells the name in one piece: it is still found
+        ("import pkg\nprint(pkg . a)\n", None, [2]),
+        ("import pkg\nprint(pkg.\\\n    a)\n", None, [2]),
+        ("import pkg.a\nprint(pkg.\\\n    a)\n", None, [1, 2]),
+        ("import pkg\nx = pkg.a.go()\n", None, [2]),
+        ("import pkg\n\n\n@pkg.a.decorator\ndef f(): ...\n", None, [4]),
+        ("import pkg\n\n\ndef f(x: pkg.a.T) -> pkg.a.T: ...\n", None, [4]),
+        ('import pkg\ns = f"{pkg.a.name}"\n', None, [2]),
+        ("import pkg\npkg.a.flag = True\ndel pkg.a.flag\n", None, [2, 3]),
+        # a name that only looks like the package cannot be told apart: reported too
+        ("def f(pkg):\n    return pkg.a\n", None, [2]),
+        # a quoted annotation is an expression Python evaluates later, not text
+        ('import pkg\n\n\ndef f(x: "pkg.a.T") -> "list[pkg.a.T]": ...\n', None, [4]),
+        ('import pkg\nx: "pkg.a.T"\ny: É = 1; z: "pkg.a.T" = y\n', None, [2, 3]),
+        ('import pkg\ntype Alias = "pkg.a.T"\n', None, [2]),
+        ('import pkg\n\n\ndef f[T: "pkg.a.T"](x: T) -> T: ...\n', None, [4]),
+        # two adjacent literals are one string to Python: the name is still spelled
+        ('import pkg\nx: (\n    "pkg."\n    "a.T"\n)\n', None, [3]),
+    ],
+)
+def test_an_expression_that_names_a_moved_module_is_reported_never_rewritten(
+    tmp_path: Path, source: str, expected: str | None, lines: list[int]
+) -> None:
+    report, after = _sweep(tmp_path, {"user.py": source}, PKG_MAP)
+    assert after["user.py"] == (source if expected is None else expected)
+    reported = [int(note.split(":")[1].split(" ")[0]) for note in report.unresolved]
+    assert reported == lines, report.unresolved
+    assert all(note.startswith("user.py:") for note in report.unresolved)
+
+
+def test_an_expression_under_a_kept_sibling_is_not_reported(tmp_path: Path) -> None:
+    package = {"src/pkg/__init__.py": "src/newpkg/__init__.py"}
+    seed = {"src/pkg/__init__.py": "", "src/pkg/stayer.py": ""}
+    seed["user.py"] = "import pkg\nx = pkg.stayer.go()\ny = pkg.setup()\n"
+    report, after = _sweep(tmp_path, seed, package)
+    assert after["user.py"] == seed["user.py"]
+    # line 1 is the unaliased import of the moved package; line 2 reads an unmoved sibling
+    assert [note.split(" ")[0] for note in report.unresolved] == ["user.py:1", "user.py:3"]
+
+
+def test_strings_and_comments_in_a_python_file_are_rewritten_as_text(tmp_path: Path) -> None:
+    source = (
+        '"""Doc: pkg.a is the worker."""\n'
+        "import pkg\n"
+        'T = "pkg.a.go"  # see pkg.a\n'
+        "B = b'pkg.a'\n"
+        'F = f"pkg.a.{name} and {pkg.a.name} tail pkg.a"\n'
+        "x = pkg.a.go()  # pkg.a again\n"
+        'É = "é"; U = "pkg.a"  # é pkg.a\n'
+    )
+    report, after = _sweep(tmp_path, {"user.py": source}, PKG_MAP)
+    assert after["user.py"] == (
+        '"""Doc: newpkg.a is the worker."""\n'
+        "import pkg\n"
+        'T = "newpkg.a.go"  # see newpkg.a\n'
+        "B = b'newpkg.a'\n"
+        'F = f"newpkg.a.{name} and {pkg.a.name} tail newpkg.a"\n'
+        "x = pkg.a.go()  # newpkg.a again\n"
+        'É = "é"; U = "newpkg.a"  # é newpkg.a\n'
+    )
+    assert report.forms["user.py"] == {"dotted": 9}
+    assert [note.split(" ")[0] for note in report.unresolved] == ["user.py:5", "user.py:6"]
+
+
+def test_a_string_beside_a_quoted_annotation_is_still_text(tmp_path: Path) -> None:
+    source = 'import pkg\n\n\ndef f(x: "pkg.a.T" = "pkg.a") -> None:  # pkg.a\n    """pkg.a"""\n'
+    report, after = _sweep(tmp_path, {"user.py": source}, PKG_MAP)
+    assert after["user.py"] == (
+        'import pkg\n\n\ndef f(x: "pkg.a.T" = "newpkg.a") -> None:  # newpkg.a\n    """newpkg.a"""\n'
+    )
+    assert [note.split(" ")[0] for note in report.unresolved] == ["user.py:4"]
+
+
+def test_a_comment_inside_a_rewritten_import_statement_is_text_as_well(tmp_path: Path) -> None:
+    source = "from pkg.a import (\n    go,  # pkg.a.go is the entry\n)\n"
+    assert _rewritten(tmp_path, source, PKG_MAP) == (
+        "from newpkg.a import (\n    go,  # newpkg.a.go is the entry\n)\n"
+    )
+
+
+def test_a_path_in_a_python_string_is_rewritten_and_one_spelled_as_code_is_not(
+    tmp_path: Path,
+) -> None:
+    source = 'P = "tests/test_a.py"  # tests/test_a.py\nq = tests/test_a.py\n'
+    (tmp_path / "user.py").write_text(source)
+    tool.run(tmp_path, [Path("user.py")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert (tmp_path / "user.py").read_text() == (
+        'P = "tests/unit/core/test_a.py"  # tests/unit/core/test_a.py\nq = tests/test_a.py\n'
+    )
+
+
+def test_a_report_only_sweep_exits_three_and_check_does_not_call_it_pending(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "user.py").write_text("import pkg\nx = pkg.a.go()\n")
+    mapping = tmp_path / "map.json"
+    mapping.write_text('{"src/pkg/a.py": "src/newpkg/a.py"}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "user.py"]
+    assert tool.main(argv) == 3
+    assert tool.main(["--check", *argv]) == 3
+    assert tool.main(["--apply", *argv]) == 3
+    assert (tmp_path / "user.py").read_text() == "import pkg\nx = pkg.a.go()\n"
 
 
 RELATIVE = "from . import worker\n"
