@@ -31,6 +31,7 @@ Standard library only (plus the member table beside it).
 from __future__ import annotations
 
 import ast
+import keyword
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -38,6 +39,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import member_table
+from path_ref_checks import (
+    Layout,
+    ambiguous_export,
+    leftover_root_reference,
+    stale_relative,
+)
 
 FORM_IMPORT = "import"
 FORM_FROM = "from"
@@ -50,6 +57,10 @@ class MappingError(ValueError):
 
 class UnknownSourceRootError(MappingError):
     """A mapped ``.py`` path sits under no known source root."""
+
+
+class InvalidModuleNameError(MappingError):
+    """A mapped module would get a dotted name no import statement can spell."""
 
 
 class AmbiguousPackageMoveError(MappingError):
@@ -113,6 +124,10 @@ def _check_package_pairs(pairs: Mapping[str, str]) -> None:
                 raise AmbiguousPackageMoveError(message)
 
 
+def _importable(dotted: str) -> bool:
+    return all(part.isidentifier() and not keyword.iskeyword(part) for part in dotted.split("."))
+
+
 def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dict[str, str]:
     """Old dotted module name to new, for every mapped ``.py`` pair that renames one."""
     _check_package_pairs(pairs)
@@ -122,9 +137,21 @@ def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dic
         if not (old.endswith(".py") and new.endswith(".py")):
             continue
         old_module, new_module = module_name(old, roots), module_name(new, roots)
+        if old_module and not _importable(old_module):
+            continue  # nothing could import it before, so no reference follows it
+        if new_module and not _importable(new_module):
+            message = f"{old} -> {new}: {new_module!r} is not a name an import can spell"
+            raise InvalidModuleNameError(message)
         if old_module and new_module and old_module != new_module:
             modules[old_module] = new_module
     return modules
+
+
+def _has_unmapped_file(directory: Path, relative: str, pairs: Mapping[str, str]) -> bool:
+    return any(
+        f"{relative}/{path.relative_to(directory).as_posix()}" not in pairs
+        for path in directory.rglob("*.py")
+    )
 
 
 def kept_modules(
@@ -150,6 +177,9 @@ def kept_modules(
                 key = relative
             elif entry.is_dir() and (entry / "__init__.py").is_file():
                 key = f"{relative}/__init__.py"
+            elif entry.is_dir() and _has_unmapped_file(entry, relative, pairs):
+                kept.add(module_name(f"{relative}/__init__.py", roots))  # a namespace package
+                continue
             else:
                 continue
             if key not in pairs:
@@ -168,6 +198,8 @@ class ImportResult:
     # rule must not run over them again (``from old.pkg import stayer`` keeps its
     # module on purpose). Empty when the file was not examined as Python.
     protected: list[tuple[int, int]] = field(default_factory=list)
+    # Old module names whose dotted tokens must stay: their import was not rewritten.
+    blocked: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -247,8 +279,22 @@ def _statement(destination: str, names: Sequence[_Name]) -> str:
     return f"import {listed}" if not destination else f"from {destination} import {listed}"
 
 
+def _file_module(label: str, layout: Layout | None) -> str | None:
+    """The dotted name of the importing file, or None when its path says none."""
+    if layout is None or not label.endswith(".py"):
+        return None
+    try:
+        return module_name(label, layout.roots)
+    except UnknownSourceRootError:
+        return None
+
+
 def rewrite_imports(
-    text: str, modules: Mapping[str, str], label: str = "", kept: frozenset[str] = frozenset()
+    text: str,
+    modules: Mapping[str, str],
+    label: str = "",
+    kept: frozenset[str] = frozenset(),
+    layout: Layout | None = None,
 ) -> ImportResult:
     """Rewrite every import of a mapped module in one Python source."""
     result = ImportResult(text)
@@ -260,6 +306,7 @@ def rewrite_imports(
     offsets = _Offsets(text)
     edits: list[_Edit] = []
     statements: list[tuple[int, int]] = []
+    file_module = _file_module(label, layout)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import | ast.ImportFrom):
@@ -268,6 +315,14 @@ def rewrite_imports(
             for alias in node.names:
                 if alias.name not in modules:
                     continue
+                stranded = _stranded_root(tree, node, alias, modules)
+                if stranded is not None:
+                    result.blocked.add(alias.name)
+                    result.unresolved.append(
+                        f"{label}:{node.lineno} import {alias.name} not rewritten: it would stop "
+                        f"binding {alias.name.split('.')[0]!r}, still used at line {stranded}"
+                    )
+                    continue
                 start, _ = offsets.span(alias)
                 if text[start : start + len(alias.name)] != alias.name:
                     result.unresolved.append(f"{label}:{node.lineno} import spelled oddly")
@@ -275,7 +330,15 @@ def rewrite_imports(
                 edits.append(_Edit(start, start + len(alias.name), modules[alias.name]))
                 result.counts[FORM_IMPORT] += 1
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            _plan_edits(node, text, modules, kept, offsets, edits, result, label)
+            _plan_edits(node, text, modules, kept, offsets, edits, result, label, layout)
+        elif isinstance(node, ast.ImportFrom) and file_module is not None:
+            is_init = label.endswith("/__init__.py") or label == "__init__.py"
+            if stale_relative(node, file_module, is_init=is_init, modules=modules, kept=kept):
+                dots = "." * node.level + (node.module or "")
+                result.unresolved.append(
+                    f"{label}:{node.lineno} relative import `from {dots} import ...` "
+                    "no longer reaches the same module after the move"
+                )
 
     def shift(position: int) -> int:
         return sum(len(e.text) - (e.end - e.start) for e in edits if e.end <= position)
@@ -287,6 +350,27 @@ def rewrite_imports(
     return result
 
 
+def _stranded_root(
+    tree: ast.AST, node: ast.Import, alias: ast.alias, modules: Mapping[str, str]
+) -> int | None:
+    """Line of a bare-root use an unaliased ``import a.b`` rewrite would strand.
+
+    ``import old.mod`` binds ``old``; ``import new.mod`` binds ``new``. Uses of
+    ``old.mod.x`` follow through the token pass, but a bare ``old`` does not.
+    """
+    top = alias.name.split(".")[0]
+    if alias.asname is not None or modules[alias.name].split(".")[0] == top:
+        return None
+    for other in ast.walk(tree):  # another import that keeps binding the old root
+        if isinstance(other, ast.Import):
+            for peer in other.names:
+                if peer is alias or peer.asname is not None or peer.name.split(".")[0] != top:
+                    continue
+                if peer.name not in modules or modules[peer.name].split(".")[0] == top:
+                    return None
+    return leftover_root_reference(tree, top, modules)
+
+
 def _plan_edits(  # one statement's inputs; splitting them hides the shared span helper
     node: ast.ImportFrom,
     text: str,
@@ -296,8 +380,21 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
     edits: list[_Edit],
     result: ImportResult,
     label: str,
+    layout: Layout | None,
 ) -> None:
     module = node.module or ""
+    for alias in node.names:
+        if (
+            alias.name != "*"
+            and f"{module}.{alias.name}" in modules
+            and layout is not None
+            and ambiguous_export(layout, module, alias.name)
+        ):
+            result.unresolved.append(
+                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py binds "
+                "it to something other than the submodule"
+            )
+            return
     runs = _plan_from(node, modules, kept)
     moved_names = sum(
         1 for alias in node.names if f"{module}.{alias.name}" in modules and alias.name != "*"

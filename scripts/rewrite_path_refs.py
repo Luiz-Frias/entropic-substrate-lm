@@ -29,6 +29,10 @@ in strings such as ``monkeypatch.setattr`` targets, a dotted name is rewritten a
 a whole token, longest first. A dry run reports per file how many references of
 each form it would rewrite.
 
+Exit codes: 0 clean; 1 under ``--check`` while a non-excluded rewrite is pending;
+3 when only unresolved references remain (see ``path_ref_checks``); 2 for an
+invalid mapping.
+
 A reference is rewritten only as a whole token. ``tests/test_a.py`` inside
 ``src/tests/test_a.py`` or ``tests/test_a.pyc`` is a different path and is
 left alone (pinned by tests/repo/test_rewrite_path_refs.py).
@@ -48,13 +52,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import path_ref_imports
-from path_ref_imports import AmbiguousPackageMoveError, UnknownSourceRootError
+from path_ref_checks import Layout
+from path_ref_imports import (
+    AmbiguousPackageMoveError,
+    InvalidModuleNameError,
+    UnknownSourceRootError,
+)
 
 RENAME_FIELDS = 3
 UNRESOLVED_EXIT = 3
 FORM_PATH = "path"
 FORM_DOTTED = "dotted"
-__all__ = ["AmbiguousPackageMoveError", "UnknownSourceRootError"]
+__all__ = ["AmbiguousPackageMoveError", "InvalidModuleNameError", "UnknownSourceRootError"]
 
 
 class EmptyMappingError(ValueError):
@@ -69,6 +78,7 @@ class Rule:
     replacements: Mapping[str, str]
     form: str = FORM_PATH
     keep: frozenset[str] = frozenset()  # unmoved siblings of a moved package, never rewritten
+    layout: Layout | None = None  # where the tree and its source roots are, for the ast checks
 
 
 @dataclass
@@ -127,12 +137,14 @@ def _dotted_pattern(modules: Mapping[str, str], kept: frozenset[str]) -> re.Patt
     """Whole dotted names, longest first; ``/`` on either side marks a path, not a name.
 
     A moved package does not carry an unmoved sibling: ``old.pkg`` is not matched
-    in front of ``.stayer`` when ``old.pkg.stayer`` is in ``kept``.
+    in front of ``.stayer`` when ``old.pkg.stayer`` is in ``kept``; every shorter
+    mapped prefix (``old`` as well) is held back from a kept name below it too. A
+    longer key that is mapped itself still wins, being tried first.
     """
     items: list[str] = []
     for key in sorted(modules, key=len, reverse=True):
-        stayers = sorted(k.rpartition(".")[2] for k in kept if k.rpartition(".")[0] == key)
-        guard = rf"(?!\.(?:{'|'.join(map(re.escape, stayers))})(?!\w))" if stayers else ""
+        below = sorted(k[len(key) + 1 :] for k in kept if k.startswith(f"{key}."))
+        guard = rf"(?!\.(?:{'|'.join(map(re.escape, below))})(?!\w))" if below else ""
         items.append(re.escape(key) + guard)
     return re.compile(rf"(?<![\w./])(?:{'|'.join(items)})(?![\w/])")
 
@@ -160,18 +172,28 @@ def compile_rules(
         modules = path_ref_imports.module_map(pairs, source_roots)
         if modules:
             kept = path_ref_imports.kept_modules(pairs, root, source_roots) if root else frozenset()
-            rules.append(Rule(_dotted_pattern(modules, kept), modules, FORM_DOTTED, kept))
+            layout = Layout(root, path_ref_imports.source_roots(source_roots))
+            rules.append(Rule(_dotted_pattern(modules, kept), modules, FORM_DOTTED, kept, layout))
     return tuple(rules)
 
 
-def _rewrite_tokens(text: str, rules: Sequence[Rule]) -> tuple[str, Counter[str]]:
+def _rewrite_tokens(
+    text: str, rules: Sequence[Rule], blocked: frozenset[str] = frozenset()
+) -> tuple[str, Counter[str]]:
     counts: Counter[str] = Counter()
     for rule in rules:
-        text, count = rule.pattern.subn(
-            lambda match, rule=rule: rule.replacements[match.group(0)], text
-        )
-        if count:
-            counts[rule.form] += count
+        done = 0
+
+        def replace(match: re.Match[str], rule: Rule = rule) -> str:
+            nonlocal done
+            if rule.form == FORM_DOTTED and match.group(0) in blocked:
+                return match.group(0)  # its import was left alone, so its uses stay
+            done += 1
+            return rule.replacements[match.group(0)]
+
+        text = rule.pattern.sub(replace, text)
+        if done:
+            counts[rule.form] += done
     return text, counts
 
 
@@ -194,12 +216,15 @@ def rewrite_source(
             for old, new in rule.replacements.items()
         }
         kept = frozenset(name for rule in rules for name in rule.keep)
+        layout = next((rule.layout for rule in rules if rule.layout), None)
         if modules:
-            result = path_ref_imports.rewrite_imports(text, modules, label, kept)
+            result = path_ref_imports.rewrite_imports(text, modules, label, kept, layout)
     pieces: list[str] = []
     position = 0
     for start, end in [*result.protected, (len(result.text), len(result.text))]:
-        gap, token_counts = _rewrite_tokens(result.text[position:start], rules)
+        gap, token_counts = _rewrite_tokens(
+            result.text[position:start], rules, frozenset(result.blocked)
+        )
         pieces += [gap, result.text[start:end]]
         result.counts.update(token_counts)
         position = end
@@ -238,11 +263,13 @@ def run(
         relative = path.relative_to(root).as_posix()
         result = rewrite_source(text, rules, python=path.suffix == ".py", label=relative)
         new_text, count = result.text, sum(result.counts.values())
-        report.unresolved.extend(result.unresolved)
+        excluded = any(fnmatch.fnmatch(relative, glob) for glob in excludes)
+        if not excluded:  # a file left stale on purpose owes the sweep nothing
+            report.unresolved.extend(result.unresolved)
         if not count:
             continue
         report.forms[relative] = dict(result.counts)
-        if any(fnmatch.fnmatch(relative, glob) for glob in excludes):
+        if excluded:
             report.excluded[relative] = count
             continue
         report.rewritten[relative] = count

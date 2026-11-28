@@ -601,6 +601,216 @@ def test_git_pairing_empty_inits_across_packages_is_refused_not_followed() -> No
     assert tool.compile_rules(alone, dotted=True, source_roots=(KERNEL_ROOT,))
 
 
+# --- round 3: cases the rewriter must report or protect, not guess ---------------------
+
+OLD_PKG = "src/entropic_substrate/ladder/legacy"
+NEW_PKG = f"{KERNEL_ROOT}/entropic_kernel"
+WORKER_MAP = {f"{OLD_PKG}/worker.py": f"{NEW_PKG}/worker.py"}
+
+
+def _seed(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def test_an_excluded_file_adds_nothing_to_unresolved_or_the_exit_code(tmp_path: Path) -> None:
+    sealed = (
+        "from entropic_substrate.ladder.run import (\n"
+        "    runner,\n"
+        "    helper,  # keep this note\n"
+        ")\n"
+    )
+    report, _ = _sweep(tmp_path, {"sealed.py": sealed}, RUNNER_MAP, excludes=("sealed.py",))
+    assert report.unresolved == []
+    mapping = tmp_path / "map.json"
+    mapping.write_text(f'{{"{RUNNER_OLD}": "{RUNNER_NEW}"}}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted"]
+    argv += ["--source-root", KERNEL_ROOT, "--exclude", "sealed.py", "sealed.py"]
+    assert tool.main(["--check", *argv]) == 0
+
+
+def test_a_shorter_mapped_prefix_does_not_rewrite_a_kept_descendant(tmp_path: Path) -> None:
+    ladder = "src/entropic_substrate/ladder"
+    mapping = {
+        f"{ladder}/__init__.py": f"{NEW_PKG}/ladder/__init__.py",
+        f"{ladder}/run/__init__.py": f"{NEW_PKG}/ladder/run/__init__.py",
+        f"{ladder}/run/runner.py": f"{NEW_PKG}/ladder/run/runner.py",
+    }
+    seed = {f"{ladder}/__init__.py": "", f"{ladder}/run/__init__.py": ""}
+    seed |= {f"{ladder}/run/runner.py": "", f"{ladder}/run/stayer.py": ""}
+    seed["user.py"] = (
+        'A = "entropic_substrate.ladder.run.stayer.f"\n'
+        'B = "entropic_substrate.ladder.run.runner.f"\n'
+    )
+    _, after = _sweep(tmp_path, seed, mapping)
+    assert after["user.py"] == (
+        'A = "entropic_substrate.ladder.run.stayer.f"\nB = "entropic_kernel.ladder.run.runner.f"\n'
+    )
+
+
+EXPORT_BOUND_ELSEWHERE = [
+    "from entropic_substrate.ladder.legacy.worker import run as worker\n",
+    "def worker(): ...\n",
+    "class worker: ...\n",
+    "worker = 1\n",
+    "worker: int = 1\n",
+    "if True:\n    worker = 1\n",
+]
+EXPORT_IS_THE_SUBMODULE = [
+    "",
+    "from . import worker\n",
+    "from entropic_substrate.ladder.legacy import worker\n",
+    "import entropic_substrate.ladder.legacy.worker as worker\n",
+    "def broken(:\n",  # an initializer that cannot be read is not ambiguous by itself
+]
+
+
+@pytest.mark.parametrize("init", EXPORT_BOUND_ELSEWHERE)
+def test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{OLD_PKG}/__init__.py": init, f"{OLD_PKG}/worker.py": ""})
+    source = "from entropic_substrate.ladder.legacy import worker\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "worker" in report.unresolved[0]
+
+
+@pytest.mark.parametrize("init", EXPORT_IS_THE_SUBMODULE)
+def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{OLD_PKG}/__init__.py": init, f"{OLD_PKG}/worker.py": ""})
+    report, after = _sweep(
+        tmp_path, {"user.py": "from entropic_substrate.ladder.legacy import worker\n"}, WORKER_MAP
+    )
+    assert after["user.py"] == "from entropic_kernel import worker\n"
+    assert report.unresolved == []
+
+
+OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
+
+
+def test_an_unaliased_import_that_changes_its_root_binding_is_not_rewritten_if_the_root_is_used(
+    tmp_path: Path,
+) -> None:
+    source = f"import {OLD_WORKER}\npackage = entropic_substrate\n{OLD_WORKER}.go()\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source  # the body chain is not rewritten either
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "line 2" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (  # aliased: the alias keeps the binding
+            f"import {OLD_WORKER} as w\npackage = entropic_substrate\n",
+            "import entropic_kernel.worker as w\npackage = entropic_substrate\n",
+        ),
+        (  # nothing but covered chains is left behind
+            f"import {OLD_WORKER}\n{OLD_WORKER}.go()\n",
+            "import entropic_kernel.worker\nentropic_kernel.worker.go()\n",
+        ),
+        (  # another import still binds the old root
+            f"import {OLD_WORKER}\nimport entropic_substrate.ladder.other\npackage = entropic_substrate\n",
+            "import entropic_kernel.worker\nimport entropic_substrate.ladder.other\npackage = entropic_substrate\n",
+        ),
+    ],
+)
+def test_an_import_that_cannot_strand_a_root_reference_is_still_rewritten(
+    tmp_path: Path, source: str, expected: str
+) -> None:
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == expected
+    assert report.unresolved == []
+
+
+def test_an_unaliased_import_that_keeps_its_root_binding_is_rewritten(tmp_path: Path) -> None:
+    within = {f"{OLD_PKG}/worker.py": "src/entropic_substrate/ladder/fresh/worker.py"}
+    source = f"import {OLD_WORKER}\npackage = entropic_substrate\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, within)
+    assert (
+        after["user.py"]
+        == "import entropic_substrate.ladder.fresh.worker\npackage = entropic_substrate\n"
+    )
+    assert report.unresolved == []
+
+
+RELATIVE = "from . import worker\n"
+
+
+@pytest.mark.parametrize(
+    ("mapping", "source", "stale"),
+    [
+        ({"src/pkg/worker.py": "src/other/worker.py"}, "from . import worker\n", True),
+        ({"src/pkg/worker.py": "src/other/worker.py"}, "from .worker import go\n", True),
+        ({"src/pkg/client.py": "src/other/client.py"}, "from . import worker\n", True),
+        ({"src/pkg/client.py": "src/other/client.py"}, "from .worker import go\n", True),
+        (
+            {
+                "src/pkg/client.py": "src/other/client.py",
+                "src/pkg/worker.py": "src/other/worker.py",
+            },
+            "from . import worker\n",
+            False,
+        ),
+        (
+            {
+                "src/pkg/client.py": "src/other/client.py",
+                "src/pkg/worker.py": "src/other/worker.py",
+            },
+            "from .worker import go\n",
+            False,
+        ),
+        ({"src/pkg/unrelated.py": "src/other/unrelated.py"}, "from . import worker\n", False),
+    ],
+)
+def test_a_relative_import_is_reported_only_when_it_stops_resolving(
+    tmp_path: Path, mapping: dict[str, str], source: str, stale: bool
+) -> None:
+    report, after = _sweep(tmp_path, {"src/pkg/client.py": source}, mapping)
+    assert after["src/pkg/client.py"] == source  # relative imports are never rewritten
+    assert bool(report.unresolved) is stale
+    if stale:
+        assert report.unresolved[0].startswith("src/pkg/client.py:1")
+
+
+def test_an_unmoved_namespace_subpackage_is_kept_with_its_old_package(tmp_path: Path) -> None:
+    mapping = {
+        f"{OLD_PKG}/__init__.py": f"{NEW_PKG}/__init__.py",
+        f"{OLD_PKG}/ns2/t.py": f"{NEW_PKG}/ns2/t.py",
+    }
+    seed = {f"{OLD_PKG}/__init__.py": "", f"{OLD_PKG}/plugins/tool.py": ""}
+    seed |= {f"{OLD_PKG}/ns2/t.py": ""}
+    seed["user.py"] = (
+        "from entropic_substrate.ladder.legacy import plugins\n"
+        "from entropic_substrate.ladder.legacy import ns2\n"
+        'T = "entropic_substrate.ladder.legacy.plugins.tool.f"\n'
+    )
+    _, after = _sweep(tmp_path, seed, mapping)
+    assert after["user.py"] == (
+        "from entropic_substrate.ladder.legacy import plugins\n"
+        "from entropic_kernel import ns2\n"
+        'T = "entropic_substrate.ladder.legacy.plugins.tool.f"\n'
+    )
+
+
+@pytest.mark.parametrize("leaf", ["class", "a-b", "9lives", "with space"])
+def test_a_new_module_name_that_cannot_be_imported_is_refused_by_name(leaf: str) -> None:
+    with pytest.raises(tool.InvalidModuleNameError, match=re.escape(leaf)):
+        tool.compile_rules({"src/pkg/worker.py": f"src/pkg/{leaf}.py"}, dotted=True)
+
+
+def test_a_valid_new_name_and_an_unimportable_old_name_are_not_refused() -> None:
+    assert tool.compile_rules({"src/pkg/worker.py": "src/pkg/worker_impl.py"}, dotted=True)
+    assert tool.compile_rules({"src/pkg/a-b.py": "src/pkg/c.py"}, dotted=True)
+
+
 # --- proofs on the real tree (dry run through the Python API, nothing written) ---------
 
 REPO_ROOT = repo_paths.REPO_ROOT
