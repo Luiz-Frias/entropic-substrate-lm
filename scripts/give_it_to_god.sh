@@ -19,6 +19,12 @@
 # Pinned by tests/repo/test_give_it_to_god.py, which runs this file with stub
 # tools and reads the order they were called in.
 #
+# The submit line is `ship-it`'s with `--publish` in place of `--stack`, the
+# operator's own shape for this recipe (2026-11-27, relayed by the sprint
+# conductor: "its basically the `just ship-it` but `--publish` instead of
+# `--stack`"). Without `--stack` gt submits the current branch and the branches
+# below it, never one above: run it from the top of what you mean to publish.
+#
 # Deliberately no `--ai` on the submit: it regenerates the PR title blind to
 # gitlint and commitizen (tests/repo/test_pr_authoring.py).
 set -euo pipefail
@@ -43,5 +49,5 @@ case "${scope}" in
     ;;
 esac
 
-gt submit --stack --publish --no-edit --no-interactive --always
+gt submit --publish --no-edit --no-interactive --always
 just post-ship

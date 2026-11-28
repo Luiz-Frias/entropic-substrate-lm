@@ -370,8 +370,9 @@ ship-it-full:
 # full live gate from the stack's diff, so the live MLflow path stays
 # reachable. The steps live in scripts/give_it_to_god.sh because they branch;
 # tests/repo/test_give_it_to_god.py runs that script with stub tools.
-# `--stack` also publishes UPSTACK branches (MEASURED 2026-11-04): run it from
-# the top of what you mean to publish.
+# The submit is `ship-it`'s with `--publish` in place of `--stack` (the
+# operator's shape, 2026-11-27): it publishes the current branch and the ones
+# below it, so run it from the top of what you mean to publish.
 give-it-to-God:
     uv run python tests/suite_lock.py give-it-to-God -- bash scripts/give_it_to_god.sh
 

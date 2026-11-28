@@ -82,11 +82,18 @@ def test_ready_publish_does_not_regenerate_pr_titles_with_ai() -> None:
     )
 
 
-def test_ready_publish_marks_the_whole_stack_ready_noninteractively() -> None:
-    """``--publish`` is what R26 asked for; the neighbouring flags stay."""
+def test_ready_publish_is_ship_it_with_publish_in_place_of_stack() -> None:
+    """The operator's shape for R26: ``ship-it`` with ``--publish`` where ``--stack`` was.
+
+    Without ``--stack`` gt submits the current branch and the branches below it,
+    never one above, so the recipe publishes what it was run from the top of.
+    """
     (line,) = _ready_submit_lines()
-    for flag in ("--publish", "--stack", "--no-edit", "--no-interactive", "--always"):
-        assert flag in line.split(), f"give-it-to-God lost {flag}"
+    assert line == "gt submit --publish --no-edit --no-interactive --always"
+    assert "--stack" not in line.split(), (
+        "give-it-to-God passes --stack: the operator ruled --publish INSTEAD of --stack, "
+        "and --stack also publishes every branch above the current one"
+    )
     assert "--draft" not in line.split()
 
 

@@ -31,7 +31,7 @@ pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 SCRIPT = REPO_ROOT / "scripts" / "give_it_to_god.sh"
-SUBMIT = "gt submit --stack --publish --no-edit --no-interactive --always"
+SUBMIT = "gt submit --publish --no-edit --no-interactive --always"
 SCOPE = "uv run python scripts/ship_scope.py"
 STATIC_GATE = "just fmt-check lint typecheck lint-imports"
 FULL_GATE = ["just check", "just container-test", "just logger-smoke-image"]
