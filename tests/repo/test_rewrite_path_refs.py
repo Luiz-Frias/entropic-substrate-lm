@@ -9,11 +9,20 @@ dry-run, rewriting an excluded file, or reporting success over an empty map.
 
 from __future__ import annotations
 
+import ast
+import functools
+import hashlib
+import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
+import path_ref_imports
 import pytest
 import rewrite_path_refs as tool
+
+import repo_paths
 
 pytestmark = pytest.mark.unit
 
@@ -164,3 +173,566 @@ def test_a_revision_that_git_would_read_as_an_option_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match="revision"):
         tool.mapping_from_git(tmp_path, revision, "HEAD")
+
+
+# --- import forms and string targets, derived from the one path mapping ------------
+
+KERNEL_ROOT = "kernel/src"  # a source root the member table does not know yet
+RUNNER_OLD = "src/entropic_substrate/ladder/run/runner.py"
+RUNNER_NEW = f"{KERNEL_ROOT}/entropic_kernel/run/runner.py"
+RUNNER_MAP = {RUNNER_OLD: RUNNER_NEW}
+OLD_RUNNER = "entropic_substrate.ladder.run.runner"
+NEW_RUNNER = "entropic_kernel.run.runner"
+
+
+def _sweep(
+    root: Path,
+    files: dict[str, str],
+    mapping: dict[str, str],
+    *,
+    apply: bool = True,
+    excludes: tuple[str, ...] = (),
+) -> tuple[tool.Report, dict[str, str]]:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    rules = tool.compile_rules(mapping, dotted=True, source_roots=(KERNEL_ROOT,), root=root)
+    report = tool.run(root, [Path(name) for name in files], rules, excludes=excludes, apply=apply)
+    return report, {name: (root / name).read_text(encoding="utf-8") for name in files}
+
+
+def _rewritten(tmp_path: Path, source: str, mapping: dict[str, str] = RUNNER_MAP) -> str:
+    return _sweep(tmp_path, {"user.py": source}, mapping)[1]["user.py"]
+
+
+def test_form_a_import_is_rewritten_with_and_without_alias(tmp_path: Path) -> None:
+    report, after = _sweep(
+        tmp_path,
+        {
+            "user.py": (
+                f"import {OLD_RUNNER} as r  # noqa: F401\n"
+                f"import os, {OLD_RUNNER} as r2\n"
+                f"import {OLD_RUNNER}\n"
+                f"{OLD_RUNNER}.go()\n"
+                "import entropic_substrate\n"
+            )
+        },
+        RUNNER_MAP,
+    )
+    assert after["user.py"] == (
+        f"import {NEW_RUNNER} as r  # noqa: F401\n"
+        f"import os, {NEW_RUNNER} as r2\n"
+        f"import {NEW_RUNNER}\n"
+        f"{NEW_RUNNER}.go()\n"
+        "import entropic_substrate\n"
+    )
+    assert report.forms["user.py"] == {"import": 3, "dotted": 1}
+
+
+def test_bare_package_root_import_follows_only_when_the_root_itself_is_mapped(
+    tmp_path: Path,
+) -> None:
+    root_map = {"src/entropic_substrate/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/__init__.py"}
+    assert _rewritten(tmp_path, "import entropic_substrate\n", root_map) == (
+        "import entropic_kernel\n"
+    )
+
+
+def test_form_b_from_import_keeps_names_aliases_comments_and_layout(tmp_path: Path) -> None:
+    source = (
+        f"from {OLD_RUNNER} import train_step as step, evaluate  # noqa: E402\n"
+        f"from {OLD_RUNNER} import (\n"
+        "    a,\n"
+        "    b as c,  # keep me\n"
+        ")\n"
+        "\n"
+        "\n"
+        "def f():\n"
+        f"    from {OLD_RUNNER} import local_fn\n"
+        "    return local_fn\n"
+    )
+    report, after = _sweep(tmp_path, {"user.py": source}, RUNNER_MAP)
+    assert after["user.py"] == source.replace(OLD_RUNNER, NEW_RUNNER)
+    assert report.forms["user.py"] == {"from": 3}  # the count is what tells B from a dotted token
+
+
+def test_form_b_star_import_follows_its_module(tmp_path: Path) -> None:
+    assert _rewritten(tmp_path, f"from {OLD_RUNNER} import *\n") == (
+        f"from {NEW_RUNNER} import *\n"
+    )
+
+
+def test_submodule_import_moves_with_its_module(tmp_path: Path) -> None:
+    source = "from entropic_substrate.ladder.run import runner\n"
+    assert _rewritten(tmp_path, source) == "from entropic_kernel.run import runner\n"
+
+
+def test_submodule_import_of_a_renamed_leaf_keeps_the_old_local_name_bound(
+    tmp_path: Path,
+) -> None:
+    renamed = {RUNNER_OLD: f"{KERNEL_ROOT}/entropic_kernel/run/engine.py"}
+    assert _rewritten(tmp_path, "from entropic_substrate.ladder.run import runner\n", renamed) == (
+        "from entropic_kernel.run import engine as runner\n"
+    )
+    assert _rewritten(
+        tmp_path, "from entropic_substrate.ladder.run import runner as r\n", renamed
+    ) == ("from entropic_kernel.run import engine as r\n")
+
+
+def test_submodule_import_is_split_when_only_some_names_move(tmp_path: Path) -> None:
+    source = (
+        "from entropic_substrate.ladder.run import runner, helper as h  # noqa: F401\n"
+        "from entropic_substrate.ladder.run import train_step\n"
+    )
+    assert _rewritten(tmp_path, source) == (
+        "from entropic_kernel.run import runner  # noqa: F401\n"
+        "from entropic_substrate.ladder.run import helper as h  # noqa: F401\n"
+        "from entropic_substrate.ladder.run import train_step\n"
+    )
+
+
+def test_submodule_import_is_split_when_names_land_in_different_packages(
+    tmp_path: Path,
+) -> None:
+    two = {
+        **RUNNER_MAP,
+        "src/entropic_substrate/ladder/run/helper.py": (
+            f"{KERNEL_ROOT}/entropic_kernel/util/helper.py"
+        ),
+    }
+    source = "from entropic_substrate.ladder.run import runner, helper as h\n"
+    assert _rewritten(tmp_path, source, two) == (
+        "from entropic_kernel.run import runner\nfrom entropic_kernel.util import helper as h\n"
+    )
+
+
+def test_a_split_parenthesised_function_local_import_keeps_its_indent(tmp_path: Path) -> None:
+    source = (
+        "def f():\n"
+        "    from entropic_substrate.ladder.run import (\n"
+        "        runner,\n"
+        "        helper as h,\n"
+        "        attr,\n"
+        "    )  # noqa: F401\n"
+        "    return runner, h, attr\n"
+    )
+    assert _rewritten(tmp_path, source) == (
+        "def f():\n"
+        "    from entropic_kernel.run import runner  # noqa: F401\n"
+        "    from entropic_substrate.ladder.run import helper as h, attr  # noqa: F401\n"
+        "    return runner, h, attr\n"
+    )
+
+
+def test_a_split_that_would_drop_an_inner_comment_is_reported_not_guessed(
+    tmp_path: Path,
+) -> None:
+    source = (
+        "from entropic_substrate.ladder.run import (\n"
+        "    runner,\n"
+        "    helper,  # keep this note\n"
+        ")\n"
+    )
+    report, after = _sweep(tmp_path, {"user.py": source}, RUNNER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+
+
+def test_a_split_of_an_import_that_shares_its_line_is_reported_not_guessed(
+    tmp_path: Path,
+) -> None:
+    # The split writes each new statement on its own line at the statement's
+    # indent. When code precedes the import on its line, that "indent" is code.
+    source = "if True: from entropic_substrate.ladder.run import runner, helper\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, RUNNER_MAP)
+    assert after["user.py"] == source
+    assert report.unresolved == ["user.py:1 split would repeat the code before the import"]
+
+
+def test_an_attribute_that_is_not_a_mapped_module_stays_with_its_package(
+    tmp_path: Path,
+) -> None:
+    source = "from entropic_substrate.ladder.run import train_step, runner_extra\n"
+    assert _rewritten(tmp_path, source) == source
+
+
+def test_a_package_move_carries_attributes_of_its_init_and_submodule_imports(
+    tmp_path: Path,
+) -> None:
+    package = {
+        "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",
+        **RUNNER_MAP,
+    }
+    source = (
+        "from entropic_substrate.ladder.run import setup_logging\n"
+        "from entropic_substrate.ladder import run\n"
+        "from entropic_substrate.ladder.run import runner\n"
+    )
+    assert _rewritten(tmp_path, source, package) == (
+        "from entropic_kernel.run import setup_logging\n"
+        "from entropic_kernel import run\n"
+        "from entropic_kernel.run import runner\n"
+    )
+
+
+def test_a_string_patch_target_follows_its_module_and_keeps_the_attribute(
+    tmp_path: Path,
+) -> None:
+    source = (
+        f'monkeypatch.setattr("{OLD_RUNNER}.train_step", fake)\n'
+        f'monkeypatch.setattr("{OLD_RUNNER}_extra.train_step", fake)\n'
+        f'monkeypatch.setattr("{OLD_RUNNER}.Klass.method", fake)\n'
+    )
+    assert _rewritten(tmp_path, source) == (
+        f'monkeypatch.setattr("{NEW_RUNNER}.train_step", fake)\n'
+        f'monkeypatch.setattr("{OLD_RUNNER}_extra.train_step", fake)\n'
+        f'monkeypatch.setattr("{NEW_RUNNER}.Klass.method", fake)\n'
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "template"),
+    [
+        ("justfile", "run:\n    python -m {m} serve\n"),
+        ("entrypoints.env", "ENTRYPOINT={m}\n"),
+        ("importlinter.cfg", "source_modules = {m}\n"),
+        ("doc.md", "See `{m}.train_step`.\n"),
+        ("map.json", '{{"{m}": 1}}\n'),
+        ("run.sh", "python -m {m}\n"),
+        ("conf.yaml", "target: {m}:main\n"),
+    ],
+)
+def test_dotted_names_in_non_python_files_are_rewritten_as_whole_tokens(
+    tmp_path: Path, name: str, template: str
+) -> None:
+    _, after = _sweep(tmp_path, {name: template.format(m=OLD_RUNNER)}, RUNNER_MAP)
+    assert after[name] == template.format(m=NEW_RUNNER)
+
+
+def test_a_mapped_python_path_under_no_source_root_is_refused_by_name() -> None:
+    with pytest.raises(tool.UnknownSourceRootError, match=r"scripts/x\.py"):
+        tool.compile_rules({"scripts/x.py": "scripts/y.py"}, dotted=True)
+    with pytest.raises(tool.UnknownSourceRootError, match=r"elsewhere/x\.py"):
+        tool.compile_rules({RUNNER_OLD: "elsewhere/x.py"}, dotted=True)
+    assert tool.compile_rules({"scripts/x.py": "scripts/y.py"}, dotted=False)
+    assert tool.compile_rules(
+        {"scripts/x.py": "scripts/y.py"}, dotted=True, source_roots=("scripts",)
+    )
+
+
+def test_a_dry_run_reports_each_form_and_writes_nothing(tmp_path: Path) -> None:
+    files = {
+        "a.py": (
+            f"import {OLD_RUNNER} as r\n"
+            f"from {OLD_RUNNER} import go\n"
+            "from entropic_substrate.ladder.run import runner\n"
+            f'T = "{OLD_RUNNER}.go"\n'
+        ),
+        "notes.md": f"{OLD_RUNNER} and {RUNNER_OLD}\n",
+    }
+
+    def fingerprint() -> str:
+        digest = hashlib.sha256()
+        for name in sorted(files):
+            digest.update((tmp_path / name).read_bytes())
+        return digest.hexdigest()
+
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+    before = fingerprint()
+    report, _ = _sweep(tmp_path, files, RUNNER_MAP, apply=False)
+    assert fingerprint() == before
+    assert report.forms == {
+        "a.py": {"import": 1, "from": 1, "from-submodule": 1, "dotted": 1},
+        "notes.md": {"dotted": 1, "path": 1},
+    }
+    assert report.rewritten == {"a.py": 4, "notes.md": 2}
+
+
+def test_apply_is_idempotent_and_leaves_python_parseable(tmp_path: Path) -> None:
+    files = {
+        "a.py": (
+            "from entropic_substrate.ladder.run import (\n"
+            "    runner,\n"
+            "    helper as h,\n"
+            ")\n"
+            f"import {OLD_RUNNER}\n"
+            f"from {OLD_RUNNER} import go  # noqa: E402\n"
+        ),
+    }
+    _sweep(tmp_path, files, RUNNER_MAP)
+    ast.parse((tmp_path / "a.py").read_text())
+    once = (tmp_path / "a.py").read_text()
+    report, after = _sweep(tmp_path, {"a.py": once}, RUNNER_MAP)
+    assert (report.total, after["a.py"]) == (0, once)
+
+
+def test_an_unparseable_python_file_is_reported_and_still_token_rewritten(
+    tmp_path: Path,
+) -> None:
+    report, after = _sweep(tmp_path, {"bad.py": f"def (:\n# {OLD_RUNNER}\n"}, RUNNER_MAP)
+    assert after["bad.py"] == f"def (:\n# {NEW_RUNNER}\n"
+    assert report.unresolved == ["bad.py: does not parse, import statements not examined"]
+
+
+def test_the_cli_takes_extra_source_roots_and_prints_each_form(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "a.py").write_text(f"import {OLD_RUNNER} as r\nfrom {OLD_RUNNER} import go\n")
+    mapping = tmp_path / "map.json"
+    mapping.write_text(f'{{"{RUNNER_OLD}": "{RUNNER_NEW}"}}')
+    common = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "a.py"]
+    assert tool.main(common) == 2  # the root is refused by name, not by traceback
+    assert RUNNER_OLD.rsplit("/", 1)[0] not in capsys.readouterr().out
+    assert tool.main(["--check", "--source-root", KERNEL_ROOT, *common]) == 1
+    out = capsys.readouterr().out
+    assert "(from 1, import 1)" in out
+    assert (tmp_path / "a.py").read_text().startswith(f"import {OLD_RUNNER}")
+
+
+def test_a_moved_package_does_not_carry_an_unmoved_sibling(tmp_path: Path) -> None:
+    package = {
+        "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",
+        **RUNNER_MAP,
+    }
+    user = (
+        "from entropic_substrate.ladder.run.stayer import x\n"
+        "from entropic_substrate.ladder.run import stayer, setup\n"
+        "import entropic_substrate.ladder.run.stayer as s\n"
+        'T = "entropic_substrate.ladder.run.stayer.f"\n'
+        f"from {OLD_RUNNER} import go\n"
+    )
+    _, after = _sweep(
+        tmp_path,
+        {
+            "src/entropic_substrate/ladder/run/__init__.py": "",
+            "src/entropic_substrate/ladder/run/runner.py": "",
+            "src/entropic_substrate/ladder/run/stayer.py": "",
+            "user.py": user,
+        },
+        package,
+    )
+    assert after["user.py"] == (
+        "from entropic_substrate.ladder.run.stayer import x\n"
+        "from entropic_substrate.ladder.run import stayer\n"
+        "from entropic_kernel.run import setup\n"
+        "import entropic_substrate.ladder.run.stayer as s\n"
+        'T = "entropic_substrate.ladder.run.stayer.f"\n'
+        f"from {NEW_RUNNER} import go\n"
+    )
+
+
+def test_a_mapped_package_root_is_not_matched_inside_a_path_string(tmp_path: Path) -> None:
+    root_map = {"src/entropic_substrate/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/__init__.py"}
+    source = 'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_substrate\n'
+    assert _rewritten(tmp_path, source, root_map) == (
+        'P = "src/entropic_substrate/ladder/x.py"\nimport entropic_kernel\n'
+    )
+
+
+def test_git_pairing_empty_inits_across_packages_is_refused_not_followed() -> None:
+    # MEASURED: git pairs identical empty __init__.py blobs arbitrarily when several
+    # packages move at once; here a's init is paired with z1 while a's module went to z6.
+    crossed = {
+        "src/entropic_substrate/a/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/z1/__init__.py",
+        "src/entropic_substrate/a/m.py": f"{KERNEL_ROOT}/entropic_kernel/z6/m.py",
+    }
+    with pytest.raises(tool.AmbiguousPackageMoveError, match=r"a/__init__\.py"):
+        tool.compile_rules(crossed, dotted=True, source_roots=(KERNEL_ROOT,))
+    alone = {
+        "src/entropic_substrate/a/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/z1/__init__.py"
+    }
+    assert tool.compile_rules(alone, dotted=True, source_roots=(KERNEL_ROOT,))
+
+
+# --- proofs on the real tree (dry run through the Python API, nothing written) ---------
+
+REPO_ROOT = repo_paths.REPO_ROOT
+PLATFORM_ROOT = "packages/entropic-platform/src"
+
+
+@functools.cache
+def _tracked() -> tuple[Path, ...]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=REPO_ROOT,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return tuple(Path(name) for name in listed.split("\0") if name)
+
+
+def _live() -> list[Path]:
+    """Tracked files that are code or config, not prose records (docs, briefs)."""
+    return [p for p in _tracked() if p.parts[0] not in ("docs", ".claude")]
+
+
+@functools.cache
+def _live_dry_run(old: str, new: str) -> tool.Report:
+    return _dry_run({old: new}, _live())
+
+
+def _dry_run(mapping: dict[str, str], targets: list[Path]) -> tool.Report:
+    rules = tool.compile_rules(mapping, dotted=True, source_roots=(PLATFORM_ROOT,), root=REPO_ROOT)
+    return tool.run(REPO_ROOT, targets, rules, excludes=(), apply=False)
+
+
+def _by_form(report: tool.Report) -> dict[str, int]:
+    total: dict[str, int] = {}
+    for counts in report.forms.values():
+        for form, count in counts.items():
+            total[form] = total.get(form, 0) + count
+    return total
+
+
+# Spelt in two halves so this file does not itself hold the token it counts.
+WORKER_LEAF = "d_ladder_" + "worker_command"
+WORKER_OLD = f"src/entropic_substrate/historical/d_ladder/{WORKER_LEAF}.py"
+WORKER_NEW = f"{PLATFORM_ROOT}/entropic_platform/worker/{WORKER_LEAF}.py"
+
+
+def test_p1_moving_the_worker_command_finds_every_live_reference() -> None:
+    """Q35: the 14 live lines in 8 files, string sites and import sites alike."""
+    assert (REPO_ROOT / WORKER_OLD).is_file()
+    report = _live_dry_run(WORKER_OLD, WORKER_NEW)
+    assert report.unresolved == []
+    assert sorted(report.rewritten) == [
+        "scripts/entrypoints.env",
+        "src/entropic_substrate/ladder/run/provider/provider_launch.py",
+        "tests/repo/test_observability_conformance.py",
+        "tests/support/observability_conformance_config.py",
+        "tests/unit/composition/entrypoints/test_cli_surface.py",
+        "tests/unit/historical/d_ladder/test_d_ladder_remote.py",
+        "tests/unit/historical/d_ladder/test_d_ladder_worker_command.py",
+        "tests/unit/ladder/run/provider/test_provider_launch_request.py",
+    ]
+    assert _by_form(report) == {"dotted": 10, "import": 3, "from": 1}
+    assert report.total == 14
+
+
+# Also spelt in two halves, for the same reason.
+MOVED_LEAF = "embedding_" + "geometry"
+MOVED_OLD = f"src/entropic_substrate/ladder/analyze/{MOVED_LEAF}.py"
+MOVED_NEW = f"{PLATFORM_ROOT}/entropic_platform/analysis/{MOVED_LEAF}.py"
+MOVED_DOTTED = f"entropic_substrate.ladder.analyze.{MOVED_LEAF}"
+
+
+def test_p2_one_module_in_all_three_import_forms_and_a_patch_target_is_found() -> None:
+    report = _live_dry_run(MOVED_OLD, MOVED_NEW)
+    assert report.unresolved == []
+    forms = _by_form(report)
+    assert forms == {"import": 1, "from": 6, "from-submodule": 2, "dotted": 3}
+
+
+def test_p2_applying_to_a_copy_of_the_referencing_files_leaves_no_old_name(
+    tmp_path: Path,
+) -> None:
+    referencing = sorted(_live_dry_run(MOVED_OLD, MOVED_NEW).rewritten)
+    for name in referencing:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / name, tmp_path / name)
+    rules = tool.compile_rules(
+        {MOVED_OLD: MOVED_NEW}, dotted=True, source_roots=(PLATFORM_ROOT,), root=REPO_ROOT
+    )
+    tool.run(tmp_path, [Path(name) for name in referencing], rules, excludes=(), apply=True)
+    old_name = re.compile(rf"(?<![\w.]){re.escape(MOVED_DOTTED)}(?!\w)")
+    for name in referencing:
+        text = (tmp_path / name).read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        assert not old_name.search(text), name
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == MOVED_DOTTED.rpartition(".")[0]:
+                assert "embedding_geometry" not in [a.name for a in node.names], name
+    again = tool.run(
+        tmp_path, [Path(name) for name in referencing], rules, excludes=(), apply=False
+    )
+    assert again.total == 0
+
+
+# --- a whole-package move over the real tree: three packages, two new roots -----------
+
+KERNEL_PKG_ROOT = "packages/entropic-kernel/src"
+LADDER = "src/entropic_substrate/ladder/"
+PACKAGE_MOVES = {
+    "run": f"{PLATFORM_ROOT}/entropic_platform/run/",
+    "analyze": f"{PLATFORM_ROOT}/entropic_platform/analysis/",
+    "review": f"{KERNEL_PKG_ROOT}/entropic_kernel/review/",
+}
+
+
+def _package_mapping() -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for path in _tracked():
+        name = path.as_posix()
+        for old, new in PACKAGE_MOVES.items():
+            if name.endswith(".py") and name.startswith(f"{LADDER}{old}/"):
+                mapping[name] = new + name[len(f"{LADDER}{old}/") :]
+    return mapping
+
+
+def _resolved_imports(tree: ast.AST) -> set[str]:
+    """Every dotted module or ``module.name`` an import statement can mean."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return found
+
+
+def test_a_three_package_move_rewrites_the_whole_tree_and_leaves_no_old_import(
+    tmp_path: Path,
+) -> None:
+    mapping = _package_mapping()
+    roots = (PLATFORM_ROOT, KERNEL_PKG_ROOT)
+    rules = tool.compile_rules(mapping, dotted=True, source_roots=roots, root=REPO_ROOT)
+    report = tool.run(REPO_ROOT, _live(), rules, excludes=(), apply=False)
+    forms = _by_form(report)
+    assert report.unresolved == []
+    # floors measured at this tree (169 mapped files, 432 files touched); an import
+    # form that stopped matching would fall to zero, the others would not mask it
+    assert forms["import"] >= 50
+    assert forms["from"] >= 1500
+    assert forms["from-submodule"] >= 100
+    assert forms["dotted"] >= 300
+    touched = sorted(report.rewritten)
+    for name in touched:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / name, tmp_path / name)
+    copy_rules = tool.compile_rules(mapping, dotted=True, source_roots=roots)
+    applied = tool.run(tmp_path, [Path(n) for n in touched], copy_rules, excludes=(), apply=True)
+    assert applied.unresolved == []
+    moved = set(path_ref_imports.module_map(mapping, roots))
+    for name in touched:
+        if name.endswith(".py"):
+            tree = ast.parse((tmp_path / name).read_text(encoding="utf-8"))
+            assert not moved & _resolved_imports(tree), name
+    again = tool.run(tmp_path, [Path(n) for n in touched], copy_rules, excludes=(), apply=False)
+    assert again.total == 0
+    cli = (tmp_path / "src/entropic_substrate/composition/entrypoints/cli.py").read_text()
+    assert "    from entropic_platform.analysis import charts as chart_fns\n" in cli
+
+
+def test_a_five_name_submodule_import_splits_where_only_some_names_move(tmp_path: Path) -> None:
+    site = "tests/unit/ladder/run/test_h_run_admission_sites.py"
+    moves = {
+        f"{LADDER}run/runner.py": f"{PLATFORM_ROOT}/entropic_platform/run/runner.py",
+        f"{LADDER}run/h_probe_launch.py": f"{PLATFORM_ROOT}/entropic_platform/run/h_probe_launch.py",
+    }
+    (tmp_path / site).parent.mkdir(parents=True)
+    shutil.copy(REPO_ROOT / site, tmp_path / site)
+    rules = tool.compile_rules(moves, dotted=True, source_roots=(PLATFORM_ROOT,))
+    tool.run(tmp_path, [Path(site)], rules, excludes=(), apply=True)
+    text = (tmp_path / site).read_text(encoding="utf-8")
+    assert (
+        "from entropic_platform.run import h_probe_launch, runner\n"
+        "from entropic_substrate.ladder.run import worker_command, worker_completion, worker_execution\n"
+    ) in text
+    ast.parse(text)
