@@ -31,8 +31,6 @@ from entropic_substrate.ladder.review.d1_external_analysis_control import (
     parse_d1_preregistration_control,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _bytes(value: object) -> bytes:
     return json.dumps(

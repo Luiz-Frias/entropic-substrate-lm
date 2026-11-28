@@ -65,8 +65,6 @@ from entropic_substrate.ladder.run.worker.h_probe_controller import (
 from entropic_substrate.ladder.run.worker.h_probe_stop import run_probe_stop
 from entropic_substrate.ladder.run.worker_log_events import H_WORKER_LOG_EVENTS
 
-pytestmark = pytest.mark.unit
-
 REPO = repo_paths.REPO_ROOT
 PKG = Path(entropic_substrate.__file__).resolve().parent
 SRC = PKG.parent

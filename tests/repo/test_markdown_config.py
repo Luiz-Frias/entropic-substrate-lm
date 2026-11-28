@@ -6,7 +6,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
 ROOT = repo_paths.REPO_ROOT
 
 

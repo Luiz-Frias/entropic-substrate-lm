@@ -9,8 +9,6 @@ from entropic_substrate.core.sentence.law import LawSpec
 from entropic_substrate.core.sentence.model import SentencePredictor
 from entropic_substrate.core.sentence.spine import SpineSpec
 
-pytestmark = pytest.mark.unit
-
 
 def tiny_model(
     interface: str = "magnitude", carrier: str = "magnitude", consumer: str = "isotropic"

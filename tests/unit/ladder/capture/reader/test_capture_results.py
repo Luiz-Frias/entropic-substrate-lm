@@ -31,8 +31,6 @@ from entropic_substrate.ladder.capture.reader.capture_results import (
 )
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 ADMISSIBLE = json.dumps({"event": "eval", "step": 200, "nats_per_byte": 0.77}) + "\n"
 INADMISSIBLE = json.dumps({"event": "train", "step": 10}) + "\n"
 

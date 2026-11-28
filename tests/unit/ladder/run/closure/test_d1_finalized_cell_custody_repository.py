@@ -21,8 +21,6 @@ from entropic_substrate.ladder.run.closure.d1_finalized_cell_custody_repository 
     D1FinalizedCellCustodyRepositoryError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _temps(root: Path) -> list[Path]:
     return list(root.glob(".*.tmp"))

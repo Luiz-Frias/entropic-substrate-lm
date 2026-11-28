@@ -43,8 +43,6 @@ from entropic_substrate.ladder.run.worker import (
     h_probe_log_events,
 )
 
-pytestmark = pytest.mark.unit
-
 PKG = Path(entropic_substrate.__file__).resolve().parent
 MODULE = PKG / "composition/entrypoints/h_wave_monitor.py"
 SECRET_PASSWORD = "p4ssw0rd-never-rendered"  # pragma: allowlist secret

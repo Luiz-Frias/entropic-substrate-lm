@@ -25,8 +25,6 @@ from entropic_substrate.ladder.capture.reader.h_telemetry import (
 )
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 LIFECYCLE = "h-run-lifecycle-v1"
 
 

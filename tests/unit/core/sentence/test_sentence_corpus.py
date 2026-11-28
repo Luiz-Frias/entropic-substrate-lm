@@ -16,8 +16,6 @@ from entropic_substrate.core.sentence.corpus import (
 from entropic_substrate.core.sentence.records import SourceDocument
 from entropic_substrate.core.sentence.segmentation import SegmentationPolicy
 
-pytestmark = pytest.mark.unit
-
 
 def document(number: int, text: str | None = None) -> SourceDocument:
     return SourceDocument(f"doc-{number}", text or f"Sentence {number}.", "fixture-v1")

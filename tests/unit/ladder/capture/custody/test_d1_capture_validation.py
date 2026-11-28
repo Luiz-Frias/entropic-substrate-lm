@@ -25,8 +25,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_validation import (
     build_d1_capture_bundle,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_bundle_uses_public_reader_and_proves_exact_four_way_set_equality(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

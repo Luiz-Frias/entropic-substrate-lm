@@ -5,8 +5,6 @@ from tests.unit.ladder.run.campaign.test_d1_operator_controller import _case, _c
 
 from entropic_substrate.kernel.runtime.shared_attempt import AttemptFlow
 
-pytestmark = pytest.mark.unit
-
 
 def test_fresh_controller_reaches_shared_flow_before_allocation(tmp_path, monkeypatch):
     case, events = _case(tmp_path), []

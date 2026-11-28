@@ -32,8 +32,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 
 # ``ConventionalCommitsCz.schema_pattern()`` as of commitizen 4.11.6, read out of

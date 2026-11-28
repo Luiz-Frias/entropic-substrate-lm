@@ -10,8 +10,6 @@ from entropic_substrate.kernel.identity.d1_primitives import D1Arm
 from entropic_substrate.ladder.register.ladder import Rung, RungSpec, Treatment
 from entropic_substrate.ladder.run.construction.ladder_runtime import LadderPredictiveSystem
 
-pytestmark = pytest.mark.unit
-
 
 def spec(treatment: Treatment = Treatment.S) -> RungSpec:
     return RungSpec(

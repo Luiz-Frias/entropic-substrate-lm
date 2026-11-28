@@ -14,8 +14,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_payloads import (
 )
 from entropic_substrate.ladder.capture.records.d1_telemetry_values import D1TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 
 def test_start_plan_provenance_and_baseline_are_bound_to_journal_identity() -> None:
     events = valid_events()

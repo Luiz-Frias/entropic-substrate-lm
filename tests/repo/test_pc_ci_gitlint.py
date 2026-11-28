@@ -21,8 +21,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO = repo_paths.REPO_ROOT
 
 

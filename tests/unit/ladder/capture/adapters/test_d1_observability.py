@@ -33,8 +33,6 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
 )
 from import_scan_fixtures import imported_names
 
-pytestmark = pytest.mark.unit
-
 
 def _event(
     kind: JournalEventKind,

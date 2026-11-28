@@ -20,8 +20,6 @@ from entropic_substrate.ladder.register.d1_launch_attempts import (
     D1LaunchAttemptStatus,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _ledger() -> D1LaunchAttemptLedger:
     first = identity()

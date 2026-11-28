@@ -9,8 +9,6 @@ import torch
 from entropic_substrate.core.latent.metric import FisherNumericalError
 from entropic_substrate.core.sentence.law import DirectionalMagnitudeLaw, LawSpec
 
-pytestmark = pytest.mark.unit
-
 
 def test_spec_derives_the_directional_fisher_factor() -> None:
     spec = LawSpec(8, "sphere")

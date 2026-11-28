@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.campaign.d1_operator_custody_adapter import (
 )
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1RunPodAuthReceipt
 
-pytestmark = pytest.mark.unit
-
 
 def _adapter(tmp_path: Path) -> tuple[D1OperatorCustodyAdapter, Path, Path]:
     root = tmp_path / "operator"

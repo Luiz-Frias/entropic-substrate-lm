@@ -24,8 +24,6 @@ from entropic_substrate.ladder.run.trainer.d1_resume_trainer import (
     run_d1_resume,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Sentinel(RuntimeError):
     pass

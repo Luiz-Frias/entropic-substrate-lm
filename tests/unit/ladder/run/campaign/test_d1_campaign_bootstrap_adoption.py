@@ -30,8 +30,6 @@ from entropic_substrate.ladder.run.campaign.d1_operator_controller import (
     D1SequentialOperatorController,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _BootstrapCase(NamedTuple):
     case: _Case

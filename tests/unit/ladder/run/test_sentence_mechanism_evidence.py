@@ -24,8 +24,6 @@ from entropic_substrate.ladder.run.journal import (
 )
 from entropic_substrate.ladder.run.seals import read_seal
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("consumer", ["fisher", "isotropic"])
 def test_step_records_actual_dynamics_and_journal_replays_it(tmp_path: Path, consumer: str) -> None:

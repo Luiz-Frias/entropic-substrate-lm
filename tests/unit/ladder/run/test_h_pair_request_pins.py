@@ -49,8 +49,6 @@ from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _Ob
 import repo_paths
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def pair(tmp_path: Path) -> Pair:

@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_measurements import 
 )
 from entropic_substrate.ladder.capture.records.d1_telemetry_values import D1TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 
 def test_eval_and_train_payloads_return_typed_same_cursor_evidence() -> None:
     events = valid_events()

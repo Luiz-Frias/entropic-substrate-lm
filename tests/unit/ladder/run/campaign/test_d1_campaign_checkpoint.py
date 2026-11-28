@@ -28,8 +28,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_checkpoint import (
     serialize_campaign_checkpoint,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _identity(logical_run_id: str, seed: int = 101) -> D1LaunchAttemptIdentity:
     return D1LaunchAttemptIdentity(

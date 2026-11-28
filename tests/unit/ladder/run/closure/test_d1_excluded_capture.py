@@ -12,8 +12,6 @@ from tests.unit.ladder.run.campaign.test_d1_excluded_operator import pilot_case
 from entropic_substrate.ladder.capture.custody.d1_capture_ports import D1GitPointerCommitEvidence
 from entropic_substrate.ladder.run.closure.d1_excluded_capture import D1ExcludedCaptureService
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class CapturePorts:

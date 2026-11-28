@@ -22,8 +22,6 @@ from entropic_substrate.ladder.capture.ledger.d1_lifecycle_values import (
     parse_lifecycle_event_line,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(index: int) -> ArtifactIdentity:
     return ArtifactIdentity(

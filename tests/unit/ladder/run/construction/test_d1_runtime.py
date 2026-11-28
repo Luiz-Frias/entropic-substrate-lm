@@ -21,8 +21,6 @@ from entropic_substrate.kernel.identity.d1_primitives import (
 )
 from entropic_substrate.ladder.run.construction.runtime import D1PredictiveSystem
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("arm", list(D1Arm))
 def test_four_arms_build_full_capacity_and_differ_only_in_optimizer_ownership(arm: D1Arm) -> None:

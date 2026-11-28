@@ -16,8 +16,6 @@ from entropic_substrate.ladder.file.d1_filing import (
     validate_d1_filing_manifest,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _record(path: str, payload: bytes) -> dict[str, object]:
     return {

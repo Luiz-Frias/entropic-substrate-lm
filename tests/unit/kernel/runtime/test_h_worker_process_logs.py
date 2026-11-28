@@ -34,8 +34,6 @@ import repo_paths
 from entropic_substrate.kernel.runtime.logging import configure_logging
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 
-pytestmark = pytest.mark.unit
-
 REPO = repo_paths.REPO_ROOT
 # The src tree THIS process imported (the checkout's own src in a normal run),
 # so the child provably runs the same code the parent was handed.

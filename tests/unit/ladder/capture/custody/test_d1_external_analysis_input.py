@@ -43,8 +43,6 @@ from entropic_substrate.ladder.review.d1_external_analysis_control import (
     decode_d1_external_analysis_input_control,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _canonical(value: object) -> bytes:
     return json.dumps(

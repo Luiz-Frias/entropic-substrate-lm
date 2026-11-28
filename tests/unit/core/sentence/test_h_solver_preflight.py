@@ -33,8 +33,6 @@ sys.path.insert(0, str(repo_paths.REPO_ROOT / "tools"))
 from h_solver_preflight import REFUSE_EXIT, assess, main, verdict_for  # tools/ is not a package
 from h_solver_trace import CapturedSolve, capture_solves
 
-pytestmark = pytest.mark.unit
-
 LIMIT = 10_000_000
 FIXTURE = repo_paths.TESTS_ROOT / "fixtures" / "h0-magnitude-w32-step1-solve.json"
 

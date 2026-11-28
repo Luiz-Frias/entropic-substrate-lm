@@ -37,8 +37,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     d1_trainer_request_sha256,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _ObjectStore:

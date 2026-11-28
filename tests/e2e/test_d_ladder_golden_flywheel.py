@@ -24,8 +24,6 @@ from entropic_substrate.ladder.analyze.seed_sizing import ContrastHypothesis
 from entropic_substrate.ladder.file.ladder_filing import decide_ladder_outcome
 from entropic_substrate.ladder.gate.ladder_campaign import authorize_ladder_run
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.slow
 def test_actual_d2_through_d5_share_one_producer_capture_analysis_filing_lineage(

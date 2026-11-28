@@ -14,8 +14,6 @@ from entropic_substrate.kernel.verdict.d1_statistical_gaps import (
 )
 from entropic_substrate.ladder.file.d1_validator import ValidatedD1Verdict
 
-pytestmark = pytest.mark.unit
-
 
 def unavailable_verdict():
     base = decision_contract()

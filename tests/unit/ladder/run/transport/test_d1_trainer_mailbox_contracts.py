@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_contracts import
     serialize_d1_trainer_mailbox_error,
 )
 
-pytestmark = pytest.mark.unit
-
 _POD = "pod-mailbox-123"
 _ATTEMPT = "a" * 64
 _REQUEST = "b" * 64

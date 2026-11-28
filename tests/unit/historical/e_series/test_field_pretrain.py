@@ -42,8 +42,6 @@ from entropic_substrate.kernel.runtime.checkpoint import (
 from entropic_substrate.kernel.runtime.config import Config
 from helpers import assert_bitwise_equal, tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 def _pretrain_config(tmp_path: Path, **overrides: object) -> Config:
     """A CPU-sized config for the pretrain lane (field knobs kept tiny)."""

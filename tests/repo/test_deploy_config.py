@@ -11,12 +11,8 @@ import re
 import tomllib
 from typing import Any
 
-import pytest
-
 import repo_paths
 from helpers import load_compose, mlflow_command
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 

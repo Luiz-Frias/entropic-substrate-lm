@@ -71,8 +71,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 LIMIT = 10_000_000
 REQUEST_C = "1" * 63 + "c"
 SCRIPT = repo_paths.REPO_ROOT / "scripts" / "h0_final_probe_checks.py"

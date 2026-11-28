@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     UnavailableResourceActivationFactory,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_missing_pod_identity_is_refused_without_exposing_environment(tmp_path: Path) -> None:
     stream = io.StringIO()

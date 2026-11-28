@@ -1,10 +1,6 @@
 """Contracts for the RunPod experiment-ladder shell boundary."""
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 

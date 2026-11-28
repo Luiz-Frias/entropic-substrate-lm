@@ -10,8 +10,6 @@ import yaml
 from entropic_substrate.kernel.runtime.config import configs_dir
 from entropic_substrate.ladder.register.d1_config import load_d1_profile
 
-pytestmark = pytest.mark.unit
-
 
 def _payload() -> dict[str, object]:
     value = yaml.safe_load((configs_dir() / "d1-none.yaml").read_text(encoding="utf-8"))

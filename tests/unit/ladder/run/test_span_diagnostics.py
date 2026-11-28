@@ -18,7 +18,6 @@ from entropic_substrate.ladder.run.span_diagnostics import (
     run_span_diagnostics,
 )
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 type Lineage = tuple[HProfile, Path, Path, ArtifactIdentity]
 

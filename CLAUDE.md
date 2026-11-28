@@ -183,7 +183,7 @@ just test                    # every hermetic test, slow included (= what CI run
 just test-fast               # the same minus `slow`
 just test-stage pre-commit   # one hook stage by name; table in scripts/suite_stages.py
 just test-all                # unit + integration
-PYTHONPATH=src uv run pytest tests/unit/core/geometry/test_kappa_geometry.py::test_name -m unit   # single test
+PYTHONPATH=src uv run pytest tests/unit/core/geometry/test_kappa_geometry.py::test_name   # single test
 just train exp=e1-fisher     # exp ∈ EXPERIMENTS in kernel/runtime/config.py; --tiny for a smoke run
 just eval ckpt=models/e3-latest.pt
 just download-data           # enwik8 → data/, then: dvc add data/enwik8 && dvc push
@@ -320,5 +320,8 @@ never returns an empty value), and `kernel/runtime/checkpoint.py` stamps/checks
 `format_version` on `models/*.pt`. See `docs/architecture.md` for why an unversioned `tau` is
 refused rather than guessed.
 
-**Tests** (`tests/`, pytest markers `unit` / `integration`) check the vendored κ-math
+**Tests** (`tests/`, tier folders `unit` / `repo` / `integration` / `architecture` / `e2e` / `fault` /
+`live`; the folder says the kind. RETRACTED 2026-11-28: "pytest markers `unit` / `integration`"
+as the selectors. The `unit` marker is gone; `slow` marks cost, `integration` marks a need for a
+DVC payload or the live stack, and gates select through `scripts/suite_stages.py`) check the vendored κ-math
 against geoopt and pin the numerics invariants above.

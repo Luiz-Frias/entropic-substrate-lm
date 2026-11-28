@@ -221,7 +221,6 @@ _E_NAMESPACES: list[tuple[list[str], dict[str, Any], str]] = [
 ]
 
 
-@pytest.mark.unit
 class TestExistingInvocationsKeepTheirNamespace:
     @pytest.mark.parametrize(
         ("argv", "expected", "lane_dest"),
@@ -261,7 +260,6 @@ def _dests(parser: argparse.ArgumentParser) -> set[str]:
     return {a.dest for a in parser._actions if a.dest not in {"help", argparse.SUPPRESS}}  # pyright: ignore[reportPrivateUsage]
 
 
-@pytest.mark.unit
 class TestNewSurfaceShape:
     @pytest.mark.parametrize(
         ("host", "lane"),
@@ -316,7 +314,6 @@ class TestNewSurfaceShape:
 
 
 # ------------------------------------------------------ eval: --ckpt demotion compensation
-@pytest.mark.unit
 class TestBareEvalNeverReachesTheCheckpointPath:
     def test_bare_eval_exits_2_and_never_loads_a_checkpoint(
         self, monkeypatch: pytest.MonkeyPatch
@@ -348,7 +345,6 @@ def _agg_args(tmp_path: Path) -> list[str]:
     ]
 
 
-@pytest.mark.unit
 class TestMixedInvocationsAreRefused:
     @pytest.mark.parametrize(
         ("prefix", "flag"),
@@ -414,7 +410,6 @@ def mlflow_forbidden(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(MLFLOW_BUILDER, boom)
 
 
-@pytest.mark.unit
 class TestAggregateH:
     def test_pairs_the_labelled_arms_and_prints_one_json_document(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -501,7 +496,6 @@ class _StubClient:
         self.calls.append((run_id, artifact_file))
 
 
-@pytest.mark.unit
 class TestChartsH:
     def test_renders_the_png_set_locally_and_attaches_nothing_by_default(
         self, tmp_path: Path, mlflow_forbidden: None, capsys: pytest.CaptureFixture[str]
@@ -671,7 +665,6 @@ class TestChartsH:
         assert not out.exists()
 
 
-@pytest.mark.unit
 class TestEvalH:
     def test_reports_one_run_as_one_json_document(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

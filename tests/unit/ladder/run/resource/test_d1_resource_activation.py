@@ -24,8 +24,6 @@ from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     UnavailableResourceActivationFactory,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Samples:
     def samples(self) -> tuple[PowerSample, ...]:

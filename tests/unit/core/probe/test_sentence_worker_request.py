@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.worker_request import (
     parse_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def request() -> ProbeRequest:
     template = profile()

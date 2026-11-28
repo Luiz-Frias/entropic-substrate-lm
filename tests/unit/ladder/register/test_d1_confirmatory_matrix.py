@@ -40,8 +40,6 @@ from entropic_substrate.ladder.register.d1_registered_design import (
     decision_contract_digest,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class FakeGit(D1GitProvenancePort):
     def __init__(self) -> None:

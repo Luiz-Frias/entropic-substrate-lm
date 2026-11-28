@@ -22,8 +22,6 @@ from loguru import logger
 import entropic_substrate.kernel.runtime.logging as est_logging
 from entropic_substrate.kernel.runtime.logging import configure_logging
 
-pytestmark = pytest.mark.unit
-
 _UTC = ZoneInfo("UTC")
 _NY = ZoneInfo("America/New_York")
 

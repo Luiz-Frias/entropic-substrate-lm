@@ -6,8 +6,6 @@ import entropic_substrate.historical.d_ladder.d_ladder_execution as execution
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.register.ladder import Treatment
 
-pytestmark = pytest.mark.unit
-
 
 def test_named_convenience_matches_flag_request(tmp_path, monkeypatch, capsys):
     observed = []

@@ -46,8 +46,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _REPO_ROOT = repo_paths.REPO_ROOT
 _SRC_ROOT = _REPO_ROOT / "src" / "entropic_substrate"
 

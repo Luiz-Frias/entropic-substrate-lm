@@ -28,8 +28,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _SPEC = importlib.util.spec_from_file_location(
     "assemble_review_packet",
     repo_paths.REPO_ROOT / "scripts" / "assemble_review_packet.py",

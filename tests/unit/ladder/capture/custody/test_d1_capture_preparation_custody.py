@@ -24,8 +24,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_preparation_custody im
 )
 from entropic_substrate.ladder.capture.custody.d1_capture_service import D1CapturePreparationStatus
 
-pytestmark = pytest.mark.unit
-
 
 def _authority() -> D1CampaignCaptureAuthority:
     return D1CampaignCaptureAuthority(

@@ -36,8 +36,6 @@ from typing import TextIO
 import pytest
 from loguru import logger
 
-pytestmark = pytest.mark.unit
-
 _HUMAN_WARNING = "| WARNING  | "
 
 

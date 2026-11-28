@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
 from tests.unit.ladder.capture.reader.test_sinks import FakeMlflowClient
 
 from entropic_substrate.ladder.analyze.mlflow_attach import (
@@ -18,8 +17,6 @@ from entropic_substrate.ladder.capture.reader.mlflow_aggregate import CONFIG_HAS
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
-
-pytestmark = pytest.mark.unit
 
 
 def _figure() -> Figure:

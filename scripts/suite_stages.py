@@ -14,10 +14,22 @@ a set of folders plus an optional marker filter:
                                                         pushed commit's tree
     post-ship    repo integration architecture fault,   after `gt submit`
                  including slow
+    check        every tier, minus tests that NEED a    `just test`, `just check`
+                 resource the hermetic gate lacks        and CI: the same table
+                 (`not integration`), slow included
+    check-fast   the same, minus slow                   `just test-fast`
+
+There is no kind marker. Until 2026-11-28 every hermetic test carried
+``pytest.mark.unit`` and the gates selected with ``-m unit``; the folder says
+that now, and a test file moved to a new folder cannot lose a marker it never
+needed. Two markers remain and neither says what kind a test is: ``slow`` is
+what a test COSTS, ``integration`` is what it NEEDS (a DVC payload or the live
+MLflow stack; the full gate runs those).
 
 Usage:
 
     python scripts/suite_stages.py run pre-commit   # the whole stage
+    python scripts/suite_stages.py run check -- -n logical   # extra pytest arguments
     python scripts/suite_stages.py pre-commit       # the hook: staged scope
     python scripts/suite_stages.py post-commit
     python scripts/suite_stages.py pre-push
@@ -57,6 +69,12 @@ TREE_HEX = 40
 # The kind no local stage runs, for any member: it needs the live MLflow stack,
 # which only the full gate (scripts/run_container_test.sh) brings up.
 FULL_TIER_ONLY = ("live",)
+# The need marker: a test that reads a DVC payload or talks to the live stack.
+# The hermetic gate deselects it by name; nothing else may be deselected there.
+HERMETIC = "not integration"
+# The stages a git hook or the post step runs, as opposed to the gate stages
+# (`check`, `check-fast`) that a recipe or CI runs over every tier.
+HOOK_STAGES = ("pre-commit", "post-commit", "pre-push", "post-ship")
 # tests/suite_lock.py exits pytest with this (sysexits EX_TEMPFAIL) when another
 # session holds the host suite lock. It is "try again", not a verdict on the tree.
 EX_TEMPFAIL = 75
@@ -100,6 +118,8 @@ def stage_table(*, members: Sequence[Member] = member_table.MEMBERS) -> dict[str
         ),
         "pre-push": Stage(tiers("unit", "e2e"), None),
         "post-ship": Stage(tiers("repo", "integration", "architecture", "fault"), None),
+        "check": Stage(tiers(*member_table.KINDS), HERMETIC),
+        "check-fast": Stage(tiers(*member_table.KINDS), f"{HERMETIC} and not slow"),
     }
 
 
@@ -514,6 +534,26 @@ def run_stage(stage: Stage, *, cwd: Path, sources: Sequence[Path]) -> tuple[bool
     return verdict, summary
 
 
+def stream_stage(
+    stage: Stage, *, cwd: Path, sources: Sequence[Path], extra: Sequence[str] = ()
+) -> int:
+    """Run one stage with its output on the terminal; return pytest's own exit code.
+
+    For a person or CI watching a ten-minute run. ``extra`` goes after the
+    stage's own arguments, so a later ``-n logical`` replaces ``-n auto``.
+    The exit code is not folded: 75 still means the suite lock was held.
+    """
+    env = _clean_env()
+    env["PYTHONPATH"] = os.pathsep.join(str(source) for source in sources)
+    done = subprocess.run(  # nosec B603 -- this interpreter, stage argv plus the caller's pytest flags
+        [sys.executable, "-m", "pytest", *pytest_argv(stage), *extra],
+        cwd=cwd,
+        env=env,
+        check=False,
+    )
+    return done.returncode
+
+
 def link_dvc_data(repo: Path, export: Path) -> list[str]:
     """Symlink DVC-tracked data into the export where its pointer is unchanged.
 
@@ -652,7 +692,9 @@ def _say(message: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run").add_argument("stage", choices=sorted(STAGES))
+    run = commands.add_parser("run")
+    run.add_argument("stage", choices=sorted(STAGES))
+    run.add_argument("extra", nargs=argparse.REMAINDER, help="after `--`: extra pytest arguments")
     commands.add_parser("pre-commit")
     commands.add_parser("post-commit")
     commands.add_parser("pre-push")
@@ -665,9 +707,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     repo = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel"))
 
     if args.command == "run":
-        passed, summary = run_stage(STAGES[args.stage], cwd=repo, sources=source_paths(repo))
-        _say(f"{args.stage}: {summary}")
-        return 0 if passed else 1
+        extra = [argument for argument in args.extra if argument != "--"]
+        return stream_stage(STAGES[args.stage], cwd=repo, sources=source_paths(repo), extra=extra)
 
     if args.command == "pre-commit":
         scope = unit_scope(_staged(repo), root=repo)

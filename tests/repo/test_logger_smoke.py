@@ -17,8 +17,6 @@ import pytest
 import repo_paths
 from entropic_substrate.kernel.runtime.logging import logger
 
-pytestmark = pytest.mark.unit
-
 ACTIVE = smoke.SERIES_PATHS[0]
 
 

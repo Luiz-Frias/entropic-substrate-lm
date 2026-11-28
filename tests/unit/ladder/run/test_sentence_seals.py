@@ -17,7 +17,6 @@ from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json, write_json
 from entropic_substrate.ladder.run.seals import SealMemo, read_seal, resume_seal, seal_step
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 
 

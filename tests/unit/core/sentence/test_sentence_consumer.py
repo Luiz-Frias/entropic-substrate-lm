@@ -12,8 +12,6 @@ from entropic_substrate.core.sentence.head import SentenceLawHead
 from entropic_substrate.core.sentence.law import LawSpec
 from entropic_substrate.core.sentence.numerics import coordinate_map
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("carrier", ["sphere", "magnitude"])
 @pytest.mark.parametrize("interface", ["sphere", "magnitude"])

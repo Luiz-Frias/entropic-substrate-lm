@@ -49,8 +49,6 @@ if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 import observability_conformance_config as occ  # noqa: E402
 
-pytestmark = pytest.mark.unit
-
 
 def _landed_py_files() -> list[Path]:
     src = REPO_ROOT / "src" / "entropic_substrate"

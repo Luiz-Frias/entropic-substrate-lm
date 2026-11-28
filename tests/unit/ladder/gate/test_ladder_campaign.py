@@ -19,8 +19,6 @@ from entropic_substrate.ladder.gate.ladder_campaign import (
     validate_ladder_phase_transition,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_d4_learned_requires_filed_fixed_phase() -> None:
     with pytest.raises(ValueError, match="phase"):

@@ -28,8 +28,6 @@ from entropic_substrate.ladder.run.construction.runtime_construction import (
     target_policy_from_draft,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _drafts():
     return build_four_arm_drafts(

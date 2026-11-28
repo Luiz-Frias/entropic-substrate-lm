@@ -26,8 +26,6 @@ from entropic_substrate.ladder.review.d1_external_analysis_control import (
     parse_d1_alias_reveal_control,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _case():
     custody = D1InMemoryAliasCustodyFake()

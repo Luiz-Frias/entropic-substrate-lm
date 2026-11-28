@@ -36,8 +36,6 @@ from entropic_substrate.ladder.capture.custody.enwik8_documents import (
     verify_enwik8_raw,
 )
 
-pytestmark = pytest.mark.unit
-
 SCRIPT = repo_paths.REPO_ROOT / "scripts" / "prepare_enwik8_source.py"
 
 HEADER = (

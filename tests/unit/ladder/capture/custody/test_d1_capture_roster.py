@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_roster import (
     D1PairExclusionReason,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _run(arm: D1Arm, *, seed: int = 7, pairing_id: str = "pair-7") -> D1ExpectedRun:
     digit = str(list(D1Arm).index(arm) + 1)

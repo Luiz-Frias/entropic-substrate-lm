@@ -27,8 +27,6 @@ from entropic_substrate.ladder.analyze.d1_factorial import (
     compute_d1_factorial,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _condition(
     *,

@@ -36,8 +36,6 @@ import entropic_substrate.ladder.run.runner as runner_module
 import repo_paths
 from entropic_substrate.ladder.run.runner import PROGRESS_SCHEMA_V2
 
-pytestmark = pytest.mark.unit
-
 CONSTANT = "PROGRESS_SCHEMA_V2"
 SOURCE_ROOTS = tuple(repo_paths.REPO_ROOT / member.source_root for member in member_table.MEMBERS)
 RUNNER = "entropic_substrate/ladder/run/runner.py"

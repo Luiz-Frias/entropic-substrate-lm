@@ -21,8 +21,6 @@ import pytest
 
 import entropic_substrate.kernel.artifacts as _kernel_artifacts
 
-pytestmark = pytest.mark.unit
-
 _MOVED_NAMES = (
     "artifact_mapping",
     "artifact_from_mapping",

@@ -30,8 +30,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_recovery_queue import (
 )
 from entropic_substrate.ladder.run.campaign.d1_operator_controller import D1OperatorRunResult
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _RecoveryController:

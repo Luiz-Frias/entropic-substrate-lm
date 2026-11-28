@@ -32,7 +32,6 @@ from entropic_substrate.ladder.run.journal import read_json, write_json
 from entropic_substrate.ladder.run.runner import read_training_progress, run_probe_training
 from entropic_substrate.ladder.run.seals import SealMemo, narrated_admission
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 SOURCE_LIMIT = 1_000_000
 

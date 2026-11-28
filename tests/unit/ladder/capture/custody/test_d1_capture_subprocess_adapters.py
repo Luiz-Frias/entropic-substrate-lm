@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_subprocess import (
     SubprocessD1GitPointerStatusVerifier,
 )
 
-pytestmark = pytest.mark.unit
-
 _OBJECT_ID = "8" * 32 + ".dir"
 
 

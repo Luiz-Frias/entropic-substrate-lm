@@ -18,8 +18,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_checkpoint_repository im
     D1CampaignCheckpointRepositoryError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _halted():  # type: ignore[no-untyped-def]
     return replace(

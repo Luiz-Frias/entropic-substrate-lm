@@ -41,8 +41,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     D1TrainerLocationSpec,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _application(service: object) -> D1CliApplication:
     services = {

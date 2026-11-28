@@ -45,8 +45,6 @@ from entropic_substrate.ladder.run.closure.d1_finalized_cell_custody_repository 
     D1FinalizedCellCustodyRepository,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _envelope(value: dict[str, object]) -> dict[str, object]:
     text = canonical_json(value)

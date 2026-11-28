@@ -54,8 +54,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     D1TrainerLocationSpec,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _LaterClock(DeterministicTrainerClock):
     def utc_now(self) -> datetime:

@@ -21,8 +21,6 @@ from entropic_substrate.ladder.run.trainer.checkpoint_repository import (
     save_atomic,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Writable(Protocol):
     def write(self, data: bytes) -> int: ...

@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.h_probe_collection import collect_probe_termi
 from entropic_substrate.ladder.run.span_states import SpanPopulationGap
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("pause", [None, ("prediction", 2)])
 def test_real_worker_completion_and_pause_keep_their_distinct_meaning(

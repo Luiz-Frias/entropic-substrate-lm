@@ -48,8 +48,6 @@ from entropic_substrate.ladder.capture.ports.run_descriptor import (
 )
 from entropic_substrate.ladder.capture.reader.sinks import MlflowSink
 
-pytestmark = pytest.mark.unit
-
 _WRITER_THREAD_NAME = "mlflow-sink-writer"
 _LATCH_BUDGET_S = 5.0
 _OBSERVE_S = 0.2

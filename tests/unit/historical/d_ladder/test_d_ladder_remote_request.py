@@ -14,8 +14,6 @@ from entropic_substrate.historical.d_ladder.d_ladder_remote_request import (
 )
 from entropic_substrate.kernel.lifecycle import ActorIdentity, ActorRole
 
-pytestmark = pytest.mark.unit
-
 
 def request_fixture(root: Path) -> RemoteLadderRequest:
     inputs = tuple(

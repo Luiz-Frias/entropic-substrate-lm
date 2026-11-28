@@ -49,8 +49,6 @@ from entropic_substrate.ladder.run.h_probe_launch import (
 from entropic_substrate.ladder.run.provider.d1_command_runner import D1BoundedProcessRunner
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 
-pytestmark = pytest.mark.unit
-
 
 def remote_request() -> ProbeRequest:
     value = request()

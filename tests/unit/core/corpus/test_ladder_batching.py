@@ -7,8 +7,6 @@ import torch
 from entropic_substrate.core.corpus.batching import SequenceSampler, TokenSplit
 from entropic_substrate.core.corpus.ladder_batching import paired_predictive_batch
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("train", [True, False])
 def test_horizon_pairing_preserves_observations_offsets_and_digest(train: bool) -> None:

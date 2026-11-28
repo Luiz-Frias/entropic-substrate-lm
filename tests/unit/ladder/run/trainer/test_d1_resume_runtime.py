@@ -16,8 +16,6 @@ from entropic_substrate.ladder.run.trainer.d1_resume_runtime import (
     restore_d1_resume_runtime,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_open_records_actual_segment_before_runtime_restore(
     tmp_path: Path,

@@ -27,8 +27,6 @@ import yaml
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _REPO_ROOT = repo_paths.REPO_ROOT
 _CONFIG = _REPO_ROOT / ".pre-commit-config.yaml"
 

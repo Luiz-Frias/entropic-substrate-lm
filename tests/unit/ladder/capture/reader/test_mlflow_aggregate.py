@@ -27,8 +27,6 @@ from entropic_substrate.ladder.capture.reader.mlflow_aggregate import (
     find_parent_run,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _seed_run(
     # `Any`, not `FakeMlflowClient`: this helper is called with a real

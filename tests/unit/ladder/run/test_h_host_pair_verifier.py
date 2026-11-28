@@ -39,8 +39,6 @@ from entropic_substrate.ladder.run.host_pair_verifier import (
     admit_codec_pair_on_host,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory: pytest.TempPathFactory) -> World:

@@ -33,8 +33,6 @@ from entropic_substrate.ladder.review.d1_review_packet import (
     D1FactorialReviewerPrompt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Crypto:
     def __init__(self) -> None:

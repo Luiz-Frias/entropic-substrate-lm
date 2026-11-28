@@ -16,7 +16,6 @@ from entropic_substrate.ladder.run.runner import (
 )
 from entropic_substrate.ladder.run.seals import SealMemo, read_seal
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 
 

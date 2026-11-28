@@ -33,8 +33,6 @@ from entropic_substrate.ladder.register.d1_runs import (
     PilotD1RunSpec,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _family() -> D1ExperimentFamily:
     codec = CodecIdentity(

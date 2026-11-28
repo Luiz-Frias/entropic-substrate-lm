@@ -14,8 +14,6 @@ from entropic_substrate.kernel.evidence_class.resource_provenance import (
     unavailable_resource_activation_registration,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _power() -> PowerSamplingRegistration:
     return PowerSamplingRegistration(

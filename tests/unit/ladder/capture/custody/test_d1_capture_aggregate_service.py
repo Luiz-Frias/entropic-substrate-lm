@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_service import (
     D1HeterogeneousCaptureReceipt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_heterogeneous_service_returns_one_bound_analysis_handoff(tmp_path: Path) -> None:
     roster, complete, defects, attempts, source_root = heterogeneous_family(tmp_path)

@@ -14,8 +14,6 @@ from entropic_substrate.historical.d_ladder.d_ladder_training import (
 )
 from entropic_substrate.ladder.run.construction.ladder_runtime import LadderPredictiveSystem
 
-pytestmark = pytest.mark.unit
-
 
 def system_and_sampler(experiment="d2-l", *, train=True):
     system = LadderPredictiveSystem(tiny_rung_spec(experiment, seed=7))

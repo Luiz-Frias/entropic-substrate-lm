@@ -34,8 +34,6 @@ from entropic_substrate.ladder.run.values.d1_operator_ports import (
     D1PodDeletionAcknowledgedError,
 )
 
-pytestmark = pytest.mark.unit
-
 _DIGEST = "sha256:" + "e" * 64
 _STARTED = datetime(2026, 8, 24, 16, 0, tzinfo=UTC)
 _CONTROL_AT = datetime(2026, 8, 24, 15, 50, tzinfo=UTC)

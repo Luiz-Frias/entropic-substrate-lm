@@ -13,8 +13,6 @@ from d1_runtime_fixtures import (
 from entropic_substrate.core.latent.target_updates import OptimizationStepCommitted
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm
 
-pytestmark = pytest.mark.unit
-
 
 def test_baseline_is_explicit_training_calibration_not_a_forward_side_effect() -> None:
     system = runtime_system(D1Arm.NONE)

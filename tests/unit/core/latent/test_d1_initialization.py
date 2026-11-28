@@ -22,8 +22,6 @@ from entropic_substrate.kernel.identity.d1_primitives import (
 from entropic_substrate.ladder.run.construction.runtime_components import D1StateBranch
 from predictive_state_helpers import model_config
 
-pytestmark = pytest.mark.unit
-
 
 def _branch() -> D1StateBranch:
     return D1StateBranch(

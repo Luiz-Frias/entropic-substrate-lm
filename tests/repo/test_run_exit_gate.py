@@ -58,8 +58,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _REPO_ROOT = repo_paths.REPO_ROOT
 _RUNNER = _REPO_ROOT / "scripts" / "run_exit_gate.py"
 

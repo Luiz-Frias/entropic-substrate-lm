@@ -11,8 +11,6 @@ import pytest
 from entropic_substrate.kernel.identity.d1_primitives import StateConstructionSpec
 from entropic_substrate.ladder.register.d1_stabilization import D1TargetSpec, FutureLawSpec
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize(
     ("factory", "match"),

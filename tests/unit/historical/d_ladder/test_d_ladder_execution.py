@@ -10,8 +10,6 @@ import torch
 from entropic_substrate.composition.wiring.d_ladder_cli import tiny_rung_spec
 from entropic_substrate.historical.d_ladder.d_ladder_execution import SmokeRequest, run_local_smoke
 
-pytestmark = pytest.mark.unit
-
 
 def test_smoke_continuation_matches_uninterrupted_training(tmp_path: Path) -> None:
     request = SmokeRequest(tiny_rung_spec("d2-s", seed=7), max_steps=2)

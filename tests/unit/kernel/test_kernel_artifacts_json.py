@@ -17,8 +17,6 @@ import pytest
 from entropic_substrate.kernel.artifacts import publish_d1_atomic_bytes, read_json_artifact
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 
-pytestmark = pytest.mark.unit
-
 
 def _published(root: Path, payload: bytes) -> ArtifactIdentity:
     identity = publish_d1_atomic_bytes(root, "artifact.json", payload, label="test artifact")

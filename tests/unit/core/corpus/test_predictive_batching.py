@@ -9,8 +9,6 @@ import torch
 from entropic_substrate.core.corpus.batching import PredictiveBatch, SequenceSampler, TokenSplit
 from entropic_substrate.core.observation.contracts import ObservationAlignment
 
-pytestmark = pytest.mark.unit
-
 
 def _numbered_split(n: int = 64) -> TokenSplit:
     return TokenSplit(np.arange(n, dtype=np.int32))

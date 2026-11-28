@@ -31,8 +31,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_values import (
 )
 from entropic_substrate.ladder.register.d1_execution import PAIRWISE_COSINE_SEMANTIC
 
-pytestmark = pytest.mark.unit
-
 _DECIDING = D1_SCALAR_METRICS - D1_REPORT_ONLY_METRICS
 
 

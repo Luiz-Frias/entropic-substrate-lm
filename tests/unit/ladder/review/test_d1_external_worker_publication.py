@@ -25,8 +25,6 @@ from entropic_substrate.ladder.review.d1_external_worker import (
     publish_d1_external_worker_artifacts,
 )
 
-pytestmark = pytest.mark.unit
-
 _ANALYSIS = "blinded-analysis.json"
 _RESPONSE = "worker-response.json"
 

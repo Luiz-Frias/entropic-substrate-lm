@@ -13,8 +13,6 @@ from tests.unit.ladder.run.provider.test_d1_runpod_adapter import (
 
 from entropic_substrate.ladder.run.provider.provider_launch import PodLaunchRequest
 
-pytestmark = pytest.mark.unit
-
 
 def test_neutral_ladder_worker_uses_same_provider_parser_and_deadline():
     intent = _intent()

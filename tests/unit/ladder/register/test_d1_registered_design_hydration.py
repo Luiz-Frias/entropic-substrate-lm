@@ -26,8 +26,6 @@ from entropic_substrate.ladder.register.d1_registration_codec import (
     serialize_registered_design,
 )
 
-pytestmark = pytest.mark.unit
-
 _RAW_PREREGISTRATION = b"# D1 preregistration\n\nBinding test bytes.\n"
 
 

@@ -11,8 +11,6 @@ from entropic_substrate.core.sentence.scoring import (
     importance_statistics,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_logspace_statistics_retain_tiny_weights_and_report_likelihood_uncertainty() -> None:
     values = torch.tensor([[-10000.0], [-10001.0], [-10002.0], [-10003.0]], dtype=torch.float64)

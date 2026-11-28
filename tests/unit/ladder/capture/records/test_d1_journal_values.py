@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.records.d1_journal_values import (
     parse_event_line,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _event(**overrides: object) -> D1JournalEvent:
     values: dict[str, object] = {

@@ -17,8 +17,6 @@ from entropic_substrate.core.observation.contracts import EncodedObservations
 from entropic_substrate.core.observation.modules import LanguageReadout
 from predictive_state_helpers import encoded, model_config
 
-pytestmark = pytest.mark.unit
-
 
 def test_affine_free_rms_norm_has_no_trainable_affine_and_reduces_in_fp32() -> None:
     norm = AffineFreeRMSNorm(width=3, eps=1e-6)

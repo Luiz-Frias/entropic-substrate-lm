@@ -16,8 +16,6 @@ from entropic_substrate.core.latent.target_values import (
 from entropic_substrate.core.observation.contracts import ObservationAlignment
 from predictive_state_helpers import codec_identity, encoded, model_config
 
-pytestmark = pytest.mark.unit
-
 
 def test_one_step_target_displacement_is_exact_from_t_plus_one_target_context() -> None:
     values = torch.tensor([[[1.0, 2.0], [4.0, 8.0], [10.0, 20.0], [22.0, 44.0]]])

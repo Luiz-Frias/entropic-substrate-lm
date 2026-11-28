@@ -24,11 +24,7 @@ that would have caught it. Verified 2026-08-17, reverted before commit.
 
 from __future__ import annotations
 
-import pytest
-
 from entropic_substrate.ladder.analyze.palette import OKABE_ITO, head_style
-
-pytestmark = pytest.mark.unit
 
 # configs/e0-byte.yaml, e0-bpe.yaml, e1-fisher.yaml, e1-random.yaml, e2.yaml,
 # e3.yaml, e3-anchor.yaml, e3-vantage.yaml all pin n_heads: 12 — only

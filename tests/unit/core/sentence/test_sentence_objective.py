@@ -7,8 +7,6 @@ from tests.unit.core.sentence.test_sentence_model import history, tiny_model
 from entropic_substrate.core.sentence.codec import teacher_forcing_prefix
 from entropic_substrate.core.sentence.objective import codec_warmup_loss, prediction_loss
 
-pytestmark = pytest.mark.unit
-
 
 def test_teacher_forcing_never_places_terminal_controls_inside_prefixes() -> None:
     targets = torch.tensor([[65, 256, 259, 259], [66, 67, 46, 257]])

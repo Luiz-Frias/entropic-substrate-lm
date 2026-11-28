@@ -63,7 +63,6 @@ from entropic_substrate.ladder.run.seals import (
     resume_seal,
 )
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 SOURCE_LIMIT = 1_000_000
 # The journal's timing columns are measurements of the host, not of the run (execution.py

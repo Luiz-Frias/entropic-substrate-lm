@@ -17,8 +17,6 @@ from entropic_substrate.ladder.analyze.seed_sizing import (
     plan_seed_count,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def pilot(name: str = "gain") -> PilotContrast:
     return PilotContrast(

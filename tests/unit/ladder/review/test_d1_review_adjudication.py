@@ -22,8 +22,6 @@ from entropic_substrate.ladder.review.d1_review_adjudication import (
     parse_d1_review_execution_receipt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _prompt() -> bytes:
     return f"Registered review instructions\n{D1_NO_MAJOR_PROMPT_DIRECTIVE}\n".encode()

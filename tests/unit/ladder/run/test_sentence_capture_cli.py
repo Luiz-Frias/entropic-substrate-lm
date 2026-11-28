@@ -11,8 +11,6 @@ from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.run.generation import run_probe_generation
 from entropic_substrate.ladder.run.journal import artifact_reference, write_json
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.slow
 def test_public_capture_and_relocated_inspection(

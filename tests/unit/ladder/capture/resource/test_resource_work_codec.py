@@ -27,8 +27,6 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
     serialize_resource_snapshot_line,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _snapshot() -> ResourceWorkSnapshot:
     logical_run_id = "d3-horizons-seed-5"

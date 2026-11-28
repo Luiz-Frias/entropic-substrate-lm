@@ -40,8 +40,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     trainer_request_to_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Clock:
     def __init__(self, started_at) -> None:

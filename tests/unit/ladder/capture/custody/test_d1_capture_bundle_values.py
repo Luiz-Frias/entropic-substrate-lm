@@ -22,8 +22,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_roster import (
     D1DeclaredAttempt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(tmp_path: Path, name: str, role: D1ArtifactRole):
     path = tmp_path / name

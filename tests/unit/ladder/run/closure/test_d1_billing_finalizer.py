@@ -55,8 +55,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_handoff import (
     D1FreshRunFailure,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _finalize(
     case: CompletedD1Case,

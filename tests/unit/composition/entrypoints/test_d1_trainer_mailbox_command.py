@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_worker import (
     D1TrainerMailboxWorkerError,
 )
 
-pytestmark = pytest.mark.unit
-
 _POD = "pod-command-123"
 _ACCESS_VALUE = "access-value"
 _PRIVATE_VALUE = "private-value"

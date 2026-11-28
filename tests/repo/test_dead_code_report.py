@@ -10,8 +10,6 @@ from pathlib import Path
 import dead_code_report as report
 import pytest
 
-pytestmark = pytest.mark.unit
-
 
 def _package(root: Path, files: dict[str, str]) -> Path:
     for name, body in files.items():

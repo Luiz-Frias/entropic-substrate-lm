@@ -24,8 +24,6 @@ from entropic_substrate.ladder.file.d1_filing_application import (
 from entropic_substrate.ladder.file.d1_filing_graph import verify_d1_filing
 from entropic_substrate.ladder.file.d1_filing_receipts import D1FilingRevisions
 
-pytestmark = pytest.mark.unit
-
 
 def test_collapsed_endpoint_survives_fresh_analysis_review_and_verified_filing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

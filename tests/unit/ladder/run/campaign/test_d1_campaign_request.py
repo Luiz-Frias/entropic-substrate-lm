@@ -24,8 +24,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_request import (
     serialize_d1_campaign_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _request(tmp_path: Path, *, persisted: bool = True) -> D1CampaignCommandRequest:
     design, intents, _starts = _campaign()

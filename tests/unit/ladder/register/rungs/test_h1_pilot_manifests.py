@@ -53,8 +53,6 @@ from entropic_substrate.ladder.run.worker.h_probe_log_events import checkpoint_s
 from entropic_substrate.ladder.run.worker_request import TransferLimits
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 SOURCE = content_identity(("h1-pilot-fixture-source",))
 STEPS = 1000
 KNOBS = {"checkpoint_interval": 250, "importance_chunk": 8, "generation_sentences": 4}

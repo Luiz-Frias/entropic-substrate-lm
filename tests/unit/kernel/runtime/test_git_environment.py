@@ -5,12 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import repo_paths
 from entropic_substrate.kernel.runtime.git_environment import isolated_git_environment
-
-pytestmark = pytest.mark.unit
 
 
 def test_child_environment_is_a_fresh_copy_without_git_context() -> None:

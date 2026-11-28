@@ -13,8 +13,6 @@ from entropic_substrate.core.sentence.segmentation import (
     segment_document,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def source(text: str) -> SourceDocument:
     return SourceDocument("fixture", text, "segmentation-test-v1")

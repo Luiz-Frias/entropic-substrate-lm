@@ -13,8 +13,6 @@ from entropic_substrate.core.probe.predictive_probe import (
     score_predictive_probe,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def sequence(split: str = "train") -> StateSequence:
     return StateSequence(

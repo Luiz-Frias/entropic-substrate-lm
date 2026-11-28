@@ -20,8 +20,6 @@ from entropic_substrate.ladder.capture.ledger.d1_process_manager import (
     D1ProcessTransitionError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _analyzed(tmp_path: Path) -> D1ProcessManager:
     manager = _execute(_through_preregistration(tmp_path), "cell-s1", 10)

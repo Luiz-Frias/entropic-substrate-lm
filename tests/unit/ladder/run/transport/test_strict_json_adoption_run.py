@@ -146,8 +146,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
 )
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1OperatorTransportError
 
-pytestmark = pytest.mark.unit
-
 _SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
 _RUN = _SRC / "ladder" / "run"
 _D1_CLI = _SRC / "composition" / "wiring" / "d1_cli.py"

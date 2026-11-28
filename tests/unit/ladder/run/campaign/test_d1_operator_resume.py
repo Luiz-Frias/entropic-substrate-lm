@@ -65,8 +65,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_handoff import (
     D1TrainerFailureHandoff,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _running(case: object, tmp_path: Path):
     plan = case.intent.plan

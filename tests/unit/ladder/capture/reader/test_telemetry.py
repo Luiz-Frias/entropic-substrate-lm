@@ -28,8 +28,6 @@ from entropic_substrate.ladder.capture.reader.telemetry import (
     read_train_series,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _write(path: Path, *records: str) -> Path:
     path.write_text("".join(r if r.endswith("\n") else r + "\n" for r in records), encoding="utf-8")

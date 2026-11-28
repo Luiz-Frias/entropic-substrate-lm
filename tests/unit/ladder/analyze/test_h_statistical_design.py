@@ -14,8 +14,6 @@ from entropic_substrate.ladder.analyze.ladder_registration import (
     read_statistical_design,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def h_specification() -> dict[str, object]:
     value = specification()

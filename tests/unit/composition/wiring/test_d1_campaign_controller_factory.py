@@ -18,8 +18,6 @@ from entropic_substrate.composition.wiring.d1_campaign_controller_factory import
 )
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1RunPodAuthReceipt
 
-pytestmark = pytest.mark.unit
-
 _AT = datetime(2026, 8, 28, tzinfo=UTC)
 _PRIVATE = "provider-private-detail"
 

@@ -17,8 +17,6 @@ from entropic_substrate.kernel.verdict.d1_contract import (
 )
 from entropic_substrate.kernel.verdict.d1_types import D1_ARM_IDS, D1ContrastTerm, D1FamilyIdentity
 
-pytestmark = pytest.mark.unit
-
 
 def _identity() -> D1FamilyIdentity:
     return D1FamilyIdentity(

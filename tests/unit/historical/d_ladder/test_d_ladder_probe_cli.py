@@ -5,7 +5,6 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-import pytest
 import yaml
 
 from entropic_substrate.composition.entrypoints.cli import main
@@ -16,8 +15,6 @@ from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.kernel.runtime.config import configs_dir
 from entropic_substrate.ladder.register.d1_config import load_d1_profile
 from entropic_substrate.ladder.register.ladder import Rung, RungSpec, Treatment
-
-pytestmark = pytest.mark.unit
 
 
 def test_public_score_command_preserves_diagnostic_identity(tmp_path: Path, capsys) -> None:

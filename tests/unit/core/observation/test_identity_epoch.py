@@ -870,8 +870,6 @@ from entropic_substrate.ladder.run.checkpoint import (
     _reader_identity as _checkpoint_reader_identity,
 )
 
-pytestmark = pytest.mark.unit
-
 # ---------------------------------------------------------------------------
 # Source-derived components (regime-free): frozen at p0, byte-exact -- except
 # the D1 closure count/digest below, re-pinned at p1 (see module docstring).

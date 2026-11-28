@@ -10,8 +10,6 @@ from tests.unit.ladder.run.campaign.test_d1_operator_controller import _case, _T
 from entropic_substrate.ladder.run.campaign.d1_operator_evidence import D1ExportedTrainerHandoff
 from entropic_substrate.ladder.run.trainer.d1_trainer_stage import stage_and_start_d1_trainer
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("drift", [None, "plan", "artifact_digest", "runtime_version"])
 def test_shared_stage_rejects_mutation_before_trainer_start(

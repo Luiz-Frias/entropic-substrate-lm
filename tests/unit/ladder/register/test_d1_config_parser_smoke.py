@@ -9,7 +9,6 @@ import pytest
 import repo_paths
 from entropic_substrate.ladder.register.d1_config_profile import load_d1_profile
 
-pytestmark = pytest.mark.unit
 _PROFILE = repo_paths.REPO_ROOT / "configs/d1-none.yaml"
 
 

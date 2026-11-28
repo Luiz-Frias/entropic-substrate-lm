@@ -37,8 +37,6 @@ from entropic_substrate.ladder.run.worker_request import (
 from entropic_substrate.ladder.run.worker_snapshot import materialize_worker_snapshot
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 MAX = 10_000_000
 # The digest of ``pair_request(make_pair(...))`` taken at the UNMODIFIED parent tip b429635e
 # (2026-11-02), before per-cell resume was admitted: admitting it changed no byte of a v3 payload.

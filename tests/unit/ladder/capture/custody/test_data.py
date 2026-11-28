@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.custody.build import build_corpus, corpus
 from entropic_substrate.ladder.capture.custody.enwik8 import load_enwik8_bytes
 from entropic_substrate.ladder.capture.custody.synthetic import synthetic_text
 
-pytestmark = pytest.mark.unit
-
 
 def test_synthetic_text_is_deterministic_and_sized() -> None:
     a = synthetic_text(5_000, seed=3)

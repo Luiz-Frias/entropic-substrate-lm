@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.campaign.d1_operator_intent_codec import (
     serialize_d1_operator_intent,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _intent():  # type: ignore[no-untyped-def]
     return _campaign()[1][0]

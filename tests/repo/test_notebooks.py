@@ -15,11 +15,7 @@ import ast
 import subprocess
 import sys
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 NOTEBOOK = REPO_ROOT / "notebooks" / "interpretation_charts.py"

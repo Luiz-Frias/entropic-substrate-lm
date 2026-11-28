@@ -26,8 +26,6 @@ import rewrite_path_refs as tool
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 MAPPING = {
     "tests/test_a.py": "tests/unit/core/test_a.py",
     "tests/test_ab.py": "tests/repo/test_ab.py",

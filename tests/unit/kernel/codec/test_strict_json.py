@@ -21,8 +21,6 @@ from entropic_substrate.kernel.codec.strict_json import (
     strict_loads,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _MarkerValueError(ValueError):
     """A ValueError-subclass sentinel raised by a test-owned `fail`."""

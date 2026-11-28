@@ -40,8 +40,6 @@ from entropic_substrate.ladder.run.ckptsync.d1_capture_prepare_coordinator impor
     D1PublishedCapturePreparation,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _Loader:

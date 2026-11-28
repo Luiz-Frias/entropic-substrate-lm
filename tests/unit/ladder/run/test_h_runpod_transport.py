@@ -12,8 +12,6 @@ from entropic_substrate.ladder.run.h_probe_launch import H0ProbeLaunch
 from entropic_substrate.ladder.run.h_runpod_transport import HRunpodTransport, ProbeProviderError
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1CommandResult
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class Runner:

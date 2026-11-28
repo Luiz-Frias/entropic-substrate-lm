@@ -43,8 +43,6 @@ from entropic_substrate.ladder.register.d1_registration_codec import (
     parse_decision_contract,
 )
 
-pytestmark = pytest.mark.unit
-
 _UNTRIMMED = (" run-1", "run-1 ", "run-1\n")
 
 

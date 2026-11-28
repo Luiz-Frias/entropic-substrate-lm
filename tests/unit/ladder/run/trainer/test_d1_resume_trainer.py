@@ -41,8 +41,6 @@ from entropic_substrate.ladder.run.trainer.d1_resume_trainer import (
 )
 from entropic_substrate.ladder.run.transport.d1_trainer_handoff import D1FreshRunFailure
 
-pytestmark = pytest.mark.unit
-
 
 class _LaterSegmentClock(DeterministicTrainerClock):
     def utc_now(self) -> datetime:

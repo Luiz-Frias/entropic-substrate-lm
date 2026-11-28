@@ -18,8 +18,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _SPEC = importlib.util.spec_from_file_location(
     "e1_gap_pareto_plot",
     repo_paths.REPO_ROOT / "scripts" / "e1_gap_pareto_plot.py",

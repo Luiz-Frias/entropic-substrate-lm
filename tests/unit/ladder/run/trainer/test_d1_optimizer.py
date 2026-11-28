@@ -10,8 +10,6 @@ from d1_runtime_fixtures import runtime_system
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm, canonical_digest
 from entropic_substrate.ladder.run.trainer.d1_optimizer import build_d1_optimizer
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("arm", list(D1Arm))
 def test_optimizer_materializes_the_registered_protocol_and_exact_ownership(arm: D1Arm) -> None:

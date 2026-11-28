@@ -24,8 +24,6 @@ from entropic_substrate.kernel.artifacts import (
     snapshot_d1_artifact,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_nested_regular_file_snapshot_binds_path_size_and_digest(tmp_path: Path) -> None:
     root = tmp_path / "exports"

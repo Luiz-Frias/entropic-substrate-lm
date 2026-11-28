@@ -22,8 +22,6 @@ from entropic_substrate.ladder.capture.ledger.d1_process_replay import (
     replay_d1_process,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(index: int) -> ArtifactIdentity:
     return ArtifactIdentity(f"replay/{index}.json", ContentHash("sha256", f"{index:064x}"))

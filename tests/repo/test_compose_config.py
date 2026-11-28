@@ -16,8 +16,6 @@ from __future__ import annotations
 import re
 import subprocess
 
-import pytest
-
 import repo_paths
 from helpers import load_compose, mlflow_command, mlflow_service_config
 
@@ -36,8 +34,6 @@ NATIVE_ALLOWLIST_VARS = {
     "MLFLOW_SERVER_ALLOWED_HOSTS": "MLFLOW_ALLOWED_HOSTS",
     "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS": "MLFLOW_CORS_ALLOWED_ORIGINS",
 }
-
-pytestmark = pytest.mark.unit
 
 
 def test_mlflow_service_publishes_no_fixed_host_port() -> None:

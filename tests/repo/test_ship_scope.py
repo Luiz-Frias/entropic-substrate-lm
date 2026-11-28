@@ -15,8 +15,6 @@ from pathlib import Path
 import pytest
 import ship_scope
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize(
     "path",

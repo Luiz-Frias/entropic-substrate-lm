@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.trainer.d1_training_step import (
     apply_d1_training_step,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_new_gradient_semantics_have_a_distinct_construction_epoch() -> None:
     from entropic_substrate.kernel.identity.d1_primitives import CONSTRUCTION_SCHEMA

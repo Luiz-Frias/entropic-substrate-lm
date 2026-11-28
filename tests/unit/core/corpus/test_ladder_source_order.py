@@ -4,8 +4,6 @@ import pytest
 
 from entropic_substrate.core.corpus.ladder_source_order import SourceOrderAudit
 
-pytestmark = pytest.mark.unit
-
 
 def test_audit_restores_actual_prefix_and_continues_without_replaying_sampler() -> None:
     uninterrupted = SourceOrderAudit(2)

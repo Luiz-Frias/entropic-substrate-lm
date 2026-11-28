@@ -27,8 +27,6 @@ from entropic_substrate.ladder.run.trainer.d1_resume_runtime import D1ResumeRunL
 from entropic_substrate.ladder.run.trainer.d1_resume_trainer import run_d1_resume
 from entropic_substrate.ladder.run.trainer.d1_trainer_runtime import D1TrainerWallOrigin
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _Sync:

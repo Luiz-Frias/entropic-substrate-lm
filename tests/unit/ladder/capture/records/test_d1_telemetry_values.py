@@ -19,8 +19,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_values import (
 from entropic_substrate.ladder.register.d1_execution import PAIRWISE_COSINE_SEMANTIC
 from entropic_substrate.ladder.run.trainer.d1_evaluation import D1ChannelMoments
 
-pytestmark = pytest.mark.unit
-
 
 def _quality() -> D1QualityEvidence:
     language = 0.8

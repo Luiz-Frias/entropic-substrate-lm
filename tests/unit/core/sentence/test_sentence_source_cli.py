@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.capture.custody.fineweb import FINEWEB_REVISION
 from entropic_substrate.ladder.run.journal import write_json
 
-pytestmark = pytest.mark.unit
-
 
 def manifest() -> dict[str, object]:
     return {

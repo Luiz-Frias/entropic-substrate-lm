@@ -26,8 +26,6 @@ import suite_stages as stages
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 FOREIGN_TABLE = {
     "schema": "suite-stage-table-v1",
     "source_roots": ["packages/kernel/src"],

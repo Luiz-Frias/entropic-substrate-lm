@@ -43,8 +43,13 @@ def pytest_configure(config: pytest.Config) -> None:
     """
     from suite_lock import configure_suite_lock
 
-    config.addinivalue_line("markers", "unit: fast CPU-only tests")
-    config.addinivalue_line("markers", "integration: slow / network / GPU tests")
+    # The folder says what kind a test is; these two say what it needs and
+    # what it costs. Registered here as well as in the root pyproject, so a
+    # member that loads this plugin from its own rootdir has them too.
+    config.addinivalue_line(
+        "markers", "integration: needs a DVC payload or the live stack; the full gate runs it"
+    )
+    config.addinivalue_line("markers", "slow: costs more than the fast tier allows")
     configure_suite_lock(config)
 
 

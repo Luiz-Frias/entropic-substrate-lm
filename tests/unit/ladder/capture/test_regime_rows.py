@@ -26,8 +26,6 @@ import regime_rows
 from entropic_substrate.ladder.capture import capture
 from entropic_substrate.ladder.run import checkpoint
 
-pytestmark = pytest.mark.unit
-
 
 def test_checkpoint_row_reproduces_the_repo_identity_under_the_local_regime() -> None:
     assert (

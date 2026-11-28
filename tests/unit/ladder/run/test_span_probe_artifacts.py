@@ -14,7 +14,6 @@ from entropic_substrate.ladder.run.span_probe_artifacts import (
     read_span_probes,
 )
 
-pytestmark = pytest.mark.unit
 LIMIT = 1_000_000
 
 

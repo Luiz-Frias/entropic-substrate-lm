@@ -10,8 +10,6 @@ from entropic_substrate.core.latent.dynamics import (
 )
 from entropic_substrate.core.latent.metric import FisherNumericalError
 
-pytestmark = pytest.mark.unit
-
 
 def test_nonlinear_solve_matches_dense_update_and_all_derivatives() -> None:
     torch.manual_seed(12)

@@ -28,8 +28,6 @@ from entropic_substrate.ladder.file.d1_filing_graph import (
     recompute_capture_integrity,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _one_seed_contract(
     aggregate: D1HeterogeneousCaptureAggregate,

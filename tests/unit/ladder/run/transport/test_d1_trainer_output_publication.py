@@ -15,8 +15,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_output_publication impor
     publish_d1_trainer_output,
 )
 
-pytestmark = pytest.mark.unit
-
 _PREFIX = "published/segment-0"
 
 

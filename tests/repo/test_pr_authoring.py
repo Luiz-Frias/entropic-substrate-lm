@@ -28,11 +28,7 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 

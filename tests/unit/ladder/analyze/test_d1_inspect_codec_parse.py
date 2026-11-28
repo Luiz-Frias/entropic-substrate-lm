@@ -21,8 +21,6 @@ from entropic_substrate.ladder.analyze.d1_inspect_codec import (
 )
 from entropic_substrate.ladder.capture.records.d1_journal_values import JournalEventKind
 
-pytestmark = pytest.mark.unit
-
 
 def test_complete_mapping_and_canonical_bytes_round_trip_nominal_view(tmp_path: Path) -> None:
     view, _ = _view(tmp_path)

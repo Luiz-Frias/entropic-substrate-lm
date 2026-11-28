@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.construction.runtime import D1PredictiveSyste
 from entropic_substrate.ladder.run.trainer.d1_fresh_trainer import D1FreshRunLocations, run_d1_fresh
 from entropic_substrate.ladder.run.trainer.d1_trainer_runtime import D1TrainerWallOrigin
 
-pytestmark = pytest.mark.unit
-
 
 def source(root: Path, split: str) -> ProbeSource:
     payload = bytes(range(128))

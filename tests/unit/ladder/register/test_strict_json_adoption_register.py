@@ -68,8 +68,6 @@ from entropic_substrate.ladder.register.d1_registration_codec import (
 )
 from entropic_substrate.ladder.register.ladder import ParameterMatchReference
 
-pytestmark = pytest.mark.unit
-
 _REPO_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate" / "ladder"
 _SCANNED = (_REPO_SRC / "register", _REPO_SRC / "gate")
 _FORBIDDEN = frozenset(

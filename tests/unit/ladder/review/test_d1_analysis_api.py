@@ -35,8 +35,6 @@ from entropic_substrate.ladder.review.d1_execution_receipt import (
     D1IsolationRequest,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _decision(base: D1DecisionContract) -> D1DecisionContract:
     analysis_policy = _policy(future_threshold=0.0)

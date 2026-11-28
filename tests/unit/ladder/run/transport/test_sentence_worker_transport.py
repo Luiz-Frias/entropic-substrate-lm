@@ -22,8 +22,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_verified_object,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _ReadFailure(RuntimeError):
     pass

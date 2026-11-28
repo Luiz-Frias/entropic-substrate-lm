@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.values.d1_operator_ports import (
     D1TrainerEvidencePort,
 )
 
-pytestmark = pytest.mark.unit
-
 _COMMIT = "c" * 40
 
 

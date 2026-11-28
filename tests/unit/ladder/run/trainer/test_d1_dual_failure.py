@@ -11,8 +11,6 @@ from entropic_substrate.ladder.run.trainer.d1_dual_failure import (
     secondary_failure_from_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _secondary() -> D1SecondaryFailureEvidence:
     return D1SecondaryFailureEvidence.from_error(

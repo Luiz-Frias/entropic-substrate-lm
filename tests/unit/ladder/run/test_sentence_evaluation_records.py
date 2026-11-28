@@ -11,8 +11,6 @@ from entropic_substrate.ladder.run.evaluation_records import read_evaluation
 from entropic_substrate.ladder.run.journal import read_json, write_json
 from entropic_substrate.ladder.run.runner import run_probe_training
 
-pytestmark = pytest.mark.unit
-
 
 def evaluation(root: Path):
     run = engine(root)

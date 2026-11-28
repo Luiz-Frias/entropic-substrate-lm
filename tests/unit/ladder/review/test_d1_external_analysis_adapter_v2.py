@@ -40,8 +40,6 @@ from entropic_substrate.ladder.review.d1_external_analysis_codec import (
 )
 from entropic_substrate.ladder.review.d1_external_worker import run_d1_external_worker
 
-pytestmark = pytest.mark.unit
-
 _IMAGE = "registry.example/entropic-substrate-lm@sha256:" + "a" * 64
 
 

@@ -29,8 +29,6 @@ from helpers import (
     teardown_compose_stack,
 )
 
-pytestmark = pytest.mark.unit
-
 CONTAINER = "some-project_mlflow_1"
 
 

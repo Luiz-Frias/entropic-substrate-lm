@@ -8,8 +8,6 @@ from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     UnavailableResourceActivationFactory,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_resource_session_retains_real_positions_and_explicit_meter_gaps() -> None:
     start = start_provenance()

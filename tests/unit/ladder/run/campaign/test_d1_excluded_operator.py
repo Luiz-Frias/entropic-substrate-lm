@@ -54,8 +54,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     serialize_d1_trainer_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class LivePilotTrainer(_Trainer):
     """Fake transport executes the real trainer only after its verified start."""

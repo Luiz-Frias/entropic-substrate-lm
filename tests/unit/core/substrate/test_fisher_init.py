@@ -17,8 +17,6 @@ from entropic_substrate.core.substrate.fisher import (
     semi_orthogonal_lift,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_count_transitions_matches_bruteforce() -> None:
     blob = bytes([1, 2, 3, 1, 2, 3, 7, 7, 7, 0])

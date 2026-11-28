@@ -13,8 +13,6 @@ from entropic_substrate.ladder.run.worker_snapshot import (
     publish_worker_snapshot,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_a_ledgered_path_is_not_reread_or_republished_on_a_later_snapshot(
     tmp_path: Path,

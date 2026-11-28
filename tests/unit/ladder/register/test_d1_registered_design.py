@@ -25,8 +25,6 @@ from entropic_substrate.ladder.register.d1_registered_design import (
     decision_contract_digest,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def preregistration() -> D1PreregistrationArtifact:
     return D1PreregistrationArtifact(

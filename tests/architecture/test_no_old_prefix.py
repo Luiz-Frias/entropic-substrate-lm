@@ -34,11 +34,7 @@ import ast
 import re
 from pathlib import Path
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 

@@ -20,8 +20,6 @@ from entropic_substrate.kernel.lifecycle import (
     transition,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(name: str, index: int) -> ArtifactIdentity:
     return ArtifactIdentity(

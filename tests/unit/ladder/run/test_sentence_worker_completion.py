@@ -22,8 +22,6 @@ from entropic_substrate.ladder.run.worker_completion import (
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 
 def test_external_completion_admission_matches_one_worker_lineage(tmp_path: Path) -> None:
     request, inputs = prepared(tmp_path)

@@ -62,8 +62,6 @@ from exit_gate import (
     to_submitted,
 )
 
-pytestmark = pytest.mark.unit
-
 _SHA_HEX_LEN = 40
 TIP = "a" * _SHA_HEX_LEN
 OTHER_TIP = "b" * _SHA_HEX_LEN

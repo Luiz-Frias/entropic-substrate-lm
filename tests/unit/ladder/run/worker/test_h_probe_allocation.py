@@ -36,8 +36,6 @@ from entropic_substrate.ladder.run.worker.h_probe_allocation import (
 )
 from entropic_substrate.ladder.run.worker_transport import publish_verified_object
 
-pytestmark = pytest.mark.unit
-
 
 class Provider:
     def __init__(self, guard: ProbeWatchdogProcess) -> None:

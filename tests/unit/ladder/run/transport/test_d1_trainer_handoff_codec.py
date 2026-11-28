@@ -32,8 +32,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_handoff_codec import (
     trainer_handoff_to_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def case(tmp_path: Path) -> CompletedD1Case:

@@ -14,8 +14,6 @@ from entropic_substrate.ladder.register.d1_config import (
 )
 from entropic_substrate.ladder.register.d1_plan import parse_d1_confirmatory_plan
 
-pytestmark = pytest.mark.unit
-
 
 def test_gpu_tiny_keeps_cpu_tiny_budget_and_scientific_axes() -> None:
     cpu = load_d1_profile_catalog(tiny=True)

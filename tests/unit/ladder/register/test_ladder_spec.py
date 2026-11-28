@@ -9,8 +9,6 @@ from entropic_substrate.core.observation.byte_codec import ByteObservationCodec
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm
 from entropic_substrate.ladder.register.ladder import CoarseSpec, Rung, RungSpec, Treatment
 
-pytestmark = pytest.mark.unit
-
 
 def d2(treatment: Treatment = Treatment.S) -> RungSpec:
     return RungSpec(runtime_family().draft_for(D1Arm.BOTH), Rung.D2, treatment, seed=7)

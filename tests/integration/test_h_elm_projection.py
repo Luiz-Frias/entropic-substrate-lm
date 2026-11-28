@@ -91,7 +91,6 @@ def _event() -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ unit: the projection
-@pytest.mark.unit
 class TestProjection:
     def test_per_byte_mean_is_hand_computed(self) -> None:
         elm = project_elm(_event())
@@ -142,7 +141,6 @@ class TestProjection:
             project_elm(_event(), denominator="bytes")
 
 
-@pytest.mark.unit
 class TestHeadline:
     def test_headline_k_is_64(self) -> None:
         assert HEADLINE_SAMPLES == 64
@@ -171,7 +169,6 @@ class TestHeadline:
         assert elm["metrics"]["eval/log_marginal_per_byte_k64"] == pytest.approx(-1.25)
 
 
-@pytest.mark.unit
 class TestGapRows:
     def test_a_gap_row_is_counted_and_excluded_from_both_means(self) -> None:
         event = _event()
@@ -203,7 +200,6 @@ def _refused(event: dict[str, Any], match: str) -> None:
         project_elm(event, where="evaluation at global step 6")
 
 
-@pytest.mark.unit
 class TestInadmissibleRowsFailLoud:
     def test_no_examples(self) -> None:
         event = _event()
@@ -280,7 +276,6 @@ def _with_bytes(tmp_path: Path) -> HRunPair:
 HRunPair = tuple[tuple[Path, Path], tuple[Path, Path]]
 
 
-@pytest.mark.unit
 class TestOfflineSurface:
     def test_the_run_carries_one_projection_per_evaluation_step(self, tmp_path: Path) -> None:
         a, _ = _with_bytes(tmp_path)
@@ -336,7 +331,6 @@ class TestOfflineSurface:
         assert str(a[0]) in str(excinfo.value)
 
 
-@pytest.mark.unit
 class TestModuleContract:
     def test_pure_no_print_no_composition_no_private_cross_import(self) -> None:
         tree = ast.parse(Path(h_elm_projection.__file__).read_text(encoding="utf-8"))

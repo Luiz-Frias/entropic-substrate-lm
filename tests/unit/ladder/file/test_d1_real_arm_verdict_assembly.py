@@ -47,8 +47,6 @@ from entropic_substrate.ladder.review.d1_review_packet import (
     build_d1_factorial_reviewer_prompt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass(frozen=True, slots=True)
 class _InputLineage:

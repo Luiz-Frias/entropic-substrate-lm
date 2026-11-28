@@ -4,8 +4,6 @@ import pytest
 
 from entropic_substrate.ladder.analyze.ladder_analysis import parse_scientific_data_order
 
-pytestmark = pytest.mark.unit
-
 
 def test_prefix_attestation_is_required_after_step_zero() -> None:
     assert parse_scientific_data_order(None, 0) is None

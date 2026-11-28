@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_filesystem import (
 )
 from entropic_substrate.ladder.capture.custody.d1_capture_ports import D1CaptureTransportError
 
-pytestmark = pytest.mark.unit
-
 _POINTER = "results/captured.dvc"
 
 

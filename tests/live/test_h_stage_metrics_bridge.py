@@ -127,7 +127,6 @@ def _populated_memo() -> SealMemo:
     return memo
 
 
-@pytest.mark.unit
 def test_a_stage_end_lands_on_the_training_global_step_in_both_legs(
     rig: tuple[CompositeSink, _SteppedClient, Path],
 ) -> None:
@@ -148,7 +147,6 @@ def test_a_stage_end_lands_on_the_training_global_step_in_both_legs(
     assert _points(client, "objective") == {"objective": (1.5, GLOBAL_STEP)}
 
 
-@pytest.mark.unit
 def test_an_admission_end_lands_its_measurements_and_tags_the_memo_provenance(
     rig: tuple[CompositeSink, _SteppedClient, Path],
 ) -> None:
@@ -190,7 +188,6 @@ def test_an_admission_end_lands_its_measurements_and_tags_the_memo_provenance(
     ]
 
 
-@pytest.mark.unit
 def test_a_stage_end_before_any_training_row_lands_no_metric(
     rig: tuple[CompositeSink, _SteppedClient, Path],
 ) -> None:
@@ -202,7 +199,6 @@ def test_a_stage_end_before_any_training_row_lands_no_metric(
     assert client.points == []
 
 
-@pytest.mark.unit
 def test_the_stage_axis_starts_at_the_first_training_row_not_before(
     rig: tuple[CompositeSink, _SteppedClient, Path],
 ) -> None:
@@ -217,7 +213,6 @@ def test_the_stage_axis_starts_at_the_first_training_row_not_before(
     assert list(_points(client, "stage/")) == ["stage/training_readback/seconds"]
 
 
-@pytest.mark.unit
 def test_a_stage_end_after_finish_lands_nothing_and_counts_nothing(
     rig: tuple[CompositeSink, _SteppedClient, Path],
     write_failed: list[dict[str, Any]],
@@ -242,7 +237,6 @@ def test_a_stage_end_after_finish_lands_nothing_and_counts_nothing(
     assert sink.best_effort[0].failed_writes == 0  # type: ignore[attr-defined]
 
 
-@pytest.mark.unit
 def test_a_sink_built_without_an_extractor_or_without_tracking_installs_no_bridge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -285,7 +279,6 @@ def test_a_sink_built_without_an_extractor_or_without_tracking_installs_no_bridg
             sink.finish()
 
 
-@pytest.mark.unit
 def test_an_unfinished_sink_that_is_collected_leaves_no_handler_behind(tmp_path: Path) -> None:
     """The bridge holds the composite weakly: a test or tool that builds one and never
     finishes it must not leave a process-wide handler writing to its file forever."""
@@ -327,7 +320,6 @@ class _FailsOnStage:
         return self._inner.extract(event)
 
 
-@pytest.mark.unit
 def test_a_failing_mirror_is_counted_and_never_reaches_the_logging_call(
     tmp_path: Path, write_failed: list[dict[str, Any]]
 ) -> None:
@@ -349,7 +341,6 @@ def test_a_failing_mirror_is_counted_and_never_reaches_the_logging_call(
         sink.finish()
 
 
-@pytest.mark.unit
 def test_a_failing_authoritative_write_is_counted_by_the_bridge_and_never_raises(
     rig: tuple[CompositeSink, _SteppedClient, Path],
     write_failed: list[dict[str, Any]],
@@ -369,7 +360,6 @@ def test_a_failing_authoritative_write_is_counted_by_the_bridge_and_never_raises
     assert _points(client, "stage/") == {}
 
 
-@pytest.mark.unit
 def test_the_bridge_row_keys_are_exactly_the_projection_vocabulary(
     rig: tuple[CompositeSink, _SteppedClient, Path],
 ) -> None:

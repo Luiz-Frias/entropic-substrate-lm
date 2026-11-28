@@ -20,8 +20,6 @@ from entropic_substrate.core.observation.contracts import (
 from entropic_substrate.core.observation.modules import LanguageReadout, LearnedObservationAdapter
 from entropic_substrate.core.observation.permuted_byte_codec import PermutedByteObservationCodec
 
-pytestmark = pytest.mark.unit
-
 
 def _codec_identity(cardinality: int) -> CodecIdentity:
     return CodecIdentity(

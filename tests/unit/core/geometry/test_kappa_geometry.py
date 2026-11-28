@@ -29,8 +29,6 @@ from entropic_substrate.core.geometry.kappa import (
     tan_k,
 )
 
-pytestmark = pytest.mark.unit
-
 # geoopt names the curvature `k` with the same sign convention as our `kappa`.
 CURVATURES = [-2.0, -1.0, -0.25, 0.0, 0.25, 1.0, 2.0]
 ATOL = 1e-5

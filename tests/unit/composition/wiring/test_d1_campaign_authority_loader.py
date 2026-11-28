@@ -66,8 +66,6 @@ from entropic_substrate.ladder.run.closure.d1_finalized_cell_custody_repository 
     D1FinalizedCellCustodyRepository,
 )
 
-pytestmark = pytest.mark.unit
-
 _PREREGISTRATION = b"# D1 preregistration\n\nCampaign authority loader bytes.\n"
 
 

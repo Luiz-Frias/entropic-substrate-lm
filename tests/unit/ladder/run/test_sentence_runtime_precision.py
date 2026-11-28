@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.runner import run_probe_training
 from entropic_substrate.ladder.run.worker_execution import _runtime
 
-pytestmark = pytest.mark.unit
-
 
 def test_precision_admission_is_read_only_and_accepts_explicit_disable(
     monkeypatch: pytest.MonkeyPatch,

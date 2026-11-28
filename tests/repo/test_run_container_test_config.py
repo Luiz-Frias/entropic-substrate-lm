@@ -8,8 +8,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 
 # The allowlist knobs the gate must neutralize for its OWN stack. Both are

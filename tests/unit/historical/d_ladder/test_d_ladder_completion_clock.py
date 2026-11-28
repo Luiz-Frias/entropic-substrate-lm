@@ -10,8 +10,6 @@ from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _Ob
 from entropic_substrate.historical.d_ladder.d_ladder_remote import materialize_remote_output
 from entropic_substrate.kernel.identity.d1_primitives import canonical_json
 
-pytestmark = pytest.mark.unit
-
 
 def receipt(root, *, version=2, ended_at=None):
     request = request_fixture(root)

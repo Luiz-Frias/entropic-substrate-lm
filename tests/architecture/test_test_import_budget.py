@@ -23,11 +23,7 @@ import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 EDGE_BUDGET = 385
 PROVIDER_BUDGET = 93

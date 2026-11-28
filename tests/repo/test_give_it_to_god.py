@@ -27,8 +27,6 @@ import ship_scope
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 SCRIPT = REPO_ROOT / "scripts" / "give_it_to_god.sh"
 SUBMIT = "gt submit --publish --no-edit --no-interactive --always"

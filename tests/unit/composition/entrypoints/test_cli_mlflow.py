@@ -18,8 +18,6 @@ import pytest
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.capture.reader.sinks import MLFLOW_TINY_ENV, MLFLOW_TRACKING_ENV
 
-pytestmark = pytest.mark.unit
-
 _UNREACHABLE = "http://127.0.0.1:1"
 
 

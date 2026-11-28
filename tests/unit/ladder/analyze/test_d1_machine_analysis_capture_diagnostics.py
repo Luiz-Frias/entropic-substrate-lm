@@ -36,8 +36,6 @@ from entropic_substrate.ladder.review.d1_machine_analysis_verification import (
     verify_d1_machine_analysis,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _case(tmp_path: Path):
     control, packet = _binding_case(tmp_path / "packet")

@@ -25,7 +25,6 @@ from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 MLFLOW_BUILDER = "entropic_substrate.ladder.capture.adapters.mlflow.build_mlflow_client"
 
 
-@pytest.mark.unit
 class TestReportFromACapturedRun:
     def test_lineage_status_steps_and_evaluation_steps(self, tmp_path: Path) -> None:
         report = build_h_report(*write_h_run(tmp_path, IDENTITY_A, REQUEST_A))

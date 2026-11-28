@@ -41,8 +41,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_roster import (
     D1ExpectedRun,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _complete(tmp_path: Path) -> tuple[D1ExpectedRun, D1CaptureInput]:
     tmp_path.mkdir(parents=True, exist_ok=True)

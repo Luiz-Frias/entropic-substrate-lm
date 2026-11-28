@@ -29,8 +29,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_service import (
     D1CaptureService,
 )
 
-pytestmark = pytest.mark.unit
-
 _CAPTURE_PATH = "results/captured"
 _POINTER_PATH = "results/captured.dvc"
 _OBJECT_ID = "8" * 32 + ".dir"

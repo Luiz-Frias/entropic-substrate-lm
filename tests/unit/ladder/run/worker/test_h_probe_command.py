@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.worker import h_probe_command
 from entropic_substrate.ladder.run.worker.h_probe_command import run_probe_command
 from entropic_substrate.ladder.run.worker.h_probe_controller import ProbeControllerFailure
 
-pytestmark = pytest.mark.unit
-
 
 def arguments(tmp_path: Path) -> list[str]:
     (tmp_path / "launch.json").write_bytes(launch().payload)

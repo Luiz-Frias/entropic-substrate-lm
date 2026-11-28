@@ -13,8 +13,6 @@ from entropic_substrate.historical.d_ladder.d_ladder_worker_runtime import (
     worker_resource_registration,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_hardware_is_measured_and_cpu_cannot_masquerade_as_gpu() -> None:
     cuda = SimpleNamespace(

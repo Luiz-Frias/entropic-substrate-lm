@@ -21,7 +21,6 @@ from entropic_substrate.ladder.run.generation import read_generation, run_probe_
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json
 from entropic_substrate.ladder.run.runner import run_probe_training
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 
 

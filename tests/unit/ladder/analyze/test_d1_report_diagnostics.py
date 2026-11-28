@@ -32,8 +32,6 @@ from entropic_substrate.ladder.register.d1_registered_design import (
     admit_d1_registered_design,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _policy(*, target: float = 0.79) -> dict[str, object]:
     return {

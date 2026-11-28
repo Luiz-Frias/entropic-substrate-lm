@@ -22,7 +22,6 @@ from entropic_substrate.ladder.run.training import (
     build_sentence_optimizer,
 )
 
-pytestmark = pytest.mark.unit
 RUN_ID = content_identity(("excluded-checkpoint-fixture",))
 LIMIT = 10_000_000
 

@@ -60,8 +60,6 @@ from entropic_substrate.historical.e_series.train import Trainer
 from entropic_substrate.kernel.runtime.config import Config
 from helpers import tiny_config, tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 
 def _field_model_config(**overrides: object) -> object:
     defaults: dict[str, object] = {

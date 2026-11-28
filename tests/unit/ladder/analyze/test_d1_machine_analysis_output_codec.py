@@ -12,8 +12,6 @@ from entropic_substrate.ladder.analyze.d1_machine_analysis_codec import (
     decode_d1_machine_analysis_declaration,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _bytes(value: object) -> bytes:
     return json.dumps(

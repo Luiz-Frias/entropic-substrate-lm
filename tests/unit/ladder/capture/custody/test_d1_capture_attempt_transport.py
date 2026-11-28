@@ -7,7 +7,6 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-import pytest
 from tests.unit.ladder.capture.custody.test_d1_capture_service import (
     _POINTER_PATH,
     _capture_pointer,
@@ -32,8 +31,6 @@ from entropic_substrate.ladder.capture.records.d1_journal_values import (
     D1JournalEvent,
     JournalEventKind,
 )
-
-pytestmark = pytest.mark.unit
 
 
 def _attempt_events(

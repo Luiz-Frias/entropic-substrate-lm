@@ -50,8 +50,6 @@ from entropic_substrate.ladder.run.worker_request import (
     pair_identity,
 )
 
-pytestmark = pytest.mark.unit
-
 MAX_BYTES = 10_000_000
 
 

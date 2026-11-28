@@ -14,8 +14,6 @@ from entropic_substrate.core.probe.predictive_score_gain import (
     summarize_score_gains,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def scores() -> tuple[PredictiveScore, PredictiveScore]:
     binding = ScoreBinding("checkpoint", "probe", "codec", "heldout", "source")

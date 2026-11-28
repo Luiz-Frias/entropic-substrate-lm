@@ -19,8 +19,6 @@ from entropic_substrate.ladder.run.worker_command import (
     run_worker_command,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("field", ["operation", "code", "cause_type"])
 def test_unknown_storage_diagnostic_fields_never_escape_allowlist(field: str) -> None:

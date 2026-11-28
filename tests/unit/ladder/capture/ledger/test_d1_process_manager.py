@@ -19,8 +19,6 @@ from entropic_substrate.ladder.capture.ledger.d1_process_manager import (
     D1ProcessTransitionError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(index: int, name: str) -> ArtifactIdentity:
     return ArtifactIdentity(

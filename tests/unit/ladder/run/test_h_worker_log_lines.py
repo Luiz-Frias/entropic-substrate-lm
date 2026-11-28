@@ -54,8 +54,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_verified_object,
 )
 
-pytestmark = pytest.mark.unit
-
 _WRITER_THREAD_NAME = "mlflow-sink-writer"
 _TERMINAL_MARKERS = {"complete", "paused", "stopped", "failure"}
 

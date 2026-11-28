@@ -16,8 +16,6 @@ from entropic_substrate.ladder.capture.resource.resource_meter_runtime import (
     build_torch_cuda_adapters,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Event:
     def __init__(self, runtime: _Cuda) -> None:
