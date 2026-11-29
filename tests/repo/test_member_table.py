@@ -218,6 +218,7 @@ def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
         "uv.lock",
         "scripts/run_container_test.sh",
         "scripts/derive_compose_project.sh",
+        "scripts/pin_compose_provider.sh",
         "scripts/give_it_to_god.sh",
         "scripts/logger_smoke.py",
         "src/entropic_substrate/ladder/capture/adapters/mlflow*.py",

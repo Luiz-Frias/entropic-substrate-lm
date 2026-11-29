@@ -140,6 +140,12 @@ export MLFLOW_CORS_ALLOWED_ORIGINS=""
 source "${SCRIPT_DIR}/derive_compose_project.sh"
 export MLFLOW_COMPOSE_PROJECT="$PROJECT"
 export MLFLOW_COMPOSE_PROJECT_FAMILY="$PROJECT_FAMILY"
+# The provider is PINNED before the first compose call: `podman compose` runs
+# whichever external provider it finds first, and the container name on the
+# next line is podman-compose's spelling. See pin_compose_provider.sh for the
+# measurement (2026-11-28: Docker Compose named it <project>-mlflow-1).
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/pin_compose_provider.sh"
 COMPOSE=(podman compose -p "$PROJECT" -f compose.yaml)
 MLFLOW_CONTAINER="${PROJECT}_mlflow_1"
 
@@ -161,6 +167,7 @@ MLFLOW_CONTAINER="${PROJECT}_mlflow_1"
 # above.
 say "identity: cwd=$(pwd) toplevel=${TOPLEVEL}"
 say "identity: project=${PROJECT} family=${PROJECT_FAMILY}"
+say "identity: compose provider=${PODMAN_COMPOSE_PROVIDER} ($("${PODMAN_COMPOSE_PROVIDER}" --version 2>&1 | head -n1))"
 say "identity: sha256 of the files this run's conclusion depends on:"
 for f in "${SCRIPT_DIR}/run_container_test.sh" "${SCRIPT_DIR}/derive_compose_project.sh" compose.yaml; do
   printf '[container-test]   %s\n' "$(shasum -a 256 "$f")"
@@ -280,6 +287,17 @@ say "building + starting postgres + mlflow..."
 # filter — "unrecognized arguments: mlflow" — verified empirically. `podman
 # ps --filter name=...` against the deterministic container name (above) is
 # what actually works, so that is what this polls.
+# A container that does not EXIST is not a container that is slow to become
+# healthy. MEASURED 2026-11-28: under another compose provider the name above
+# matched nothing, `podman inspect` failed on every poll, its error went to
+# /dev/null below, and the gate reported a health timeout after 120 s while
+# the server was answering 200. Refuse at once, and show what was created.
+if ! podman container exists "$MLFLOW_CONTAINER"; then
+  say "expected container ${MLFLOW_CONTAINER} does not exist after 'compose up'. Containers that do exist:"
+  podman ps -a --format '{{.Names}}  {{.Status}}'
+  exit 1
+fi
+
 say "waiting for mlflow to report healthy..."
 status="starting"
 for _ in $(seq 1 60); do
