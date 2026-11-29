@@ -202,11 +202,13 @@ def stub_config(numprocesses: object, *, worker: bool = False) -> SimpleNamespac
 
 
 def repo_conftest(request: pytest.FixtureRequest) -> object:
-    conftest = (repo_paths.TESTS_ROOT / "conftest.py").resolve()
+    # The lock hooks moved from tests/conftest.py to the suite plugin it loads
+    # (2026-11-27); the tests below still drive the registered plugin object.
+    conftest = (repo_paths.TESTS_ROOT / "suite_plugin.py").resolve()
     for plugin in request.config.pluginmanager.get_plugins():
         if Path(getattr(plugin, "__file__", "") or "/").resolve() == conftest:
             return plugin
-    raise AssertionError("tests/conftest.py is not a registered plugin")
+    raise AssertionError("tests/suite_plugin.py is not a registered plugin")
 
 
 def test_repo_conftest_takes_and_releases_the_lock_for_an_xdist_controller(

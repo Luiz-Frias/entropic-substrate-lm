@@ -1,6 +1,7 @@
 """Regression pin: the conftest's loguru sinks reach the stream capsys reads.
 
-FOR-1649. ``tests/conftest.py`` configures loguru in an autouse fixture. A
+FOR-1649. ``tests/suite_plugin.py`` (loaded by the root conftest; the fixture lived in
+``tests/conftest.py`` until 2026-11-27) configures loguru in an autouse fixture. A
 ``logger.*`` call made in a test's CALL phase must land in that test's
 ``capsys.readouterr().err`` as a formatted ``<ts> | LEVEL | message`` line
 (``.out`` for ``report=True``), never as loguru's "Logging error" dump.

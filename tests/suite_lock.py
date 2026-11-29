@@ -10,7 +10,7 @@ the 2026-09-23 three-lane livelock (load 15-19, swap over 90%). The lock that
 followed lived only in workflow prompts as ``mkdir /tmp/esl-suite.lock``, so
 terminal pushes and other sessions' hooks never took it.
 
-This module takes that same lock from ``tests/conftest.py`` on the xdist
+This module takes that same lock from ``tests/suite_plugin.py`` on the xdist
 controller of every ``-n`` run, so every entry point (hooks, ``just``
 recipes, agents) passes through it:
 

@@ -1,6 +1,6 @@
 """Thread policy for the unit suite under pytest-xdist (FOR-1618 P4b).
 
-``tests/conftest.py`` pins ``torch.set_num_threads`` for every test. The
+``tests/suite_plugin.py`` pins ``torch.set_num_threads`` for every test. The
 pinned value used to be a hardcoded 2. Under ``-n auto`` on a 2-vCPU runner
 that is 2 workers x 2 intra-op threads on 2 CPUs before any subprocess a
 test spawns, i.e. oversubscription with spin-waiting OpenMP pools. xdist
