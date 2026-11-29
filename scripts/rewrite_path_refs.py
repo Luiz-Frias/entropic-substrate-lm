@@ -20,6 +20,35 @@ over target trees with exclude globs. Dry-run is the default; nothing is
 written without ``--apply``. An empty mapping is refused: a rewriter that
 examined nothing must not report clean.
 
+``--dotted`` derives every dotted module name from the SAME path mapping, via
+the source roots in ``member_table`` plus any ``--source-root DIR`` (a root the
+table does not hold yet, for the new side of a move). In other files a dotted
+name is rewritten as a whole token, longest first. A dry run reports per file how
+many references of each form it would rewrite.
+
+In a Python file the tool edits two things and nothing else:
+
+* an import statement whose local names stay bound to the same thing, by ``ast``:
+  ``import a.b as m``, ``from a.b import x``, ``from a import submodule`` (see
+  ``path_ref_imports``);
+* text inside string literals and comments, as whole tokens: a
+  ``monkeypatch.setattr`` target, a docstring, the literal part of an f-string.
+
+It edits no expression. ``old.mod.f()``, a decorator, an annotation written as
+code, and the unaliased ``import old.mod`` those are read through are reported as
+``needs a human`` and left as they were: whether the new name is bound where the
+expression runs cannot be read from a path mapping. A quoted annotation is an
+expression too and is reported the same way. Any other string is text whatever
+evaluates it later (``eval``, ``typing.cast``). A reference through a local alias
+(``r.runner`` after ``from old import pkg as r``) names no moved module in full
+and is not found. A Python file that does not parse is reported and left alone.
+
+Exit codes, first match wins: 2 for an invalid mapping; 1 under ``--check`` while
+a non-excluded rewrite is pending; 3 when a non-excluded reference needs a human
+(see ``path_ref_checks``), with or without pending rewrites; otherwise 0. Without
+``--check`` pending rewrites alone do not change the exit code: a dry run that
+only reports exits 0.
+
 A reference is rewritten only as a whole token. ``tests/test_a.py`` inside
 ``src/tests/test_a.py`` or ``tests/test_a.pyc`` is a different path and is
 left alone (pinned by tests/repo/test_rewrite_path_refs.py).
@@ -28,16 +57,31 @@ left alone (pinned by tests/repo/test_rewrite_path_refs.py).
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import json
 import re
 import subprocess  # nosec B404 -- fixed git argv, validated revisions, no shell
 import sys
+import tokenize
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import path_ref_imports
+from path_ref_checks import Layout, code_references, text_spans
+from path_ref_imports import (
+    AmbiguousPackageMoveError,
+    InvalidModuleNameError,
+    UnknownSourceRootError,
+)
+
 RENAME_FIELDS = 3
+UNRESOLVED_EXIT = 3
+FORM_PATH = "path"
+FORM_DOTTED = "dotted"
+__all__ = ["AmbiguousPackageMoveError", "InvalidModuleNameError", "UnknownSourceRootError"]
 
 
 class EmptyMappingError(ValueError):
@@ -50,6 +94,9 @@ class Rule:
 
     pattern: re.Pattern[str]
     replacements: Mapping[str, str]
+    form: str = FORM_PATH
+    keep: frozenset[str] = frozenset()  # unmoved siblings of a moved package, never rewritten
+    layout: Layout | None = None  # where the tree and its source roots are, for the ast checks
 
 
 @dataclass
@@ -58,6 +105,8 @@ class Report:
 
     rewritten: dict[str, int] = field(default_factory=dict)
     excluded: dict[str, int] = field(default_factory=dict)
+    forms: dict[str, dict[str, int]] = field(default_factory=dict)
+    unresolved: list[str] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -102,39 +151,126 @@ def _alternation(keys: Sequence[str]) -> str:
     return "|".join(re.escape(key) for key in sorted(keys, key=len, reverse=True))
 
 
-def _dotted(path: str) -> str | None:
-    return path[: -len(".py")].replace("/", ".") if path.endswith(".py") else None
+def _dotted_pattern(modules: Mapping[str, str], kept: frozenset[str]) -> re.Pattern[str]:
+    """Whole dotted names, longest first; ``/`` on either side marks a path, not a name.
+
+    A moved package does not carry an unmoved sibling: ``old.pkg`` is not matched
+    in front of ``.stayer`` when ``old.pkg.stayer`` is in ``kept``; every shorter
+    mapped prefix (``old`` as well) is held back from a kept name below it too. A
+    longer key that is mapped itself still wins, being tried first.
+    """
+    items: list[str] = []
+    for key in sorted(modules, key=len, reverse=True):
+        below = sorted(k[len(key) + 1 :] for k in kept if k.startswith(f"{key}."))
+        guard = rf"(?!\.(?:{'|'.join(map(re.escape, below))})(?!\w))" if below else ""
+        items.append(re.escape(key) + guard)
+    return re.compile(rf"(?<![\w./])(?:{'|'.join(items)})(?![\w/])")
 
 
-def compile_rules(mapping: Mapping[str, str], *, dotted: bool = False) -> tuple[Rule, ...]:
-    """Compile a mapping into whole-token rewrite rules."""
+def compile_rules(
+    mapping: Mapping[str, str],
+    *,
+    dotted: bool = False,
+    source_roots: Sequence[str] = (),
+    root: Path | None = None,
+) -> tuple[Rule, ...]:
+    """Compile a mapping into whole-token rewrite rules.
+
+    ``source_roots`` are extra roots beside the member table's; with ``dotted``
+    a mapped ``.py`` path under none of them raises ``UnknownSourceRootError``.
+    ``root`` is the repository root: given, a moved package leaves its unmoved
+    siblings alone; absent, the rewriter cannot see them and assumes none.
+    """
     pairs = {old: new for old, new in mapping.items() if old != new}
     if not pairs:
         message = "no old-to-new pairs: nothing would be examined"
         raise EmptyMappingError(message)
     rules = [Rule(re.compile(rf"(?<![\w./-])(?:{_alternation(list(pairs))})(?![\w-]|\.\w)"), pairs)]
     if dotted:
-        modules = {
-            old_module: new_module
-            for old, new in pairs.items()
-            if (old_module := _dotted(old)) and (new_module := _dotted(new))
-        }
+        modules = path_ref_imports.module_map(pairs, source_roots)
         if modules:
-            rules.append(
-                Rule(re.compile(rf"(?<![\w.])(?:{_alternation(list(modules))})(?![\w])"), modules)
-            )
+            kept = path_ref_imports.kept_modules(pairs, root, source_roots) if root else frozenset()
+            layout = Layout(root, path_ref_imports.source_roots(source_roots))
+            rules.append(Rule(_dotted_pattern(modules, kept), modules, FORM_DOTTED, kept, layout))
     return tuple(rules)
 
 
-def rewrite_text(text: str, rules: Sequence[Rule]) -> tuple[str, int]:
-    """Apply every rule; return the new text and how many references changed."""
-    total = 0
+def _rewrite_tokens(text: str, rules: Sequence[Rule]) -> tuple[str, Counter[str]]:
+    counts: Counter[str] = Counter()
     for rule in rules:
-        text, count = rule.pattern.subn(
-            lambda match, rule=rule: rule.replacements[match.group(0)], text
+        done = 0
+
+        def replace(match: re.Match[str], rule: Rule = rule) -> str:
+            nonlocal done
+            done += 1
+            return rule.replacements[match.group(0)]
+
+        text = rule.pattern.sub(replace, text)
+        if done:
+            counts[rule.form] += done
+    return text, counts
+
+
+def rewrite_text(text: str, rules: Sequence[Rule]) -> tuple[str, int]:
+    """Apply every rule as a whole-token rewrite; return the text and the count."""
+    text, counts = _rewrite_tokens(text, rules)
+    return text, sum(counts.values())
+
+
+def rewrite_source(
+    text: str, rules: Sequence[Rule], *, python: bool, label: str = ""
+) -> path_ref_imports.ImportResult:
+    """Rewrite one file.
+
+    Any other file is text from end to end. A Python file has its import
+    statements rewritten by ``ast``, then the token rules run over its string
+    literals and comments only, and every expression that names a moved module
+    is reported instead of edited. One that cannot be read is left as it was.
+    """
+    if not python:
+        new_text, counts = _rewrite_tokens(text, rules)
+        return path_ref_imports.ImportResult(new_text, counts)
+    dotted = next((rule for rule in rules if rule.form == FORM_DOTTED), None)
+    if dotted is None and not any(rule.pattern.search(text) for rule in rules):
+        return path_ref_imports.ImportResult(text)  # no path named: nothing to read it for
+
+    def left_alone(reason: str) -> path_ref_imports.ImportResult:
+        return path_ref_imports.ImportResult(text, unresolved=[f"{label}: {reason}"])
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return left_alone(path_ref_imports.UNPARSEABLE)
+    result = path_ref_imports.ImportResult(text)
+    if dotted is not None:
+        result = path_ref_imports.rewrite_imports(
+            text, tree, dotted.replacements, label, dotted.keep, dotted.layout
         )
-        total += count
-    return text, total
+    try:
+        if result.text != text:
+            tree = ast.parse(result.text)
+        wanted = any(rule.pattern.search(result.text) for rule in rules)
+        spans = text_spans(result.text, tree) if wanted else []
+    except SyntaxError:
+        return left_alone(
+            "its rewritten imports do not parse, a defect in this tool: left as it was"
+        )
+    except tokenize.TokenError:
+        return left_alone(path_ref_imports.UNLOCATED)
+    if dotted is not None:
+        result.unresolved += [
+            f"{label}:{line} `{moved}` is named in an expression: not rewritten"
+            for line, moved in code_references(tree, dotted.pattern)
+        ]
+    pieces: list[str] = []
+    position = 0
+    for start, end in spans:
+        inside, token_counts = _rewrite_tokens(result.text[start:end], rules)
+        pieces += [result.text[position:start], inside]
+        result.counts.update(token_counts)
+        position = end
+    result.text = "".join([*pieces, result.text[position:]])
+    return result
 
 
 def _files(root: Path, targets: Sequence[Path]) -> list[Path]:
@@ -165,11 +301,16 @@ def run(
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        new_text, count = rewrite_text(text, rules)
+        relative = path.relative_to(root).as_posix()
+        result = rewrite_source(text, rules, python=path.suffix == ".py", label=relative)
+        new_text, count = result.text, sum(result.counts.values())
+        excluded = any(fnmatch.fnmatch(relative, glob) for glob in excludes)
+        if not excluded:  # a file left stale on purpose owes the sweep nothing
+            report.unresolved.extend(result.unresolved)
         if not count:
             continue
-        relative = path.relative_to(root).as_posix()
-        if any(fnmatch.fnmatch(relative, glob) for glob in excludes):
+        report.forms[relative] = dict(result.counts)
+        if excluded:
             report.excluded[relative] = count
             continue
         report.rewritten[relative] = count
@@ -199,6 +340,13 @@ def _parser() -> argparse.ArgumentParser:
         "--dotted", action="store_true", help="also rewrite dotted module references"
     )
     parser.add_argument(
+        "--source-root",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="extra source root for dotted names (new side of a move); repeatable",
+    )
+    parser.add_argument(
         "--exclude", action="append", default=[], metavar="GLOB", help="leave matching files stale"
     )
     parser.add_argument(
@@ -219,21 +367,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         else mapping_from_json(args.mapping_json)
     )
     try:
-        rules = compile_rules(mapping, dotted=args.dotted)
-    except EmptyMappingError as error:
+        rules = compile_rules(mapping, dotted=args.dotted, source_roots=args.source_root, root=root)
+    except (EmptyMappingError, path_ref_imports.MappingError) as error:
         print(f"rewrite_path_refs: {error}", file=sys.stderr)
         return 2
     report = run(root, args.targets, rules, excludes=args.exclude, apply=args.apply)
     verb = "rewrote" if args.apply else "would rewrite"
     for name, count in sorted(report.rewritten.items()):
-        print(f"{verb} {count:4d}  {name}")
+        by_form = ", ".join(f"{form} {n}" for form, n in sorted(report.forms[name].items()))
+        print(f"{verb} {count:4d}  {name}  ({by_form})")
     for name, count in sorted(report.excluded.items()):
         print(f"left stale {count:4d}  {name}  (excluded)")
     print(
         f"{len(mapping)} mapped paths; {sum(report.rewritten.values())} references in {len(report.rewritten)} files "
         f"{'rewritten' if args.apply else 'pending'}; {sum(report.excluded.values())} left stale by exclusion"
     )
-    return 1 if args.check and report.rewritten else 0
+    for note in report.unresolved:
+        print(f"needs a human: {note}", file=sys.stderr)
+    if args.check and report.rewritten:
+        return 1
+    return UNRESOLVED_EXIT if report.unresolved else 0
 
 
 if __name__ == "__main__":
