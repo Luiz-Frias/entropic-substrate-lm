@@ -84,18 +84,9 @@ def test_decide_names_the_files_and_the_recipe_to_run() -> None:
     assert ship_scope.decide(["docs/a.md"])[0] == 0
 
 
-def test_every_infra_pattern_matches_something_in_this_repository() -> None:
-    import repo_paths
-
-    tracked = subprocess.run(
-        ["git", "ls-files"], cwd=repo_paths.REPO_ROOT, check=True, capture_output=True, text=True
-    ).stdout.split()
-    dead = [
-        pattern
-        for pattern in ship_scope.INFRA_PATTERNS
-        if not ship_scope.requires_full(tracked, patterns=(pattern,))
-    ]
-    assert dead == [], "a pattern that matches no tracked file guards nothing"
+# "Every pattern matches a tracked path" lives in tests/repo/test_scope_patterns.py
+# since 2026-11-27, per pattern TEMPLATE across members: the expanded list would
+# fail the day a second member exists that does not hold every guarded file.
 
 
 # --- review round 1 (PR 439): the gate's own entry point, and renames -------
