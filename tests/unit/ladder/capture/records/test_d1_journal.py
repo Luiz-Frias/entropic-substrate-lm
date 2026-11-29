@@ -22,7 +22,6 @@ from entropic_substrate.ladder.capture.records.d1_journal_values import (
     canonical_event_line,
 )
 
-pytestmark = pytest.mark.unit
 _CHECKPOINT_SHA256 = "a" * 64
 
 

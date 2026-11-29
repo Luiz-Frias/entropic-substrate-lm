@@ -12,8 +12,6 @@ from entropic_substrate.ladder.run.transport.d1_dvc_remote_config import (
     load_d1_dvc_s3_remote,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _repo(tmp_path: Path, body: str) -> Path:
     repo = tmp_path / "repo"

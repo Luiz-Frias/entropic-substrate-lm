@@ -19,11 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 TESTS_DIR = repo_paths.TESTS_ROOT
 

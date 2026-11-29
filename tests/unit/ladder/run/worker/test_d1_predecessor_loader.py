@@ -30,8 +30,6 @@ from entropic_substrate.ladder.run.worker.d1_predecessor_loader import (
     verified_git_bundle,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(path: Path) -> ArtifactIdentity:
     return ArtifactIdentity(

@@ -37,8 +37,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_request import (
     D1PersistedCampaignCursor,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _Loader:

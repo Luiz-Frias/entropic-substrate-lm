@@ -41,8 +41,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _CountingObjectStore(_ObjectStore):

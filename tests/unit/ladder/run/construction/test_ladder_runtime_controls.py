@@ -14,8 +14,6 @@ from entropic_substrate.core.observation.permuted_byte_codec import PermutedByte
 from entropic_substrate.ladder.register.ladder import CoarseSpec, Rung
 from entropic_substrate.ladder.run.construction.ladder_runtime import LadderPredictiveSystem
 
-pytestmark = pytest.mark.unit
-
 
 def batch_for(horizon: int, *, future: int = 7) -> PredictiveBatch:
     base = runtime_batch()

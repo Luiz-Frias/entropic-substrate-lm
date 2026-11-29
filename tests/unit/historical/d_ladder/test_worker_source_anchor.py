@@ -31,8 +31,6 @@ import pytest
 import repo_paths
 from entropic_substrate.kernel.runtime import paths
 
-pytestmark = pytest.mark.unit
-
 # Repo-root convention used by every other test file in this suite (e.g.
 # tests/unit/core/observation/test_identity_epoch.py's ``_REPO_ROOT``) -- deliberately NOT
 # ``paths.repo_root()``: this file's fixtures build the paths to the SOURCE

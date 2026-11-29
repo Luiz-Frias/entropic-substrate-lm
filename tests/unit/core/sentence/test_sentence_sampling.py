@@ -10,8 +10,6 @@ from entropic_substrate.core.sentence.corpus import PreparationSpec, prepare_doc
 from entropic_substrate.core.sentence.sampling import SamplingSpec, SentenceSampler
 from sentence_corpus_fixtures import corpus
 
-pytestmark = pytest.mark.unit
-
 
 def sampler(codec: SentenceByteCodec | None = None) -> SentenceSampler:
     return SentenceSampler(

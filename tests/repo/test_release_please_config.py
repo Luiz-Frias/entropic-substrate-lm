@@ -34,8 +34,6 @@ import yaml
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO = repo_paths.REPO_ROOT
 CONFIG_PATH = REPO / "release-please-config.json"
 MANIFEST_PATH = REPO / ".release-please-manifest.json"

@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_contracts import
     D1TrainerMailboxObjectRead,
 )
 
-pytestmark = pytest.mark.unit
-
 _POD = "pod-sync-123"
 _ATTEMPT = "a" * 64
 _OBJECT = "b" * 32 + ".dir"

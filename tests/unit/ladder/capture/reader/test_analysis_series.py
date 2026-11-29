@@ -21,8 +21,6 @@ from entropic_substrate.ladder.analyze.series import (
 )
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 
 def _write(path: Path, *records: dict[str, Any]) -> Path:
     path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")

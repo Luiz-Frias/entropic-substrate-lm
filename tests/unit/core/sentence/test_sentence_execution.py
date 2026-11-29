@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run import execution as runtime
 from entropic_substrate.ladder.run.checkpoint import save_checkpoint
 from entropic_substrate.ladder.run.execution import SentenceExecution
 
-pytestmark = pytest.mark.unit
-
 
 def engine(root: Path) -> SentenceExecution:
     source = root / "source"

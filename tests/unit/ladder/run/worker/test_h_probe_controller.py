@@ -43,8 +43,6 @@ from entropic_substrate.ladder.run.worker.h_probe_controller import (
     run_probe_controller,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class Control:
     def __init__(self) -> None:

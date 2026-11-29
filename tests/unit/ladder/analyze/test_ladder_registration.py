@@ -18,8 +18,6 @@ from entropic_substrate.ladder.analyze.ladder_registration import (
 )
 from entropic_substrate.ladder.capture.reader.telemetry import read_d1_run_evidence_bytes
 
-pytestmark = pytest.mark.unit
-
 
 def specification() -> dict[str, object]:
     return {

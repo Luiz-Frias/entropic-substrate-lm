@@ -23,8 +23,6 @@ from entropic_substrate.kernel.runtime.config import (
     resolve_experiment_config,
 )
 
-pytestmark = pytest.mark.unit
-
 # E1.5 arms (docs/e1_5-instruction.md): exact total param counts, pinned.
 # The formula must reproduce every one of these exactly, not just land the
 # shared 80-100M band assertion (which every arm here satisfies either way,

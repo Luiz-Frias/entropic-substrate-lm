@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 
-import pytest
 import torch
 
 from xdist_policy import (
@@ -13,8 +12,6 @@ from xdist_policy import (
     XDIST_WORKER_ENV,
     torch_threads_for,
 )
-
-pytestmark = pytest.mark.unit
 
 
 def test_serial_session_keeps_two_threads() -> None:

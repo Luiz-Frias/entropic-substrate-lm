@@ -84,8 +84,6 @@ from entropic_substrate.ladder.analyze.embedding_geometry import (
 )
 from helpers import tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 def _seeded_tiny_config(tmp_path: Path, *, seed: int, **model_overrides: object) -> Config:
     """``tiny_config`` with an explicit ``train.seed`` override.

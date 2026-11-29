@@ -9,8 +9,6 @@ from tests.unit.core.sentence.test_sentence_execution import engine
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.run.journal import artifact_reference, write_json
 
-pytestmark = pytest.mark.unit
-
 
 def test_public_training_and_inspection_commands(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

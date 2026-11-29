@@ -32,8 +32,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_values import (
     D1RunStatus,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _snapshot(
     tmp_path: Path,

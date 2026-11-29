@@ -28,8 +28,6 @@ from entropic_substrate.ladder.capture.resource.resource_billing_reconciliation 
     reconcile_segment_billing,
 )
 
-pytestmark = pytest.mark.unit
-
 _LOGICAL = "d1-both-seed-7"
 _SEGMENT = f"{_LOGICAL}:segment:0"
 _RECONCILED = datetime(2026, 8, 26, 22, 35, tzinfo=UTC)

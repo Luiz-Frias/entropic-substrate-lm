@@ -11,8 +11,6 @@ from entropic_substrate.core.sentence.numerics import (
     coordinate_map,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_magnitude_interface_preserves_the_actual_carrier() -> None:
     original = torch.tensor([[1e-30, 2e-30], [1e30, 2e30]])

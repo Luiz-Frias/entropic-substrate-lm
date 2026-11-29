@@ -5,8 +5,6 @@ import torch
 
 from entropic_substrate.core.latent.metric import FisherNumericalError, fisher_action
 
-pytestmark = pytest.mark.unit
-
 
 def test_action_matches_dense_pointwise_oracle_and_retains_derivatives() -> None:
     torch.manual_seed(3)

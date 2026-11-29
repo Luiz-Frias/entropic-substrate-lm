@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.trainer.d1_evaluation_codec import (
     serialize_d1_evaluation,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _result() -> D1EvalResult:
     language = 0.8

@@ -17,8 +17,6 @@ from entropic_substrate.core.substrate.blocks import (
 )
 from helpers import tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 
 def test_rotary_embeddings_preserve_norm() -> None:
     cos, sin = rotary_embeddings(16, 8, torch.device("cpu"))

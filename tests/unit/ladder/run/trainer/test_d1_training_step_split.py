@@ -45,8 +45,6 @@ from entropic_substrate.ladder.capture.records.d1_training_step_records import (
 )
 from entropic_substrate.ladder.run.trainer import d1_calibration, d1_training_step
 
-pytestmark = pytest.mark.unit
-
 _TRAINING_STEP_RECORD_MODULE = "entropic_substrate.ladder.capture.records.d1_training_step_records"
 _CALIBRATION_RECORD_MODULE = "entropic_substrate.ladder.capture.records.d1_calibration_records"
 

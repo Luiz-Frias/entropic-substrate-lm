@@ -20,8 +20,6 @@ import suite_stages as stages
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 TREE_A = "a" * 40
 TREE_B = "b" * 40
 TREE_C = "c" * 40

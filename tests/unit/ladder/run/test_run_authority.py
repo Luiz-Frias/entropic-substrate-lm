@@ -21,8 +21,6 @@ from entropic_substrate.ladder.run.run_authority import (
     seal_run_authority,
 )
 
-pytestmark = pytest.mark.unit
-
 REGISTRATION = "a" * 40
 
 

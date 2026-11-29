@@ -37,8 +37,6 @@ from entropic_substrate.ladder.capture.resource.resource_work import (
     ScalarReading,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _start(segment: int = 0) -> RunStartProvenance:
     logical = "d1-sg-seed-3"

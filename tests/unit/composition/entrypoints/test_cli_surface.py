@@ -29,8 +29,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _REPO_ROOT = repo_paths.REPO_ROOT
 _PROG = "entropic-substrate"
 

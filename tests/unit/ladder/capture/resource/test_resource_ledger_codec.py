@@ -22,8 +22,6 @@ from entropic_substrate.ladder.capture.resource.resource_work import (
     ScalarReading,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _state() -> ResourceLedgerState:
     return ResourceLedgerState(

@@ -17,8 +17,6 @@ from entropic_substrate.ladder.analyze.d1_inspect_request import (
 )
 from entropic_substrate.ladder.analyze.d1_inspect_values import D1_INSPECT_MAX_EVALUATIONS
 
-pytestmark = pytest.mark.unit
-
 
 def _mapping() -> dict[str, object]:
     return {

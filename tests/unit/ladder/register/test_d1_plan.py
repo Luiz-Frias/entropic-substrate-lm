@@ -26,8 +26,6 @@ from entropic_substrate.ladder.register.d1_provenance import (
     EvidenceEnvelope,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _profile(name: str = "d1-both", *, tiny: bool = False) -> D1LaunchProfile:
     return next(profile for profile in load_d1_profile_catalog(tiny=tiny) if profile.name == name)

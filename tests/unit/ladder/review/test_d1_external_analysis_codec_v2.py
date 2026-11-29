@@ -25,8 +25,6 @@ from entropic_substrate.ladder.review.d1_external_analysis_control import (
     decode_d1_external_analysis_input_control,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _request_v2(tmp_path: Path):
     manifest, evidence, _, _, _ = _case(tmp_path)

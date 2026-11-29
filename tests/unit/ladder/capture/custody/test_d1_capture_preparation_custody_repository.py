@@ -18,8 +18,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_preparation_custody_re
     D1CapturePreparationCustodyRepositoryError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_repository_saves_loads_and_reuses_exact_canonical_record(tmp_path: Path) -> None:
     preparation, _ = _case(tmp_path / "case")

@@ -12,8 +12,6 @@ from entropic_substrate.ladder.analyze.ladder_registration import (
     read_statistical_design,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def cohort():
     raw = specification()

@@ -21,8 +21,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def prepared(root: Path, *, pause: tuple[str, int] | None = None) -> tuple[ProbeRequest, Path]:
     template = model(root)

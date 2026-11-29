@@ -20,7 +20,6 @@ from entropic_substrate.ladder.capture.resource.resource_billing import (
     ProviderBilling,
 )
 
-pytestmark = pytest.mark.unit
 LOGICAL = "d1-both-seed-7"
 SEGMENT = f"{LOGICAL}:segment:0"
 

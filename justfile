@@ -157,9 +157,16 @@ lint-imports:
 # host model. On a multi-core dev box `-n auto` is already N workers and the
 # local regime is unmeasured, so the flags stay. tests/xdist_policy.py pins one
 # torch thread per xdist worker on both.
+# RETRACTED 2026-11-28 (plan row D23, folder is kind): "hermetic unit tests only"
+# selected with `-m unit`. The `unit` marker is gone. This recipe runs the stage
+# table's `check` stage: every tier folder, minus tests marked `integration`
+# (they need a DVC payload or the live stack). Same flags as before, from
+# scripts/suite_stages.py; CI runs the same stage with `-n logical`.
+# MEASURED 2026-11-28: the selected set is the old `-m unit` set plus the tests
+# that carried no marker at all (named in tests/repo/test_suite_tiers.py).
 test:
-    @echo "→ Running unit tests..."
-    PYTHONPATH=src uv run pytest -m unit -q --maxfail=1 --disable-warnings -n auto --dist loadfile
+    @echo "→ Running the hermetic suite (stage table: check)..."
+    uv run python scripts/suite_stages.py run check
 
 # Fast tier: the unit suite minus `slow`. The inner loop and the prek pre-commit
 # stage run this; `check`, the pre-push hook, CI and `ship-it` all run the full
@@ -169,8 +176,8 @@ test:
 # (360 s) and 59 functions with a case at or above 5 s (633 s) out of 2,335
 # summed test-seconds.
 test-fast:
-    @echo "→ Running fast unit tier (unit and not slow)..."
-    PYTHONPATH=src uv run pytest -m "unit and not slow" -q --maxfail=1 --disable-warnings -n auto --dist loadfile
+    @echo "→ Running the fast hermetic tier (stage table: check-fast)..."
+    uv run python scripts/suite_stages.py run check-fast
 
 # All tests (unit + integration). Stays `--dist loadfile` on purpose: the
 # integration files tests/live/test_caddy_auth.py and tests/live/test_mlflow_allowed_hosts.py

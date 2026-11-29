@@ -41,8 +41,6 @@ from entropic_substrate.ladder.capture.resource.resource_billing_reconciliation 
     reconcile_segment_billing,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _start(segment: int = 0, *, currency: str = "USD") -> RunStartProvenance:
     logical = "d1-both-seed-7"

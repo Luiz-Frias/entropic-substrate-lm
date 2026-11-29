@@ -25,8 +25,6 @@ from entropic_substrate.kernel.evidence_class.resource_provenance import (
 )
 from entropic_substrate.kernel.identity.d1_primitives import EvidenceClass
 
-pytestmark = pytest.mark.unit
-
 
 def _rate(**overrides: object) -> QuotedRate:
     payload: dict[str, object] = {

@@ -46,8 +46,6 @@ from entropic_substrate.ladder.run.trainer.d1_training_step import (
     D1TrainStepResult,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _path(tmp_path: Path, events: list[object]) -> Path:
     target = tmp_path / "d1.jsonl"

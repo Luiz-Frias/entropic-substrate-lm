@@ -27,8 +27,6 @@ from entropic_substrate.ladder.review.d1_execution_receipt import (
     issue_d1_analysis_receipt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact() -> D1ArtifactIdentity:
     return D1ArtifactIdentity(

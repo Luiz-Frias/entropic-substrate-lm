@@ -17,8 +17,6 @@ import pytest
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.capture.reader.mlflow_aggregate import CONFIG_HASH_TAG, PARENT_TAG
 
-pytestmark = pytest.mark.unit
-
 
 def _write(path: Path, *records: dict[str, Any]) -> Path:
     path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")

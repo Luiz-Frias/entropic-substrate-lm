@@ -32,8 +32,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_roster import (
     D1LaunchRoster,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _artifact(*, bound: bool = True) -> D1ArtifactIdentity:
     dvc = D1DvcBinding.pending("results/captured.dvc")

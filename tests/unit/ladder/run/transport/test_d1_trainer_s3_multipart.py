@@ -26,8 +26,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_s3_object_adapter import
     D1TrainerS3ObjectError,
 )
 
-pytestmark = pytest.mark.unit
-
 KEY = "h-probes/v1/n/outputs/run/donor/checkpoint.pt"
 THRESHOLD, PART = 10, 4  # tiny injected sizes: the production constants are pinned separately
 PAYLOAD = bytes(range(25))  # 25 bytes: above the threshold, in 7 parts of 4 (the last is 1)

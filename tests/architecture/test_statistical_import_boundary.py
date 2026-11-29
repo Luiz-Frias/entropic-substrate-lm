@@ -14,8 +14,6 @@ import sys
 
 import pytest
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("module", ["seed_sizing", "ladder_registration"])
 def test_contract_import_does_not_require_the_analysis_numerical_stack(module: str) -> None:

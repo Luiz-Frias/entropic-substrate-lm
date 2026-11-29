@@ -33,8 +33,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     d1_trainer_request_sha256,
 )
 
-pytestmark = pytest.mark.unit
-
 _POD = "pod-worker-123"
 _ATTEMPT = "a" * 64
 

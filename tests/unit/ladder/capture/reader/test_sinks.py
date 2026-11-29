@@ -42,8 +42,6 @@ from entropic_substrate.ladder.capture.reader.sinks import (
 )
 from helpers import tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 # --------------------------------------------------------------- fake client
 @dataclass

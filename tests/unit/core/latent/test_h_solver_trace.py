@@ -30,9 +30,6 @@ from h_solver_trace import (  # tools/ is not a package
     traced_solve,
 )
 
-pytestmark = pytest.mark.unit
-
-
 type Mapping = Callable[[torch.Tensor, tuple[torch.Tensor, ...]], torch.Tensor]
 
 

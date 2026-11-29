@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.ckptsync.d1_capture_finalize_request import (
     serialize_d1_capture_finalize_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _finalize_request(tmp_path: Path) -> D1CaptureFinalizeRequest:
     return D1CaptureFinalizeRequest(

@@ -17,8 +17,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_artifacts import (
     verify_d1_artifact,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_identity_records_normalized_path_hashes_and_pending_dvc_handoff(tmp_path: Path) -> None:
     root = tmp_path / "capture"

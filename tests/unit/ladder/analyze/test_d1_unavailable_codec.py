@@ -18,8 +18,6 @@ from entropic_substrate.ladder.analyze.d1_machine_analysis_codec import (
     decode_d1_machine_analysis_declaration,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def gap_packet(gap_step: int = 2500):
     contract, design, cells = cosine_case(gap_step=gap_step)

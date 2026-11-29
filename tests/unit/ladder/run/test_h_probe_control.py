@@ -16,8 +16,6 @@ from entropic_substrate.ladder.run.provider.d1_command_runner import (
 )
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1CommandResult
 
-pytestmark = pytest.mark.unit
-
 
 def root(tmp_path: Path) -> Path:
     directory = tmp_path / "probe"

@@ -13,8 +13,6 @@ from entropic_substrate.ladder.run.construction.d1_r2_runtime_composition import
     build_d1_r2_runtime_composition,
 )
 
-pytestmark = pytest.mark.unit
-
 _ACCESS = "r2-access-id"
 _PRIVATE = "r2-private-value"
 

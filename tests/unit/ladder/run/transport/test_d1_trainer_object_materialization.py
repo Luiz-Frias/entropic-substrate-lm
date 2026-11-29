@@ -26,8 +26,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     d1_trainer_request_sha256,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_export_materialization_refuses_foreign_listing_before_marker_publish(
     tmp_path: Path,

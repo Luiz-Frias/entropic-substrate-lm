@@ -37,7 +37,6 @@ def _document(tmp_path: Path) -> dict[str, Any]:
     )
 
 
-@pytest.mark.unit
 class TestBuildHFigures:
     def test_the_full_set_is_built_when_the_capture_holds_the_data(self, tmp_path: Path) -> None:
         figures, absent = build_h_figures(_document(tmp_path))
@@ -127,7 +126,6 @@ class _Stub:
         self.calls.append((run_id, artifact_file))
 
 
-@pytest.mark.unit
 class TestAttachFailsLoud:
     def _figures(self, tmp_path: Path) -> Any:
         return build_h_figures(_document(tmp_path))[0]

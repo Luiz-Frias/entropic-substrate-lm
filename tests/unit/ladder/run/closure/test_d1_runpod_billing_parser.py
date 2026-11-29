@@ -19,8 +19,6 @@ from entropic_substrate.ladder.run.closure.d1_runpod_billing_parser import (
     parse_runpodctl_billing_observation,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _start():
     return start(plan(profiles()[0], 101))

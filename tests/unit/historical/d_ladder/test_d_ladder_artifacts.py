@@ -13,8 +13,6 @@ from entropic_substrate.historical.d_ladder.d_ladder_artifacts import (
 )
 from entropic_substrate.historical.d_ladder.d_ladder_execution import SmokeRequest, run_local_smoke
 
-pytestmark = pytest.mark.unit
-
 
 def test_artifact_reader_loads_same_verified_model_bytes(tmp_path: Path) -> None:
     request = SmokeRequest(tiny_rung_spec("d2-l", seed=1), max_steps=1)

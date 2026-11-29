@@ -35,8 +35,6 @@ from entropic_substrate.ladder.register.d1_stabilization import (
     FutureLawSpec,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _codec() -> CodecIdentity:
     return CodecIdentity(

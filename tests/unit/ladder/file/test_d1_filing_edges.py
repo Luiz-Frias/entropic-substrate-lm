@@ -27,8 +27,6 @@ from entropic_substrate.ladder.review.d1_review_adjudication import (
     D1_NO_MAJOR_PROMPT_DIRECTIVE,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _json(payload: dict[str, object]) -> bytes:
     return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()

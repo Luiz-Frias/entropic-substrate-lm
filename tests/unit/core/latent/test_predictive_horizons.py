@@ -22,8 +22,6 @@ from entropic_substrate.core.latent.target_values import one_step_displacement
 from entropic_substrate.core.observation.contracts import EncodedObservations, ObservationAlignment
 from predictive_state_helpers import codec_identity, encoded, model_config
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("horizon", [1, 4, 16, 64])
 def test_displacement_is_aligned_and_preserves_target_gradients(horizon: int) -> None:

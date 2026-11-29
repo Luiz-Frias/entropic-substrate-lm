@@ -13,7 +13,6 @@ from entropic_substrate.ladder.run import trace_capture
 from entropic_substrate.ladder.run.generation import run_probe_generation
 from entropic_substrate.ladder.run.journal import artifact_reference, write_json
 
-pytestmark = pytest.mark.unit
 LIMITS = {
     "max_bytes": 10_000_000,
     "max_source_bytes": 1_000_000,

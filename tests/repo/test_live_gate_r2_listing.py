@@ -13,11 +13,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-import pytest
-
 from helpers import LIVE_GATE_BUCKET, LIVE_GATE_PREFIX, list_keys_paginated, live_gate_run_prefix
-
-pytestmark = pytest.mark.unit
 
 
 class _TwoPageS3:

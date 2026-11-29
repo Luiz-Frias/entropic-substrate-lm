@@ -39,7 +39,6 @@ from entropic_substrate.ladder.run.worker_execution import execute_probe_request
 from entropic_substrate.ladder.run.worker_log_events import ADMISSION_CALLERS, ADMISSION_ROOTS
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
 LIMIT = 10_000_000
 
 

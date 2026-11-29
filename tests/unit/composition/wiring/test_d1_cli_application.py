@@ -20,8 +20,6 @@ from entropic_substrate.composition.wiring.d1_cli import (
     D1CliServiceUnavailable,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class _RecordingService:

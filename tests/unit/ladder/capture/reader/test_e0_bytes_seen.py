@@ -21,8 +21,6 @@ import pytest
 import repo_paths
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 _SPEC = importlib.util.spec_from_file_location(
     "e0_bytes_seen_plot",
     repo_paths.REPO_ROOT / "scripts" / "e0_bytes_seen_plot.py",

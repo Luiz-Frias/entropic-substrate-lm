@@ -28,8 +28,6 @@ import suite_stages as stages
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 RESIDUE = member_table.MEMBERS[0]
 KERNEL = member_table.Member(
     name="entropic-kernel",
@@ -153,9 +151,14 @@ def test_the_stage_table_grows_by_a_new_members_tiers() -> None:
         "tests/e2e",
         "packages/entropic-kernel/tests/unit",
     )
-    assert "packages/entropic-kernel/tests/live" not in {
-        path for stage in table.values() for path in stage.paths
-    }, "the live tier belongs to the full gate only, for every member"
+    hooked = {path for name in stages.HOOK_STAGES for path in table[name].paths}
+    assert "packages/entropic-kernel/tests/live" not in hooked, (
+        "no hook stage runs the live tier, for any member: it needs the live stack"
+    )
+    assert "packages/entropic-kernel/tests/live" in table["check"].paths, (
+        "the hermetic gate runs every tier and leaves out only tests marked as needing something"
+    )
+    assert set(table) == {*stages.HOOK_STAGES, "check", "check-fast"}
     assert stages.STAGES == stages.stage_table()
 
 

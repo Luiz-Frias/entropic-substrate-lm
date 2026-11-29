@@ -14,8 +14,6 @@ from entropic_substrate.ladder.run.object_worker import run_object_worker
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 
 def _run_and_fetch_checkpoint_key(tmp_path: Path) -> tuple[_ObjectStore, ProbeRequest, str]:
     request, inputs = prepared(tmp_path, pause=None)

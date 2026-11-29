@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import pytest
-
 from entropic_substrate.ladder.register.d1_provenance import DataIdentity, DataOrderAttestation
-
-pytestmark = pytest.mark.unit
 
 
 def test_data_order_is_runtime_attestation_not_preflight_identity() -> None:

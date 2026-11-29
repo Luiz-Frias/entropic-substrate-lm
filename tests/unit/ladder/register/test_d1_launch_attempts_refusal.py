@@ -29,8 +29,6 @@ import pytest
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm, RunClass
 from entropic_substrate.ladder.register.d1_launch_attempts import D1LaunchAttemptIdentity
 
-pytestmark = pytest.mark.unit
-
 _SMOKE_FAMILY_DIGEST = "c" * 64  # pragma: allowlist secret
 
 

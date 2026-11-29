@@ -24,8 +24,6 @@ import pytest
 import entropic_substrate.kernel.runtime.config as config_mod
 from entropic_substrate.composition.entrypoints.cli import UNGATED_ENV, main
 
-pytestmark = pytest.mark.unit
-
 
 def _probe_yaml(tmp_path: Path) -> Path:
     doc = {

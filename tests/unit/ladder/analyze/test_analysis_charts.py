@@ -38,8 +38,6 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from matplotlib.lines import Line2D
 
-pytestmark = pytest.mark.unit
-
 
 def _eval_run(
     label: str,

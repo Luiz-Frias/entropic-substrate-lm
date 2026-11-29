@@ -26,8 +26,6 @@ from entropic_substrate.ladder.capture.reader.d1_numerical_defect import (
     D1TerminalNumericalDefectRecord,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _record(expected) -> D1TerminalNumericalDefectRecord:
     return D1TerminalNumericalDefectRecord(

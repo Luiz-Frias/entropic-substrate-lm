@@ -16,8 +16,6 @@ from entropic_substrate.ladder.register.d1_config import (
     load_d1_profile_catalog,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _payload(name: str) -> dict[str, object]:
     value = yaml.safe_load((configs_dir() / f"{name}.yaml").read_text(encoding="utf-8"))

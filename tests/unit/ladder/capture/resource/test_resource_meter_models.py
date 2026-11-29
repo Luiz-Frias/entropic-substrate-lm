@@ -25,8 +25,6 @@ from entropic_substrate.ladder.capture.resource.resource_meter_models import (
 )
 from entropic_substrate.ladder.capture.resource.resource_work import ReadingMethod, ScalarReading
 
-pytestmark = pytest.mark.unit
-
 
 def _rate(
     amount: str = "1.2",

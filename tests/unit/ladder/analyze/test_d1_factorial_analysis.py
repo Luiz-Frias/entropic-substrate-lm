@@ -31,8 +31,6 @@ from entropic_substrate.ladder.register.d1_registered_design import (
     admit_d1_registered_design,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _design(decision_contract: D1DecisionContract | None = None) -> D1RegisteredDesign:
     selected_contract = contract() if decision_contract is None else decision_contract

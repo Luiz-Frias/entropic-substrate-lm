@@ -10,8 +10,6 @@ from tests.unit.core.sentence.test_sentence_model import tiny_model
 from entropic_substrate.core.sentence.boundary import SentenceByteCodec
 from entropic_substrate.core.sentence.rollout import advance_rollout, begin_rollout
 
-pytestmark = pytest.mark.unit
-
 
 def scripted_tokens(monkeypatch: pytest.MonkeyPatch, values: list[int]) -> None:
     # Cyclic (FOR-1674, ruling D2): a generation run now draws N >= 2 continuations of

@@ -37,8 +37,6 @@ from entropic_substrate.ladder.register.d1_stabilization import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-pytestmark = pytest.mark.unit
-
 
 def _codec() -> CodecIdentity:
     return CodecIdentity(

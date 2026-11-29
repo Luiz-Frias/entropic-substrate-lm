@@ -83,8 +83,6 @@ from entropic_substrate.ladder.review.d1_review_adjudication import (
     parse_d1_review_execution_receipt,
 )
 
-pytestmark = pytest.mark.unit
-
 _DIGEST = "1" * 64
 _MIXED = "A" + "1" * 63
 _ANY_CASE_MESSAGE = "must be a 64-character hexadecimal SHA-256 digest"

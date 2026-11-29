@@ -22,8 +22,6 @@ from entropic_substrate.composition.wiring.d1_cli import (
     D1CliInvocation,
 )
 
-pytestmark = pytest.mark.unit
-
 _PUBLIC_D1_COMMANDS: tuple[str, ...] = (
     "d1-run-fresh",
     "d1-run-resume",

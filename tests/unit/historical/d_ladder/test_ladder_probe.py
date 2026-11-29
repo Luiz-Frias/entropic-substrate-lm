@@ -15,8 +15,6 @@ from entropic_substrate.historical.d_ladder.ladder_probe import ProbeSource, run
 from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.run.construction.ladder_runtime import LadderPredictiveSystem
 
-pytestmark = pytest.mark.unit
-
 
 def source(root: Path, split: str) -> ProbeSource:
     values = bytes((index * 73 + 19) % 256 for index in range(256))

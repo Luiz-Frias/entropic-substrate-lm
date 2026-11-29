@@ -30,8 +30,6 @@ from entropic_substrate.ladder.run.resource.d1_resource_activation import (
     UnavailableResourceActivationFactory,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_object_roundtrip_reuses_exact_snapshot_and_request_is_published_last(
     tmp_path: Path,

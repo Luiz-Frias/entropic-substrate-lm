@@ -208,10 +208,12 @@ norecursedirs = ["references", ".git", "__pycache__", "*.egg-info"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers", "--import-mode=importlib"]
+# No kind marker: the folder says what kind a test is (scripts/suite_stages.py).
+# `unit` was removed on 2026-11-28; with --strict-markers a leftover use fails
+# collection, which is the standing guard that it stays gone.
 markers = [
-  "unit: fast hermetic unit tests (CPU, <60s)",
-  "integration: multi-component integration tests",
-  "slow: heavy tier, deselected by `just test-fast`; every full gate still runs it",
+  "integration: NEEDS a resource the hermetic gate lacks (a DVC payload or the live MLflow stack); the full gate runs it",
+  "slow: COSTS more than the fast tier allows; deselected by `just test-fast`, run by every full gate",
 ]
 
 # ---------------------------------------------------------------------------

@@ -39,8 +39,6 @@ from entropic_substrate.ladder.run import (
 from entropic_substrate.ladder.run.run_authority import RunAuthority
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 
-pytestmark = pytest.mark.unit
-
 CLASSES = ("local_tiny", "remote_tiny", "pilot", "confirmatory", "unknown_class")
 # The six stages a validated profile can carry. MEASURED 2026-10-27: an unvalidated
 # unknown stage ("H9") is ADMITTED for local_tiny by the request and driver gates,

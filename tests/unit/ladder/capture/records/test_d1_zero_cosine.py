@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.trainer.d1_evaluation_codec import (
     serialize_d1_evaluation,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("zero_positions", [1, 8])
 def test_zero_states_preserve_moments_and_explicit_gap(zero_positions: int) -> None:

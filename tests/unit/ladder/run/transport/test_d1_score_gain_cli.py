@@ -18,8 +18,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     serialize_d1_trainer_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_native_d1_command_uses_its_bound_request(tmp_path: Path, monkeypatch, capsys) -> None:
     request, catalog = _fresh()

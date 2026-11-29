@@ -27,8 +27,6 @@ from entropic_substrate.ladder.run.closure.d1_billing_finalization_values import
 )
 from entropic_substrate.ladder.run.transport.d1_trainer_handoff import D1TrainerFailureHandoff
 
-pytestmark = pytest.mark.unit
-
 
 def _request(tmp_path: Path) -> D1BillingFinalizationRequest:
     case = completed_case(tmp_path)

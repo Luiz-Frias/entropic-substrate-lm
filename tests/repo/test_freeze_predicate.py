@@ -41,8 +41,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REFACTOR_TRUNK = "refactor/platform-topology"
 WORKFLOWS = Path(".claude") / "workflows"
 RESULTS = Path("results")

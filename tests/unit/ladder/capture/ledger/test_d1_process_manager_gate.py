@@ -29,8 +29,6 @@ from entropic_substrate.ladder.file.d1_process_filing import (
     resume_d1_filed_process,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _retired_contract():
     contract = decision_contract()

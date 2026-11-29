@@ -27,8 +27,6 @@ from entropic_substrate.ladder.analyze.d1_machine_analysis import (
     build_d1_aliased_machine_analysis,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _aliases(**overrides: str) -> D1ArmAliasMap:
     values = {

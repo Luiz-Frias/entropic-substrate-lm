@@ -63,13 +63,11 @@ def _decision(command: str) -> str | None:
     return str(out["hookSpecificOutput"]["permissionDecision"])
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("command", _DENIED)
 def test_hook_denies_verification_skips(command: str) -> None:
     assert _decision(command) == "deny", command
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("command", _ALLOWED)
 def test_hook_allows_ordinary_git_and_mentions(command: str) -> None:
     assert _decision(command) is None, command

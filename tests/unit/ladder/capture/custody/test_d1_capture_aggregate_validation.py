@@ -14,8 +14,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_aggregate_validation i
 )
 from entropic_substrate.ladder.capture.custody.d1_capture_roster import D1PairExclusionReason
 
-pytestmark = pytest.mark.unit
-
 
 def test_aggregate_derives_exclusion_and_proves_exact_disjoint_roster_partition(
     tmp_path: Path,

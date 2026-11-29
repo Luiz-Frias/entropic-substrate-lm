@@ -18,8 +18,6 @@ from entropic_substrate.ladder.capture.reader.d1_numerical_defect import (
     terminal_numerical_defect_from_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize(
     ("value", "classification"),

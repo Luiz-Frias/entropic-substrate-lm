@@ -15,8 +15,6 @@ from entropic_substrate.ladder.file.d1_filing_receipts import (
     parse_review_receipt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _json(payload: dict[str, object]) -> bytes:
     return json.dumps(

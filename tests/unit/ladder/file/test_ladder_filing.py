@@ -7,8 +7,6 @@ import pytest
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.file.ladder_filing import file_ladder_verdict
 
-pytestmark = pytest.mark.unit
-
 
 def test_terminal_and_inconclusive_are_explicit_non_authorizing_postures() -> None:
     from entropic_substrate.kernel.lifecycle import SuccessorAuthorization

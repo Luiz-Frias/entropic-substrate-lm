@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.provider.d1_git_provenance_adapter import (
     SubprocessD1GitProvenance,
 )
 
-pytestmark = pytest.mark.unit
-
 _PREREG = "a" * 40
 _CODE = "c" * 40
 _PATH = "docs/d1-preregistration.md"

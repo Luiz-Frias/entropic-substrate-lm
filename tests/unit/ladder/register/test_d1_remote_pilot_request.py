@@ -29,8 +29,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     serialize_d1_trainer_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _pilot() -> ExcludedPilotD1RunPlan:
     reference = launch.plan(launch.profiles()[0], 101)

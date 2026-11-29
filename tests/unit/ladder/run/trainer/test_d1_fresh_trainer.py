@@ -38,8 +38,6 @@ from entropic_substrate.ladder.run.trainer.d1_fresh_trainer import D1FreshRunLoc
 from entropic_substrate.ladder.run.trainer.d1_trainer_runtime import D1TrainerWallOrigin
 from entropic_substrate.ladder.run.transport.d1_trainer_handoff import D1FreshRunFailure
 
-pytestmark = pytest.mark.unit
-
 
 def _run(tmp_path: Path, arm: D1Arm):
     plan = micro_plan(arm)

@@ -32,8 +32,6 @@ from entropic_substrate.ladder.capture.capture import read_prepared_corpus, writ
 from entropic_substrate.ladder.capture.ports.run_descriptor import TrackingRunDescriptor
 from entropic_substrate.ladder.run.execution import SentenceExecution
 
-pytestmark = pytest.mark.unit
-
 LIMIT = 10_000_000
 _REGIME_FIELDS = {"run_class", "device", "precision", "source_digest"}
 

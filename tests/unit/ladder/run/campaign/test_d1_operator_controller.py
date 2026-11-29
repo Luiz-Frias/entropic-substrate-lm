@@ -82,8 +82,6 @@ from entropic_substrate.ladder.run.values.d1_operator_ports import (
     D1RunPodAuthReceipt,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _TrainerClock:
     def __init__(self, start: datetime) -> None:

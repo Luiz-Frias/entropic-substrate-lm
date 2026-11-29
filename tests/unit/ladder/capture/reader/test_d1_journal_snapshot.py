@@ -24,8 +24,6 @@ from entropic_substrate.ladder.capture.records.d1_telemetry_query import (
 )
 from entropic_substrate.ladder.capture.records.d1_telemetry_values import D1RunStatus
 
-pytestmark = pytest.mark.unit
-
 
 def _journal(root: Path) -> tuple[Path, bytes]:
     target = root / "runs" / "run.jsonl"

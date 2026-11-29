@@ -16,8 +16,6 @@ from entropic_substrate.ladder.gate.ladder_campaign import artifact_mapping
 from entropic_substrate.ladder.register.d1_config import load_d1_profile
 from entropic_substrate.ladder.register.ladder import CoarseSpec, Rung, RungSpec, Treatment
 
-pytestmark = pytest.mark.unit
-
 
 def write_artifact(root: Path, name: str, payload: bytes) -> ArtifactIdentity:
     (root / name).write_bytes(payload)

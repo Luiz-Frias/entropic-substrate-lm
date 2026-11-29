@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.trainer.checkpoint_envelope import (
     validate_d1_checkpoint,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _validate(state: object, case: CheckpointCase, *, resume: bool = False) -> object:
     return validate_d1_checkpoint(

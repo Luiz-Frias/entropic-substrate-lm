@@ -23,8 +23,6 @@ from entropic_substrate.ladder.register.d1_execution import (
     WeightDecayPolicy,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _protocol() -> D1ExecutionProtocol:
     return D1ExecutionProtocol(

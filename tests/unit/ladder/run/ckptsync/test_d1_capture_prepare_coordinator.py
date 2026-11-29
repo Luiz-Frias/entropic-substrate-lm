@@ -19,8 +19,6 @@ from entropic_substrate.ladder.run.ckptsync.d1_capture_prepare_coordinator impor
     D1PublishedCapturePreparation,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _coordinator(tmp_path: Path):  # type: ignore[no-untyped-def]
     campaign, _roster, source, finalized_repository, artifacts = _case(tmp_path / "campaign")

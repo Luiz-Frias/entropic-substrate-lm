@@ -27,8 +27,6 @@ from entropic_substrate.historical.e_series.train import (
 from entropic_substrate.kernel.runtime.config import configs_dir, resolve_experiment_config
 from helpers import tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 def test_seed_everything_is_reproducible() -> None:
     seed_everything(3)

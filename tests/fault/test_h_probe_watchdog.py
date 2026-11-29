@@ -25,8 +25,6 @@ from entropic_substrate.ladder.run.h_runpod_transport import (
     ProbeProviderError,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @dataclass
 class Provider:

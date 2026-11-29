@@ -53,7 +53,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     serialize_d1_trainer_request,
 )
 
-pytestmark = pytest.mark.unit
 _POD, _ATTEMPT = contract_fixtures.POD, contract_fixtures.ATTEMPT
 _json, _runtime_report = contract_fixtures.canonical_json, contract_fixtures.runtime_report
 _start_report, _request = contract_fixtures.start_report, contract_fixtures.trainer_request

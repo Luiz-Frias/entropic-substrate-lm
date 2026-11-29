@@ -71,8 +71,6 @@ from entropic_substrate.ladder.review.d1_machine_analysis_verification import (
     verify_d1_machine_analysis,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _find_spec_is_unresolvable(dotted: str) -> bool:
     """P13-FIND-SPEC-ARM (regime-independent): a retired module is

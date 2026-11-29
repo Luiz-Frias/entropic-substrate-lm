@@ -55,8 +55,6 @@ from member_table import MEMBERS, Member, module_files
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 
 # (file, source text of the target expression) -> why no static value exists.

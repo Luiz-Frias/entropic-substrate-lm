@@ -21,8 +21,6 @@ bootstrap = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(bootstrap)
 materialize_source = bootstrap.materialize_source
 
-pytestmark = pytest.mark.unit
-
 
 def bundle(
     root: Path, *, symlink: bool = False, missing_worker: bool = False

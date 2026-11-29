@@ -79,8 +79,6 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
     parse_resource_snapshot_line,
 )
 
-pytestmark = pytest.mark.unit
-
 _SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
 _SCANNED = (_SRC / "kernel", _SRC / "ladder" / "capture")
 _EXEMPT = frozenset({"ladder/capture/capture.py"})

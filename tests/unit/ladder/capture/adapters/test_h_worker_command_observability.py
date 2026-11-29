@@ -43,8 +43,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_contracts import
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 
 def test_successful_run_command_routes_committed_steps_through_a_jsonl_sink(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

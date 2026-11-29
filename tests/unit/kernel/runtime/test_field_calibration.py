@@ -63,8 +63,6 @@ from entropic_substrate.kernel.runtime.config import Config, ModelConfig
 from entropic_substrate.ladder.capture.reader.sinks import MlflowSink
 from helpers import assert_bitwise_equal, tiny_config, tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 
 def _field_model_config(**overrides: object) -> ModelConfig:
     defaults: dict[str, object] = {

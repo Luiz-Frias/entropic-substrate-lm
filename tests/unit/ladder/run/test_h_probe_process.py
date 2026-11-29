@@ -22,8 +22,6 @@ from entropic_substrate.ladder.run.provider.d1_command_runner import (
     BoundedSubprocessD1CommandRunner,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture(autouse=True)
 def importable_test_body(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -11,8 +11,6 @@ import torch
 from entropic_substrate.core.geometry.kappa import KAPPA_MAX, KAPPA_MIN
 from entropic_substrate.core.substrate.blocks import GatedKappaNorm, UnitNorm
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def layer() -> GatedKappaNorm:

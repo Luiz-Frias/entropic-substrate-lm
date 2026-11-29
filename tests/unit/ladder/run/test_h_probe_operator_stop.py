@@ -52,8 +52,6 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 # warmup=2, prediction steps=4, checkpoint/eval every 2 -- boundaries at
 # warmup step 2 (phase-final), prediction step 2 (mid-phase) and prediction
 # step 4 (final + complete).

@@ -19,8 +19,6 @@ from entropic_substrate.ladder.capture.capture import (
     write_prepared_corpus,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def corpus() -> PreparedCorpus:
     source = SourceDocument("doc", "  One. Next.\n", "fixture-v1")

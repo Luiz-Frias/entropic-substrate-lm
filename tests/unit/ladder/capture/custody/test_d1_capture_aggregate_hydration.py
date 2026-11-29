@@ -20,8 +20,6 @@ from entropic_substrate.ladder.capture.custody.d1_capture_aggregate_validation i
     build_d1_capture_aggregate,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _case(tmp_path: Path):
     tmp_path.mkdir(parents=True, exist_ok=True)

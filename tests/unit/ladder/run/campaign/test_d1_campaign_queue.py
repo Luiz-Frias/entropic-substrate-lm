@@ -53,8 +53,6 @@ from entropic_substrate.ladder.run.closure.d1_billing_finalization_values import
     D1BillingFinalization,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _design() -> D1RegisteredDesign:
     family = fixtures.family()

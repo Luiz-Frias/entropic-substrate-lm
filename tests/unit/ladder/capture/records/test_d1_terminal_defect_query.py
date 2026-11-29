@@ -25,8 +25,6 @@ from entropic_substrate.ladder.capture.records.d1_terminal_defect_query import (
     validate_d1_terminal_defect,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _journal(tmp_path: Path, *, mutation: str = "defect") -> tuple[Path, str]:
     logical_run_id = "d1-sg-s7"

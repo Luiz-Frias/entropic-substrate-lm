@@ -27,8 +27,6 @@ from suite_lock import (
     release,
 )
 
-pytestmark = pytest.mark.unit
-
 STARTED = datetime(2026, 10, 30, 16, 53, 33, tzinfo=UTC)
 NOW = datetime(2026, 10, 30, 16, 56, 52, tzinfo=UTC)
 EARLIER = STARTED - timedelta(minutes=5)

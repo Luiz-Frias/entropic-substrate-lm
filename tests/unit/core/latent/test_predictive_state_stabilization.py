@@ -12,8 +12,6 @@ from entropic_substrate.core.latent.stabilization import (
 from entropic_substrate.core.latent.state import LatentTrajectory
 from predictive_state_helpers import codec_identity
 
-pytestmark = pytest.mark.unit
-
 
 def _trajectory(values: torch.Tensor) -> LatentTrajectory:
     return LatentTrajectory(values=values, codec_identity=codec_identity())

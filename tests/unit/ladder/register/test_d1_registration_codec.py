@@ -17,8 +17,6 @@ from entropic_substrate.ladder.register.d1_registration_codec import (
     serialize_decision_contract,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_decision_contract_canonical_round_trip_preserves_every_emitted_field() -> None:
     original = decision_contract()

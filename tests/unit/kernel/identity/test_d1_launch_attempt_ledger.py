@@ -13,7 +13,6 @@ from entropic_substrate.ladder.register.d1_launch_attempts import (
     D1LaunchAttemptStatus,
 )
 
-pytestmark = pytest.mark.unit
 NOW = datetime(2026, 8, 24, 15, 0, tzinfo=UTC)
 
 

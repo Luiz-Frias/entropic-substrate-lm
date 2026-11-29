@@ -53,8 +53,6 @@ from entropic_substrate.ladder.register.d1_registered_design import (
     admit_d1_registered_design,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _design_and_contract():
     decision = contract(family(), seeds=(7,))

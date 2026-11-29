@@ -11,8 +11,6 @@ from tests.unit.core.sentence.test_sentence_execution import engine
 from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.run.journal import read_journal, write_journal
 
-pytestmark = pytest.mark.unit
-
 
 def test_journal_roundtrip_is_source_bound_and_does_not_change_model_rng(tmp_path: Path) -> None:
     run = engine(tmp_path)

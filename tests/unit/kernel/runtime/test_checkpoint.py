@@ -27,8 +27,6 @@ from entropic_substrate.kernel.runtime.checkpoint import (
 )
 from helpers import tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 def _kappa_trainer(tmp_path: Path) -> Trainer:
     cfg = tiny_config(tmp_path, block="ngpt", norm="ngpt_norm", attn_kernel="kappa")

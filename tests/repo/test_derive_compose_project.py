@@ -20,8 +20,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 SCRIPT = REPO_ROOT / "scripts" / "derive_compose_project.sh"
 

@@ -9,7 +9,6 @@ from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.run import native_verification
 from entropic_substrate.ladder.run.journal import read_json, write_json
 
-pytestmark = pytest.mark.unit
 REQUEST = ContentHash("sha256", "1" * 64)
 
 

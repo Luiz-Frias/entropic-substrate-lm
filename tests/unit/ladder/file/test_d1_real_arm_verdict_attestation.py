@@ -21,8 +21,6 @@ from entropic_substrate.ladder.review.d1_review_adjudication import (
     parse_d1_major_findings,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _AttestationProxy:
     def __init__(self, value: object) -> None:

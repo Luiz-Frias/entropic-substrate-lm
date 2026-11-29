@@ -31,8 +31,6 @@ from entropic_substrate.ladder.run.trainer.d1_training_step import (
     d1_learning_rate,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _runtime(
     arm: D1Arm = D1Arm.BOTH, *, amp: D1AmpPolicy | None = None

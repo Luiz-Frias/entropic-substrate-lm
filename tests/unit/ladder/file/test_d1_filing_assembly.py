@@ -18,7 +18,6 @@ from entropic_substrate.ladder.file.d1_filing_assembly import (
     assemble_d1_narrative,
 )
 
-pytestmark = pytest.mark.unit
 _MaterialTuple = tuple[D1FilingArtifactMaterial, ...]
 
 

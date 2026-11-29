@@ -18,8 +18,6 @@ from entropic_substrate.ladder.capture.capture import write_prepared_corpus
 from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.span_states import collect_span_states
 
-pytestmark = pytest.mark.unit
-
 
 def model(root: Path) -> SentenceExecution:
     source = root / "source"

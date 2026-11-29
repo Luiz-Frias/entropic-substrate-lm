@@ -8,8 +8,6 @@ import torch
 from entropic_substrate.core.sentence.codec import CodecSpec, NeuralSentenceCodec
 from entropic_substrate.core.sentence.law import LawSpec
 
-pytestmark = pytest.mark.unit
-
 
 def codec(mode: str = "magnitude") -> NeuralSentenceCodec:
     torch.manual_seed(42)

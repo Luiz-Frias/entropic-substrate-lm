@@ -7,8 +7,6 @@ import pytest
 
 from entropic_substrate.composition.entrypoints.cli import main
 
-pytestmark = pytest.mark.unit
-
 
 def test_d_probe_runs_real_tiny_and_emits_smoke_receipt(tmp_path: Path, capsys) -> None:
     assert (

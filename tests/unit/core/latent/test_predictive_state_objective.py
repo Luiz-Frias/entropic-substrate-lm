@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
 import torch
 
 from entropic_substrate.core.latent.objective import PredictiveObjectiveTerms
-
-pytestmark = pytest.mark.unit
 
 
 def test_predictive_objective_terms_keep_language_future_and_moments_separate() -> None:

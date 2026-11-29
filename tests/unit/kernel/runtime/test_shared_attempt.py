@@ -4,8 +4,6 @@ import pytest
 
 from entropic_substrate.kernel.runtime.shared_attempt import AttemptFlow
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize(
     "failure", [None, "prepare", "allocate", "start", "collect", "terminate", "bill", "finalize"]

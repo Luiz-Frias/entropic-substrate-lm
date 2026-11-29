@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import cast
 
-import pytest
-
 from d1_checkpoint_fixtures import build_checkpoint, checkpoint_case, checkpoint_state
 from entropic_substrate.ladder.capture.resource.resource_ledger_codec import (
     resource_ledger_state_to_mapping,
@@ -15,8 +13,6 @@ from entropic_substrate.ladder.run.trainer.checkpoint_values import (
     D1_CHECKPOINT_KIND,
     D1_CHECKPOINT_SCHEMA_VERSION,
 )
-
-pytestmark = pytest.mark.unit
 
 
 def test_builder_captures_typed_evidence_manifests_and_exact_identity() -> None:

@@ -22,12 +22,9 @@ import re
 from typing import Any
 
 import jsonschema
-import pytest
 import yaml
 
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 SCHEMA_PATH = repo_paths.TESTS_ROOT / "fixtures" / "coderabbit-schema.v2.json"

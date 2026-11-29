@@ -56,8 +56,6 @@ from entropic_substrate.ladder.run.closure.d1_finalized_cell_custody import (
 )
 from entropic_substrate.ladder.run.transport.d1_trainer_handoff import D1FreshRunCompletion
 
-pytestmark = pytest.mark.unit
-
 
 class _FinalizedCase(NamedTuple):
     intent: D1OperatorLaunchIntent

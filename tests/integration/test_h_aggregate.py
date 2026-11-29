@@ -205,7 +205,6 @@ def _two_arms(tmp_path: Path) -> tuple[list[HRun], dict[str, str]]:
 
 
 # ------------------------------------------------------------------ unit: the happy path
-@pytest.mark.unit
 class TestPairedAggregate:
     def test_one_summary_per_labelled_arm_and_values_stay_with_their_label(
         self, tmp_path: Path
@@ -382,7 +381,6 @@ class TestPairedAggregate:
 
 
 # ------------------------------------------------------------------ unit: arm labels
-@pytest.mark.unit
 class TestArmLabels:
     def test_a_valid_pair_parses_with_the_full_identity(self) -> None:
         assert parse_arm_labels([f"{IDENTITY_A}=magnitude"]) == {IDENTITY_A: "magnitude"}
@@ -499,7 +497,6 @@ def _non_object_example(rows: list[dict[str, Any]]) -> None:
     _first_evaluation(rows)["examples"] = ["not an object"]
 
 
-@pytest.mark.unit
 class TestInadmissibleTelemetryRaises:
     """Each case is one distinct way an H file can be inadmissible; none may return a value."""
 
@@ -782,7 +779,6 @@ def _gap_entry(rows: list[dict[str, Any]], **changes: Any) -> None:
     _first_evaluation(rows)["examples"][0]["by_sample_count"]["2"][1] = entry
 
 
-@pytest.mark.unit
 class TestZeroImportanceMassGapEntries:
     def test_a_gap_entry_loads_and_is_counted_on_its_global_step(self, tmp_path: Path) -> None:
         run = load_h_run(*write_h_run(tmp_path, mutate_metrics=_gap_entry))
@@ -814,7 +810,6 @@ _ANALYZE = Path(h_aggregate.__file__).parent
 _H_MODULES = ("h_aggregate.py", "h_charts.py", "h_report.py", "h_attach.py")
 
 
-@pytest.mark.unit
 class TestModuleContracts:
     @pytest.mark.parametrize("name", _H_MODULES)
     def test_no_print_no_composition_import_no_private_cross_import(self, name: str) -> None:
@@ -877,7 +872,6 @@ def _recipient_run(directory: Path, **kwargs: Any) -> tuple[Path, Path]:
     )
 
 
-@pytest.mark.unit
 class TestCodecHandoffRecipient:
     """D12 (FOR-1692): a recipient is admitted only with hand-off evidence."""
 
@@ -1094,7 +1088,6 @@ def write_stopped_run(directory: Path, **kwargs: Any) -> tuple[Path, Path]:
     )
 
 
-@pytest.mark.unit
 class TestScientificallyStoppedStream:
     @pytest.mark.parametrize("committed", [0, 1])
     def test_a_donor_stopped_in_its_warmup_loads_on_the_default_path(
@@ -1279,7 +1272,6 @@ class TestScientificallyStoppedStream:
             load_h_run(*paths, handoff=_evidence())
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("failing_call", [1, 2])
 def test_the_real_worker_emits_the_scientific_stop_the_loader_keys_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing_call: int

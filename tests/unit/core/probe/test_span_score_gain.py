@@ -18,8 +18,6 @@ from entropic_substrate.core.probe.score_gain import (
     summarize_span_gains,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def pair() -> SpanScoreGain:
     binding = ScoreBinding("checkpoint", "probe", "codec", "heldout", "document")

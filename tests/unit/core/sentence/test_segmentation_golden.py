@@ -30,8 +30,6 @@ from entropic_substrate.core.sentence.segmentation import (
 )
 from sentence_corpus_fixtures import corpus
 
-pytestmark = pytest.mark.unit
-
 GOLDEN_PATH = repo_paths.TESTS_ROOT / "fixtures" / "segmentation_golden.json"
 INVALID = "segmenter produced invalid, altered, or overlapping spans"
 OMITTED = "segmenter omitted non-whitespace source text"

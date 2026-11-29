@@ -45,8 +45,6 @@ from entropic_substrate.ladder.run.admission import (
 )
 from entropic_substrate.ladder.run.run_authority import RunAuthority
 
-pytestmark = pytest.mark.unit
-
 GUARDS = (
     "host_watchdog_tiny_only",
     "host_watchdog_budgeted",

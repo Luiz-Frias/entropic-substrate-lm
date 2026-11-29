@@ -9,8 +9,6 @@ from entropic_substrate.kernel.identity.d1_primitives import D1Arm
 from entropic_substrate.kernel.runtime.config import configs_dir
 from entropic_substrate.ladder.register.d1_config import load_d1_profile
 
-pytestmark = pytest.mark.unit
-
 
 def test_cpu_tiny_cannot_silently_select_an_accelerator(tmp_path) -> None:
     payload = yaml.safe_load((configs_dir() / "d1-tiny.yaml").read_text())

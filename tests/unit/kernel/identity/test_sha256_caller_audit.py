@@ -63,8 +63,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _MODULE_DOTTED = "entropic_substrate.kernel.identity.d1_primitives"
 _OLD_NAME = "require_sha256"
 _NEW_NAME = "require_sha256_hex_any_case"

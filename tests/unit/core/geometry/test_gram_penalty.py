@@ -41,8 +41,6 @@ from entropic_substrate.kernel.runtime.config import Config
 from entropic_substrate.ladder.capture.reader.sinks import MlflowSink
 from helpers import tiny_config
 
-pytestmark = pytest.mark.unit
-
 
 # ------------------------------------------------------------- geometry/gram
 def test_normalized_gram_diagonal_is_unit_and_symmetric() -> None:

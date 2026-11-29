@@ -25,14 +25,11 @@ from configparser import ConfigParser
 import dead_code_report
 import logger_smoke
 import member_table
-import pytest
 import ship_scope
 import suite_stages as stages
 import yaml
 
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 REPO_ROOT = repo_paths.REPO_ROOT
 

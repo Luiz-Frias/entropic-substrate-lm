@@ -19,8 +19,6 @@ from entropic_substrate.ladder.analyze.ladder_analysis import (
 from entropic_substrate.ladder.capture.records.d1_journal_values import JournalEventKind
 from entropic_substrate.ladder.capture.records.d1_telemetry_values import D1TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 
 def test_d1_adapter_uses_authoritative_reader_and_actual_persisted_class(tmp_path: Path) -> None:
     path = tmp_path / "d1.jsonl"

@@ -11,12 +11,9 @@ from __future__ import annotations
 import re
 import tomllib
 
-import pytest
 from setuptools import find_packages
 
 import repo_paths
-
-pytestmark = pytest.mark.unit
 
 _REPO_ROOT = repo_paths.REPO_ROOT
 _SRC = _REPO_ROOT / "src"

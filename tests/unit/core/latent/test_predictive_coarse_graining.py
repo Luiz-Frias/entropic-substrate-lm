@@ -12,7 +12,6 @@ from entropic_substrate.core.latent.coarse_graining import (
     CoarseGrainingResult,
 )
 
-pytestmark = pytest.mark.unit
 MODES = ("identity", "fixed", "learned", "always", "never", "random", "fixed_duration")
 
 

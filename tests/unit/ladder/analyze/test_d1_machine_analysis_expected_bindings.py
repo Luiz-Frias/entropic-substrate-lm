@@ -52,8 +52,6 @@ from entropic_substrate.ladder.review.d1_machine_analysis_binding import (
     bind_d1_machine_analysis_contract,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _binding_case(tmp_path: Path, *, nonpassing_arm: D1Arm | None = None):
     manifest, evidence, old_design, base, aggregate = input_case(tmp_path)

@@ -16,8 +16,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 
 def test_root_is_the_directory_holding_the_project_markers() -> None:
     root = repo_paths.REPO_ROOT

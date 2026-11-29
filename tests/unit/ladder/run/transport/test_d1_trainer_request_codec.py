@@ -34,8 +34,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     serialize_d1_trainer_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _fresh() -> tuple[D1FreshTrainerRequest, tuple[object, ...]]:
     catalog = launch.profiles()

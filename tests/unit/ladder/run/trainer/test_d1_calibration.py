@@ -11,8 +11,6 @@ from entropic_substrate.core.corpus.batching import SequenceSampler, TokenSplit
 from entropic_substrate.kernel.identity.d1_primitives import D1Arm, canonical_digest
 from entropic_substrate.ladder.run.trainer.d1_calibration import D1BaselineCalibrator
 
-pytestmark = pytest.mark.unit
-
 
 def _split() -> TokenSplit:
     return TokenSplit(np.arange(1024, dtype=np.int32) % 11)

@@ -20,8 +20,6 @@ from entropic_substrate.ladder.capture.resource.resource_meter_strategy import (
 )
 from entropic_substrate.ladder.capture.resource.resource_work import CostReading
 
-pytestmark = pytest.mark.unit
-
 
 class _Timer:
     def __init__(self, *seconds: float) -> None:

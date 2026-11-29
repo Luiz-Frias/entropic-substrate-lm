@@ -15,8 +15,6 @@ from entropic_substrate.ladder.review.d1_blind_aliases import (
     prepare_d1_blind_aliases,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _DeterministicCrypto:
     """Contract fake whose draws exercise every Fisher-Yates exchange."""

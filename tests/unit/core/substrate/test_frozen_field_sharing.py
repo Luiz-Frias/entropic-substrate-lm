@@ -38,8 +38,6 @@ from entropic_substrate.core.substrate.fisher import semi_orthogonal_lift
 from entropic_substrate.kernel.runtime.checkpoint import CHECKPOINT_FORMAT_VERSION
 from helpers import assert_bitwise_equal, tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 
 def _field_cfg(**overrides: object):
     """A tiny FIELD-arm ModelConfig (the E1.5c axis plus shrunk widths)."""

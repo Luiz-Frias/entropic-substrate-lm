@@ -44,8 +44,6 @@ from entropic_substrate.kernel.runtime.config import (
 )
 from helpers import tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 _REPO_ROOT = repo_paths.REPO_ROOT
 
 

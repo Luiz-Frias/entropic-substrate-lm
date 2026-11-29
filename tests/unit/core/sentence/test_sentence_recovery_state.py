@@ -17,8 +17,6 @@ from entropic_substrate.core.sentence.recovery_state import (
 )
 from entropic_substrate.core.sentence.rollout import advance_rollout, begin_rollout
 
-pytestmark = pytest.mark.unit
-
 
 def test_rng_payload_replays_torch_sampling_without_sharing_mutable_storage() -> None:
     torch.manual_seed(12)

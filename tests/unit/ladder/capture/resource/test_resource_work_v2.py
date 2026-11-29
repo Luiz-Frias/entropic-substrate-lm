@@ -21,8 +21,6 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
     resource_snapshot_to_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _scalar(value: float, evidence: EvidenceClass, method: ReadingMethod) -> ScalarReading:
     return ScalarReading(value=value, evidence_class=evidence, method=method)

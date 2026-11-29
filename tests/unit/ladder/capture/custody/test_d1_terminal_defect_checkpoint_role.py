@@ -26,8 +26,6 @@ from entropic_substrate.ladder.capture.reader.d1_numerical_defect import (
 from entropic_substrate.ladder.capture.records.d1_journal import read_journal
 from entropic_substrate.ladder.capture.records.d1_journal_values import JournalEventKind
 
-pytestmark = pytest.mark.unit
-
 
 def _receipt_case(tmp_path: Path):
     roster, complete, defects, attempts, root = heterogeneous_family(tmp_path)

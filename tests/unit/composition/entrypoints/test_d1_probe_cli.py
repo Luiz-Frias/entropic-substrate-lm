@@ -6,8 +6,6 @@ from tests.unit.composition.wiring.test_d1_trainer_cli_services import _manifest
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.composition.wiring.d1_cli import D1CliExitCode
 
-pytestmark = pytest.mark.unit
-
 
 def test_d1_probe_dispatches_the_real_existing_trainer(tmp_path, monkeypatch, capsys) -> None:
     manifest, request = _manifest(tmp_path)

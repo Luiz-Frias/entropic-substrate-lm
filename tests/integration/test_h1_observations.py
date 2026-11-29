@@ -338,7 +338,6 @@ def inputs_for(observations: Sequence[H1BlockObservation], **kwargs: Any) -> H1P
 
 
 # ------------------------------------------------------------------------ the endpoint
-@pytest.mark.unit
 class TestEndpoint:
     def test_endpoint_is_the_mean_of_the_last_five_evaluations(self, tmp_path: Path) -> None:
         # six evaluations: the first and the last differ from the window mean, so neither
@@ -434,7 +433,6 @@ class TestEndpoint:
 
 
 # ------------------------------------------------------------------------------ exposure
-@pytest.mark.unit
 class TestExposure:
     def test_evaluation_exposure_is_the_inclusive_prediction_prefix(self, tmp_path: Path) -> None:
         run = load_h_run(
@@ -627,7 +625,6 @@ class TestExposure:
 
 
 # --------------------------------------------------------------------------- the ESS gate
-@pytest.mark.unit
 class TestEssGate:
     def test_a_median_below_the_threshold_excludes_even_when_the_mean_passes(
         self, tmp_path: Path
@@ -704,7 +701,6 @@ class TestEssGate:
         assert inputs_for(observations, ess_threshold=0.1).admitted_seeds == (101,)
 
 
-@pytest.mark.unit
 class TestSecondSweepPins:
     """Pins for guards and report texts a second mutation sweep found unpinned."""
 
@@ -810,7 +806,6 @@ class TestSecondSweepPins:
 
 
 # ------------------------------------------------------------------ whole-block exclusion
-@pytest.mark.unit
 class TestGapRows:
     """A ``zero_importance_weight_mass`` gap row at the selected k inside the endpoint window
     would make the window reduction a mean over the finite rows only. D1 parity: such a gap
@@ -863,7 +858,6 @@ class TestGapRows:
         assert exclusion.cells == (LABELS[1],)
 
 
-@pytest.mark.unit
 class TestPinnedGuards:
     """Guard-teeth pins: each test goes RED when the named guard is removed or inverted."""
 
@@ -1051,7 +1045,6 @@ class TestPinnedGuards:
         assert exclusion.cells == (LABELS[0],)
 
 
-@pytest.mark.unit
 class TestMutationSurvivorPins:
     """Pins for guards that survived a mutation sweep of the adapter with no failing test."""
 
@@ -1207,7 +1200,6 @@ class TestMutationSurvivorPins:
         )
 
 
-@pytest.mark.unit
 class TestWholeBlockExclusion:
     def test_a_bad_cell_drops_the_whole_block_from_all_three_contrasts(
         self, tmp_path: Path
@@ -1287,7 +1279,6 @@ class TestWholeBlockExclusion:
 
 
 # ------------------------------------------------------------------------ binding defects
-@pytest.mark.unit
 class TestBinding:
     def test_a_profile_identity_that_differs_from_the_capture_raises(self, tmp_path: Path) -> None:
         capture = build_block(tmp_path, 101, standard_specs(0))
@@ -1363,7 +1354,6 @@ def build_recipient_block(root: Path, seed: int, specs: Sequence[CellSpec]) -> H
     return H1BlockCapture(block, cells)
 
 
-@pytest.mark.unit
 class TestHandoffRecipients:
     def test_a_recipient_block_observes_exactly_as_the_independent_block(
         self, tmp_path: Path
@@ -1399,7 +1389,6 @@ class TestHandoffRecipients:
         ]
 
 
-@pytest.mark.unit
 class TestCrossCallFamily:
     """FOR-1711 (reviewer 4427838782): the family checks bind ``pilot_inputs``, not only one
     ``observe_h1_blocks`` call. Each pin feeds the SAME blocks through two calls and
@@ -1472,7 +1461,6 @@ class TestCrossCallFamily:
 
 
 # ------------------------------------------------------------------------ the contrasts
-@pytest.mark.unit
 class TestContrasts:
     def test_contrast_values_match_hand_computation_and_signs(self, tmp_path: Path) -> None:
         # mm=-2.5, sm=-2.0, ms=-2.25, ss=-1.5 with a flat window (every evaluation equal)
@@ -1557,7 +1545,6 @@ class TestContrasts:
 
 
 # ------------------------------------------------------------------------ the sensitivity
-@pytest.mark.unit
 class TestThresholdSweep:
     THRESHOLDS = (0.10, 0.15, 0.25, 0.35, 0.50)
 
@@ -1613,7 +1600,6 @@ class TestThresholdSweep:
 
 
 # ----------------------------------------------------------------------------- sizing
-@pytest.mark.unit
 class TestSizing:
     def test_plan_seed_count_plans_n_from_the_synthetic_eight_block_pilot(
         self, tmp_path: Path
@@ -1685,7 +1671,6 @@ class TestSizing:
 
 
 # ------------------------------------------------------------------------- module contract
-@pytest.mark.unit
 class TestFollowUpPins:
     """Round-C pins: one projection regime per pilot call, absence kept absent, full-tuple
     window schedules, and the endpoint-less cell keeping its window."""
@@ -1833,7 +1818,6 @@ def _result_instances(root: Path) -> dict[type, object]:
     }
 
 
-@pytest.mark.unit
 class TestRoundFivePins:
     """Round-5 adversarial review: guards whose mutants survived the suite (test-only fix)."""
 
@@ -1985,7 +1969,6 @@ class TestRoundFivePins:
             inputs_for([replace(observation, exposure=None)])
 
 
-@pytest.mark.unit
 class TestModuleContract:
     def test_the_module_is_pure(self) -> None:
         _, tree = module_source()

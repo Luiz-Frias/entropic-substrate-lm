@@ -16,8 +16,6 @@ import pytest
 
 import repo_paths
 
-pytestmark = pytest.mark.unit
-
 _SPEC = importlib.util.spec_from_file_location(
     "blind_review_cloud",
     repo_paths.REPO_ROOT / "scripts" / "blind_review_cloud.py",

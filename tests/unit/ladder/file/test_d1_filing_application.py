@@ -31,8 +31,6 @@ from entropic_substrate.ladder.file.d1_filing_application import (
 from entropic_substrate.ladder.file.d1_filing_graph import verify_d1_filing
 from entropic_substrate.ladder.file.d1_filing_receipts import D1FilingRevisions
 
-pytestmark = pytest.mark.unit
-
 
 def _paths() -> D1FilingArtifactPaths:
     return D1FilingArtifactPaths(

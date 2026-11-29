@@ -7,8 +7,6 @@ import torch
 
 from entropic_substrate.core.sentence.spine import SentenceSpine, SpineSpec
 
-pytestmark = pytest.mark.unit
-
 
 def spine(carrier: str = "sphere") -> SentenceSpine:
     torch.manual_seed(42)

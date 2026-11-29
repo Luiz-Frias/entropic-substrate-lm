@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_handoff import (
     capture_d1_trainer_termination,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _states():
     plan = micro_plan(D1Arm.BOTH)

@@ -22,8 +22,6 @@ from tests.unit.core.sentence.test_sentence_execution import engine
 from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtractor
 from entropic_substrate.ladder.run.runner import run_probe_training
 
-pytestmark = pytest.mark.unit
-
 LIMIT = 10_000_000
 
 

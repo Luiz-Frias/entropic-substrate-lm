@@ -29,8 +29,6 @@ from entropic_substrate.ladder.run.worker_request import (
     parse_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _reencode(row: dict[str, object]) -> bytes:
     return json.dumps(row, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()

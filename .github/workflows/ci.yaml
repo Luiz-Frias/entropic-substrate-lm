@@ -95,7 +95,7 @@ jobs:
           free -m
           uv run --no-sync python -c "import os, psutil; print('physical', psutil.cpu_count(logical=False), 'logical', os.cpu_count(), 'affinity', len(os.sched_getaffinity(0)))"
 
-      - name: Unit tests (pytest -m unit, CPU only)
+      - name: Hermetic tests (stage table `check`, CPU only)
         env:
           ENTROPIC_SUBSTRATE_DEVICE: cpu
           # Reach the subprocess children tests spawn (cold-import, command
@@ -122,7 +122,15 @@ jobs:
         # 36490753188) measured within 20 s of loadfile (runs 36490748461,
         # 36490755242) on the same tree, hosts not recorded. Full ledger:
         # the FOR-1618 PR body.
-        run: uv run --no-sync pytest -m unit -q --maxfail=1 --disable-warnings -n logical --dist loadfile --durations=60 --durations-min=1.0
+        # CHANGED 2026-11-28 (operator approval in the M1 session, plan row
+        # D23): this step ran `pytest -m unit ...` with the flags spelled out.
+        # The `unit` marker is gone (the folder says the kind), so the step
+        # runs the stage table's `check` stage: every tier folder, minus
+        # tests marked `integration`. -q, --maxfail=1, --disable-warnings and
+        # --dist loadfile now come from scripts/suite_stages.py; `-n logical`
+        # here replaces its `-n auto`. The timings above were measured on the
+        # old command and are unmeasured for this one.
+        run: uv run --no-sync python scripts/suite_stages.py run check -- -n logical --durations=60 --durations-min=1.0
 
       # Teeth for tests/repo/test_subprocess_env_hygiene.py at the regime that bit:
       # a test that re-syncs .venv from uv.lock swaps the CPU wheel above for

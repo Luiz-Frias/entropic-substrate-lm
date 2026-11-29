@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.trainer.d1_trainer_runtime import (
     create_d1_resource_ledger,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _origin() -> D1TrainerWallOrigin:
     return D1TrainerWallOrigin(started_at=STARTED_AT, monotonic_ns=ORIGIN_NS)

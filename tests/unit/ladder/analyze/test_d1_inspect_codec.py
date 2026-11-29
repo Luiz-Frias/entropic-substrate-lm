@@ -30,8 +30,6 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
     resource_snapshot_to_mapping,
 )
 
-pytestmark = pytest.mark.unit
-
 _VECTOR_FIELDS = {
     "predicted_covariance_eigenvalues",
     "predicted_mean",

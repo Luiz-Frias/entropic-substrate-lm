@@ -17,8 +17,6 @@ from entropic_substrate.ladder.run.trace_capture import (
     read_model_trace,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.slow
 @pytest.mark.parametrize("version", [1, 2])

@@ -31,8 +31,6 @@ import pytest
 import repo_paths
 import suite_plugin
 
-pytestmark = pytest.mark.unit
-
 REPO_ROOT = repo_paths.REPO_ROOT
 CONFTEST = repo_paths.TESTS_ROOT / "conftest.py"
 PLUGIN = repo_paths.TESTS_ROOT / "suite_plugin.py"

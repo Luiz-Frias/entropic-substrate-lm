@@ -19,8 +19,6 @@ from entropic_substrate.ladder.analyze.h_aggregate import CodecHandoffEvidence, 
 from entropic_substrate.ladder.analyze.h_resumed_run import load_h_resumed_run
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 
-pytestmark = pytest.mark.unit
-
 
 def evidence(
     recipient: str = IDENTITY_A, warmup: int = 2, donor: str = IDENTITY_B

@@ -25,8 +25,6 @@ from entropic_substrate.ladder.analyze.d1_inspect_request import (
 )
 from entropic_substrate.ladder.capture.records.d1_telemetry_values import D1RunStatus
 
-pytestmark = pytest.mark.unit
-
 
 def _journal(path: Path, *, partial: bool = False) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)

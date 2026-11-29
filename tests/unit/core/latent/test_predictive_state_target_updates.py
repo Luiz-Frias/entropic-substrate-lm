@@ -20,8 +20,6 @@ from entropic_substrate.core.latent.target_updates import (
 )
 from predictive_state_helpers import CompositeTargetBranch, model_config
 
-pytestmark = pytest.mark.unit
-
 
 def test_online_target_update_preserves_target_gradient_path() -> None:
     target_branch, source, policy = (

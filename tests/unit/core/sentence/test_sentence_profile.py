@@ -13,8 +13,6 @@ from entropic_substrate.core.sentence.profile import HProfile, OptimizationSpec,
 from entropic_substrate.core.sentence.records import content_identity
 from entropic_substrate.core.sentence.spine import SpineSpec
 
-pytestmark = pytest.mark.unit
-
 
 def profile() -> HProfile:
     return HProfile(

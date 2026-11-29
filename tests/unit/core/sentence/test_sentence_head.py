@@ -10,8 +10,6 @@ from entropic_substrate.core.sentence.head import SentenceLawHead
 from entropic_substrate.core.sentence.law import LawSpec
 from entropic_substrate.core.sentence.numerics import UndefinedDirection
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("mode", ["sphere", "magnitude"])
 def test_head_parameters_and_features_describe_the_same_effective_law(mode: str) -> None:

@@ -15,8 +15,6 @@ from entropic_substrate.ladder.register.h_preservation import (
     h1_exposure_bytes,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def profiles() -> tuple[HProfile, ...]:
     base = profile()

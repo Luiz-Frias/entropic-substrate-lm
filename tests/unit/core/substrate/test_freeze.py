@@ -44,8 +44,6 @@ from entropic_substrate.core.substrate.backbone import build_model
 from entropic_substrate.historical.e_series.train import Trainer
 from helpers import assert_bitwise_equal, tiny_config, tiny_model_config
 
-pytestmark = pytest.mark.unit
-
 
 # --------------------------------------------------------- _init_embeddings
 @pytest.mark.parametrize("freeze", ["none", "input", "output", "both"])

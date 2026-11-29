@@ -26,8 +26,6 @@ from entropic_substrate.ladder.file.d1_filing_graph import verify_d1_filing
 from entropic_substrate.ladder.file.d1_filing_receipts import D1FilingRevisions
 from entropic_substrate.ladder.review.d1_review_adjudication import D1_NO_MAJOR_OUTCOME
 
-pytestmark = pytest.mark.unit
-
 
 def test_golden_scientific_flywheel_files_registered_evidence_and_derives_gate(
     tmp_path: Path,

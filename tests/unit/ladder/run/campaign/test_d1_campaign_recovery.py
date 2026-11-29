@@ -38,8 +38,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_recovery import (
 )
 from entropic_substrate.ladder.run.campaign.d1_operator_values import D1OperatorLaunchIntent
 
-pytestmark = pytest.mark.unit
-
 
 def _attempt(intent: D1OperatorLaunchIntent) -> D1LaunchAttemptIdentity:
     plan = intent.plan

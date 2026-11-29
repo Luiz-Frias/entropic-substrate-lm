@@ -24,8 +24,6 @@ from entropic_substrate.ladder.run.trainer.d1_evaluation import (
     D1Evaluator,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _system(*, amp: D1AmpPolicy = D1AmpPolicy.OFF) -> D1PredictiveSystem:
     template = runtime_family()

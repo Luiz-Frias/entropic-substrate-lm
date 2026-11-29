@@ -55,8 +55,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
     verify_d1_trainer_request_runtime,
 )
 
-pytestmark = pytest.mark.unit
-
 _POD = "pod-worker-123"
 _ATTEMPT = "a" * 64
 _PROCESS = "trainer-process-123"

@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_contracts import
     D1TrainerMailboxObjectRead,
 )
 
-pytestmark = pytest.mark.unit
-
 _LOGICAL = "d1-confirmatory-both-s101"
 _RUN_DIGEST = "1" * 64
 _TRACKED = f"results/d1-run-{_RUN_DIGEST}"

@@ -18,8 +18,6 @@ from entropic_substrate.core.latent.target_values import FutureTarget
 from entropic_substrate.core.observation.contracts import CodecIdentity
 from predictive_state_helpers import codec_identity, fit_mean_baseline
 
-pytestmark = pytest.mark.unit
-
 
 def test_diagonal_gaussian_future_law_uses_nonlinear_mean_and_full_unit_variance_nll() -> None:
     law = DiagonalGaussianFutureLaw(latent_width=2, hidden_width=5)

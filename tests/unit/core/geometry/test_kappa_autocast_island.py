@@ -29,12 +29,9 @@ reports a dtype arm as SI-1 teeth.
 
 from __future__ import annotations
 
-import pytest
 import torch
 
 from entropic_substrate.core.geometry import kappa as kappa_module
-
-pytestmark = pytest.mark.unit
 
 
 def test_dist_k_from_cos_island_disables_autocast_before_calling_inner() -> None:

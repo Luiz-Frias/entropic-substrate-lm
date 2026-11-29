@@ -13,8 +13,6 @@ from entropic_substrate.core.latent.stabilization import (
 )
 from predictive_state_helpers import codec_identity
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("nonfinite", [float("nan"), float("inf"), float("-inf")])
 def test_future_law_refuses_nonfinite_means(nonfinite: float) -> None:

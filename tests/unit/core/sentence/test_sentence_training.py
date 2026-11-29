@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.training import (
     sentence_roles,
 )
 
-pytestmark = pytest.mark.unit
-
 
 class _Codec(nn.Module):
     def __init__(self, encoder: Sequence[nn.Parameter], decoder: Sequence[nn.Parameter]) -> None:

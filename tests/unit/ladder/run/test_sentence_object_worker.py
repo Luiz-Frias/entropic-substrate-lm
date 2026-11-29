@@ -20,8 +20,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_mailbox_contracts import
 from entropic_substrate.ladder.run.worker_snapshot import materialize_worker_snapshot
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 
 def test_completion_marker_follows_verified_outputs_and_recovers_externally(tmp_path: Path) -> None:
     request, inputs = prepared(tmp_path)

@@ -34,8 +34,6 @@ from entropic_substrate.core.sentence.model import SentencePredictor
 from entropic_substrate.core.sentence.numerics import InterfaceMode
 from entropic_substrate.core.sentence.spine import CarrierBlock, SentenceSpine, SpineSpec
 
-pytestmark = pytest.mark.unit
-
 UNIT_TOL = 1e-4  # a norm is "1" iff it is within this of 1; sphere paths hold to ~1e-7
 # A magnitude sentence norm is "constant" iff its relative spread is within this: a clean
 # magnitude arm measures 0.2865, an RMS-pinned one 9.7e-08 (probed).

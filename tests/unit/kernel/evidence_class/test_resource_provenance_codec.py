@@ -34,8 +34,6 @@ from entropic_substrate.kernel.evidence_class.resource_provenance_codec import (
 )
 from entropic_substrate.kernel.identity.d1_primitives import EvidenceClass
 
-pytestmark = pytest.mark.unit
-
 
 def _start(segment: int = 0) -> RunStartProvenance:
     logical = "d1-both-seed-7"

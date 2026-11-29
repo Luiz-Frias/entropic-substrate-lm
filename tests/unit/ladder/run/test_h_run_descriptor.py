@@ -47,8 +47,6 @@ from entropic_substrate.ladder.run.run_authority import RunAuthority
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
 
-pytestmark = pytest.mark.unit
-
 # Golden value for profile() (tests/unit/core/sentence/test_sentence_profile.py) so a silent change of the
 # serialization, which would split every seed group across image builds, is a RED test.
 # RE-PINNED 2026-10-20 (FOR-1664 door A (ii), DN-1664-GOLDEN): a15d83dd37e6 -> f56a5ac2049d.

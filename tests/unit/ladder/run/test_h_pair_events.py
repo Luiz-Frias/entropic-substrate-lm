@@ -24,8 +24,6 @@ from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _Ob
 from entropic_substrate.ladder.run.h_probe_events import read_probe_event
 from entropic_substrate.ladder.run.worker_request import PairProbeRequest
 
-pytestmark = pytest.mark.unit
-
 MAX = 10_000_000
 World = tuple[PairProbeRequest, dict[str, bytes]]
 

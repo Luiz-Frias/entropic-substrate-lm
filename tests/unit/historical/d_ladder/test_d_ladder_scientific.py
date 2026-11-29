@@ -22,8 +22,6 @@ from entropic_substrate.ladder.run.resource.d1_resource_activation import (
 )
 from ladder_campaign_fixtures import authorization
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_registered_pilot_records_step_zero_terminal_and_cumulative_work(

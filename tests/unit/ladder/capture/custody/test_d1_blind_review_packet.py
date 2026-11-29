@@ -65,8 +65,6 @@ from entropic_substrate.ladder.review.d1_review_packet import (
     validate_d1_packet_blindness,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _roster_rows(manifest: dict[str, object], lane: str) -> list[dict[str, object]]:
     roster = cast(dict[str, object], manifest["capture_roster"])

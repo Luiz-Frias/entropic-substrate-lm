@@ -21,8 +21,6 @@ from entropic_substrate.ladder.run.transport.d1_trainer_s3_object_adapter import
     D1TrainerS3ObjectError,
 )
 
-pytestmark = pytest.mark.unit
-
 _BUCKET = "network-volume-123"
 _KEY = "d1-mailbox/v1/pod/a/artifact.json"
 _PAYLOAD = b'{"artifact":"canonical"}'

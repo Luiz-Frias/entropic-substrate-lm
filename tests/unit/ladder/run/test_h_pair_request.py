@@ -44,8 +44,6 @@ from entropic_substrate.ladder.run.worker_request import (
     parse_probe_request,
 )
 
-pytestmark = pytest.mark.unit
-
 BLOCK = "b" * 64
 LIMITS = TransferLimits(10_000_000, 400_000_000, 500)
 # lags (2, 4): the fixture corpus (30 three-sentence documents) has no lag-64 span population

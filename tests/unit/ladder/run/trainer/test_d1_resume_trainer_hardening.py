@@ -23,8 +23,6 @@ from entropic_substrate.ladder.run.trainer.d1_resume_trainer import (
     run_d1_resume,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_failed_attempt_appends_one_trainer_aborted_and_returns_typed_handoff(
     tmp_path: Path,

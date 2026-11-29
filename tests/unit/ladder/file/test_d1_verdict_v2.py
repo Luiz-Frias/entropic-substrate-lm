@@ -36,8 +36,6 @@ from entropic_substrate.ladder.file.d1_filing import canonical_machine_verdict_b
 from entropic_substrate.ladder.file.d1_real_arm_verdict import _contrast_decision
 from entropic_substrate.ladder.file.d1_validator import ValidatedD1Verdict
 
-pytestmark = pytest.mark.unit
-
 
 def _validated(payload: dict[str, object]) -> ValidatedD1Verdict:
     return ValidatedD1Verdict.from_mapping(payload, decision_contract=decision_contract())

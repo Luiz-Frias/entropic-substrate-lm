@@ -27,8 +27,6 @@ from entropic_substrate.ladder.run.worker import (
 )
 from entropic_substrate.ladder.run.worker.h_probe_host_log import emit
 
-pytestmark = pytest.mark.unit
-
 PKG = Path(entropic_substrate.__file__).resolve().parent
 WORKER_DIR = PKG / "ladder/run/worker"
 MONITOR = PKG / "composition/entrypoints/h_wave_monitor.py"

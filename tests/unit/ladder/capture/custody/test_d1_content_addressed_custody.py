@@ -14,8 +14,6 @@ from entropic_substrate.ladder.capture.custody.d1_content_addressed_custody impo
     D1ContentAddressedCustodyStore,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_store_publishes_reads_and_reuses_exact_bytes(tmp_path: Path) -> None:
     root = tmp_path / "custody"

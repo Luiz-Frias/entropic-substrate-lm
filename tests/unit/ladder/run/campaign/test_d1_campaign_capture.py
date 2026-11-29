@@ -36,8 +36,6 @@ from entropic_substrate.ladder.run.campaign.d1_campaign_capture import (
     D1PreparedCampaignCapture,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def _completed(tmp_path: Path):
     design, intents, starts = _campaign()

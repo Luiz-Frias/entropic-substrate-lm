@@ -7,8 +7,6 @@ import pytest
 from entropic_substrate.core.sentence.boundary import SentenceByteCodec
 from entropic_substrate.core.sentence.records import SentenceSpan, SourceDocument
 
-pytestmark = pytest.mark.unit
-
 
 def document(text: str = "é. Next.\n") -> SourceDocument:
     return SourceDocument(source_id="document-1", text=text, revision="fixture-v1")
