@@ -25,7 +25,10 @@ import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-DEFAULT_PACKAGE = Path("src/entropic_substrate")
+import member_table
+from member_table import Member
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT_FILES = (
     "justfile",
     "justfile.local",
@@ -35,6 +38,13 @@ DEFAULT_ROOT_FILES = (
 )
 DEFAULT_ROOT_DIRS = ("scripts", "tools", ".github")
 ENTRYPOINT_DIRS = ("composition",)
+
+
+def default_packages(
+    *, members: Sequence[Member] = member_table.MEMBERS, root: Path = REPO_ROOT
+) -> tuple[Path, ...]:
+    """Every member's package directory under ``root`` (scripts/member_table.py)."""
+    return tuple(root / package for package in member_table.package_dirs(members=members))
 
 
 def _modules(package: Path) -> dict[str, Path]:
@@ -81,6 +91,28 @@ def _edges(
     return {target for target in resolved if target and target != name}
 
 
+def _imported_names(file: Path, text: str) -> list[str]:
+    """Dotted names an outside Python file imports, submodule imports included.
+
+    ``from pkg import leaf`` never spells ``pkg.leaf``, so the text match
+    above cannot see it. A root file that does not parse is still counted by
+    its text: this report warns, it does not judge the file.
+    """
+    if file.suffix != ".py":
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names += [node.module, *[f"{node.module}.{alias.name}" for alias in node.names]]
+        elif isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+    return names
+
+
 def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
     """Dotted names of non-package modules no root reaches, sorted."""
     modules = _modules(package)
@@ -108,9 +140,8 @@ def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
                 text = file.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
-            roots |= {
-                target for match in dotted.findall(text) if (target := _resolve(match, modules))
-            }
+            named = dotted.findall(text) + _imported_names(file, text)
+            roots |= {target for match in named if (target := _resolve(match, modules))}
 
     seen: set[str] = set()
     stack = list(roots)
@@ -125,17 +156,49 @@ def unreached(package: Path, *, extra_roots: Iterable[Path]) -> list[str]:
     )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--package", type=Path, default=DEFAULT_PACKAGE)
-    args = parser.parse_args(argv)
-    package: Path = args.package
-    base = package.parent.parent if package == DEFAULT_PACKAGE else package.parent
+def _report(package: Path, *, base: Path, others: Sequence[Path]) -> list[str]:
+    """Unreached modules of one package, as paths relative to ``base`` where possible."""
     outside = [
         base / name for name in (*DEFAULT_ROOT_FILES, *DEFAULT_ROOT_DIRS) if (base / name).exists()
     ]
+    # Another member's package counts as a root: a module the members above
+    # import is alive. That over-approximates (dead code there keeps it alive).
+    dead = unreached(package, extra_roots=[*outside, *others])
+    paths = [(package.parent / Path(*name.split("."))).with_suffix(".py") for name in dead]
+    return [
+        (path.relative_to(base) if path.is_relative_to(base) else path).as_posix() for path in paths
+    ]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument(
+        "--package",
+        type=Path,
+        default=None,
+        help="one package directory; default: every member in scripts/member_table.py",
+    )
+    args = parser.parse_args(argv)
+    chosen: Path | None = args.package
+    registered = default_packages()
+    # A package the member table registers keeps the repository as its base,
+    # whether it was named or defaulted: the files that name its entrypoints
+    # (the justfile, scripts/, tools/) live at the repository root. Any other
+    # directory is a stand-alone package and is judged from its own parent.
+    is_registered = chosen is None or chosen.resolve() in {path.resolve() for path in registered}
+    packages = registered if chosen is None else (chosen.resolve() if is_registered else chosen,)
     try:
-        dead = unreached(package, extra_roots=outside)
+        dead = [
+            path
+            for package in packages
+            for path in _report(
+                package,
+                base=REPO_ROOT if is_registered else package.parent,
+                others=[other for other in registered if other.resolve() != package.resolve()]
+                if is_registered
+                else [],
+            )
+        ]
     except (OSError, SyntaxError, ValueError) as error:
         # Warning-only by contract: a file this report cannot read or parse
         # must not turn the post-ship step red.
@@ -147,8 +210,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"dead-code: WARNING {len(dead)} source module(s) no entrypoint reaches (candidates, not verdicts):"
     )
-    for name in dead:
-        print(f"    {(package.parent / Path(*name.split('.'))).as_posix()}.py")
+    for path in dead:
+        print(f"    {path}")
     return 0
 
 

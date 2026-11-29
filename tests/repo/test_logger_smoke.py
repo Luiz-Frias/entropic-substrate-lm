@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import logger_smoke as smoke
+import member_table
 import pytest
 
 import repo_paths
@@ -22,10 +23,13 @@ ACTIVE = smoke.SERIES_PATHS[0]
 
 
 def test_every_log_vocabulary_module_has_a_registry_entry() -> None:
-    package = repo_paths.REPO_ROOT / "src"
+    # Every member's source root (scripts/member_table.py), not a literal `src`:
+    # a vocabulary module that lands in a new member must still be found here.
+    sources = [repo_paths.REPO_ROOT / member.source_root for member in member_table.MEMBERS]
     found = {
-        ".".join(path.relative_to(package).with_suffix("").parts)
-        for path in package.rglob("*_log_events.py")
+        ".".join(path.relative_to(source).with_suffix("").parts)
+        for source in sources
+        for path in source.rglob("*_log_events.py")
     }
     assert found, "the glob matched no vocabulary module, so this test examined nothing"
     registered = {entry.vocabulary for entry in smoke.SERIES_PATHS}

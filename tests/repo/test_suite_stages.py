@@ -360,7 +360,7 @@ def test_an_export_records_the_tree_of_the_commit_it_was_given(tmp_path: Path) -
     _branch(repo, "other", "main")
     seen: list[Path] = []
 
-    def fake(stage: stages.Stage, *, cwd: Path, src: Path) -> tuple[bool, str]:
+    def fake(stage: stages.Stage, *, cwd: Path, sources: tuple[Path, ...]) -> tuple[bool, str]:
         seen.append(cwd)
         assert (cwd / "one.txt").is_file() and not (cwd / "other.txt").exists()
         return True, "ok"
@@ -422,7 +422,9 @@ def test_a_suite_lock_refusal_is_not_recorded_as_a_failed_tree(tmp_path: Path) -
     repo = _tmp_repo(tmp_path)
     tree = _g(repo, "rev-parse", "HEAD^{tree}")
 
-    def locked(stage: stages.Stage, *, cwd: Path, src: Path) -> tuple[bool | None, str]:
+    def locked(
+        stage: stages.Stage, *, cwd: Path, sources: tuple[Path, ...]
+    ) -> tuple[bool | None, str]:
         return None, "suite lock held"
 
     record = stages.run_in_export(repo, "post-commit", run=locked)

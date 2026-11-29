@@ -57,6 +57,36 @@ def test_a_module_named_by_an_outside_file_is_a_root(tmp_path: Path) -> None:
     assert report.unreached(package, extra_roots=(recipe,)) == ["pkg.orphan"]
 
 
+def test_an_outside_python_file_that_imports_a_submodule_by_name_is_a_root(tmp_path: Path) -> None:
+    """``from pkg import leaf`` never spells ``pkg.leaf``, so the text match alone misses it.
+
+    Found in review of pull request 460. It matters today, not only for a second
+    member: files under ``scripts/`` and ``tools/`` import submodules this way.
+    """
+    package = _package(
+        tmp_path,
+        {
+            "__init__.py": "",
+            "leaf.py": "A = 1\n",
+            "deep/__init__.py": "",
+            "deep/inner.py": "B = 2\n",
+        },
+    )
+    script = tmp_path / "tool.py"
+    script.write_text("from pkg import leaf\nfrom pkg.deep import inner as i\n", encoding="utf-8")
+    assert report.unreached(package, extra_roots=()) == ["pkg.deep.inner", "pkg.leaf"]
+    assert report.unreached(package, extra_roots=[script]) == []
+
+
+def test_an_outside_python_file_that_does_not_parse_still_counts_by_its_text(
+    tmp_path: Path,
+) -> None:
+    package = _package(tmp_path, {"__init__.py": "", "leaf.py": "A = 1\n"})
+    broken = tmp_path / "broken.py"
+    broken.write_text("def (:\n    'pkg.leaf'\n", encoding="utf-8")
+    assert report.unreached(package, extra_roots=[broken]) == []
+
+
 def test_a_cycle_nothing_enters_is_reported_whole(tmp_path: Path) -> None:
     package = _package(
         tmp_path,
