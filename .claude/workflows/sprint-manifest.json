@@ -163,7 +163,7 @@
         {
           "with": "M12",
           "type": "file",
-          "evidence": "CLAUDE.md: M0 writes charter + freeze paragraph and fixes :224; M12 lifts the freeze paragraph",
+          "evidence": "CLAUDE.md: M0 writes charter + freeze paragraph; M12 lifts the freeze paragraph. STRUCK 2026-11-27 (horizon M1): \"and fixes :224\"; traced, the preflight asserted it without naming a defect and nothing on that line or the paths around it is wrong",
           "resolution": "hub-owner"
         },
         {
@@ -175,7 +175,7 @@
       ],
       "parallel_group": null,
       "status": "done",
-      "notes": "PARTIAL. Epoch tag ALREADY DONE: do not re-create it. The H1 ticket (D25) is a Linear write. Hub owner: CLAUDE.md. Umbrella issue FOR-1729 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. EXIT 2026-11-28: lane issues FOR-1746 to FOR-1751; H1 detail-preservation ticket FOR-1752; rulings D27 and D28 recorded. NOT DONE: the conflict edge with M12 says M0 fixes CLAUDE.md:224, and no tracked file says what the defect on that line is; asked of the operator, open, no change made to that line."
+      "notes": "PARTIAL. Epoch tag ALREADY DONE: do not re-create it. The H1 ticket (D25) is a Linear write. Hub owner: CLAUDE.md. Umbrella issue FOR-1729 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. EXIT 2026-11-28: lane issues FOR-1746 to FOR-1751; H1 detail-preservation ticket FOR-1752; rulings D27 and D28 recorded. STRUCK 2026-11-27 (horizon M1): the open item \"M0 fixes CLAUDE.md:224\". Traced: the preflight asserted it without naming a defect, nothing on that line or the paths around it is wrong, and the operator defined none; no change was made to that line and none is owed."
     },
     {
       "id": "M1",
@@ -308,7 +308,7 @@
         }
       ],
       "parallel_group": null,
-      "status": "queued",
+      "status": "active",
       "notes": "NARROWED. Lane 1 (floor, stage table, scope self-tests) runs alone first, then lanes 2-3 fan out. Hub owner: conftest, suite_stages, ship_scope, logger_smoke, tests/support, .pre-commit-config.yaml (asks only). Umbrella issue FOR-1730 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts."
     },
     {
