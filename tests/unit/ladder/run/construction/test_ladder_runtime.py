@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from d1_runtime_fixtures import runtime_batch, runtime_family
-from entropic_substrate.ladder.register.d1 import D1Arm
+from entropic_substrate.kernel.identity.d1_primitives import D1Arm
 from entropic_substrate.ladder.register.ladder import Rung, RungSpec, Treatment
 from entropic_substrate.ladder.run.construction.ladder_runtime import LadderPredictiveSystem
 

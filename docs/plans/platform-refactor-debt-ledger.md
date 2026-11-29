@@ -34,7 +34,7 @@ not re-read here.
 | 0 Correctness | fix the three items where behaviour is wrong today | landed, see the item table below | closed before the sprint |
 | 1 Digest seam | one SHA-256 validator, one `_tensor_digest`, one canonical JSON writer | not landed | M4 |
 | 2 Codec seam | a bound strict-codec helper factory in the kernel | not landed | M4 |
-| 3 Ownership rulings | decide each twice-declared name and each unwired path | partly ruled: unwired paths are deleted unless a production caller is named (D22); the twice-declared names are not ruled | M1 for the deletions, M6 for the names |
+| 3 Ownership rulings | decide each twice-declared name and each unwired path | partly ruled: unwired paths are deleted unless a production caller is named (D22); the twice-declared names are not ruled. Updated 2026-11-28 by horizon M1: 11 of 16 measured unwired paths deleted, 5 kept by ruling, see "Phase 3 after M1" below | M1 for the deletions, M6 for the names, M9 for the kept analysis adapter |
 | 4 Cycle teeth | subpackage contracts in `.importlinter` | not landed; the cycles grew from four to five | M9 |
 | 5 Docs sweep | retract stale measured claims in their own commits | not landed as a sweep | M2 for test paths in member comments; the rest rides each horizon's re-pin commit |
 
@@ -85,6 +85,19 @@ Register row D22 rules the unwired paths: delete unless a constructing productio
 named, with the list shown to the operator at the M1 gate. Register row D19 already rules one of
 them, the strict D1 chain that only tests construct. These names are from `b9c570e0`; M1 and M6
 re-measure which still exist.
+
+## Phase 3 after M1
+
+Horizon M1 re-measured the unwired paths at trunk tip `3799b6d7` and found 16, not the seven the
+source names. The list, the commands and both operator rulings are in
+`docs/plans/measurements/m1-d22-unwired-paths-2026-11-27.md`. What is still owed:
+
+| item | state after M1 | owner |
+| --- | --- | --- |
+| `ladder/review/d1_external_analysis_adapter.py` | kept by ruling of 2026-11-28. No production constructor `[measured]`. It is the only caller of `_mint_external_isolation` in `d1_execution_receipt.py`, and 14 live tests mint their isolation attestation through it `[measured]` | M9, with the `Isolation` port and the factory-only mint |
+| `ladder/analyze/h1_observations.py`, `ladder/register/rungs/h1_pilot.py`, `ladder/run/h_probe_resume.py`, `ladder/run/host_pair_verifier.py` | kept by ruling of 2026-11-27 as H1 groundwork. No production constructor today `[measured]` | M11 moves them with the H series; H1 wires them when it resumes |
+| `SubprocessD1CommandRunner`, `build_four_arm_drafts`, `DataOrderAttestation`, `D1CloudReviewRequest`, `D1CloudReviewResponse`, `_PROB_EPS` | no other source file references them once the deleted modules are gone `[measured]`. In-file use was not checked | M6 for the Protocol and name dispositions, M9 for the review records |
+| the alias RNG, the review and filing stages past capture | named by the source as unwired. Not among the 16 paths the M1 scan found, and not re-measured by name | M6 and M9 re-measure at their gates |
 
 ## Second-pass findings
 

@@ -11,8 +11,9 @@ now exports (ACCEPTANCE item, design-gate risk, conductor 2026-09-21):
   (physically in ``adapters/composite.py`` -- ``ports/`` never imports
   ``adapters/``, so the single construction seam cannot live in this file;
   see that module's docstring). Together they are the run-descriptor door:
-  the one construction seam every later phase (p8's ``d1_tracking_descriptor``
-  included) consumes. Changing either's shape is a ruled, one-way-door event.
+  the one construction seam every later phase consumes (RETRACTED 2026-11-27, D22: p8's
+  ``d1_tracking_descriptor``, once named here as a consumer, was deleted; it had no
+  production caller). Changing either's shape is a ruled, one-way-door event.
   The sink those produce is the :class:`~entropic_substrate.ladder.capture.ports.metric_sink.MetricSink`
   door, which gained ``annotate(tags)`` and ``finish(*, status)`` additively on 2026-10-15
   (DN-1643-PORT, operator ruling 2026-10-14); this shape is untouched by it.
@@ -103,7 +104,8 @@ class MetricExtractor(Protocol):
     This is the protocol the run-descriptor door (``build_sink_for_run``) and
     ``MlflowSink`` consume, so its input is the record shape the sink port
     carries. An extractor typed on a narrower input (the D1 journal event) does
-    not satisfy it; that one has its own protocol beside ``D1MlflowObserver``.
+    not satisfy it; that one had its own protocol, ``D1EventMetricExtractor``, deleted
+    2026-11-27 (D22) with ``D1MlflowObserver``.
     The parameter is ``dict[str, object]`` so the H extractor (typed on that)
     and the legacy one (typed on the wider ``Mapping[str, Any]``) both conform.
     """

@@ -52,7 +52,9 @@ FAST = "not slow"
 # (all tests, fast tests) collected per tier folder. MEASURED 2026-11-27 at the
 # commit that added this file; raised by the conductor at each horizon exit.
 FLOOR: Mapping[str, tuple[int, int]] = {
-    "tests/unit": (9606, 9537),
+    # LOWERED 2026-11-28 from (9606, 9537) by the D22 deletions, in their own commit:
+    # 11 source paths that only tests constructed went, and their tests with them.
+    "tests/unit": (9600, 9531),
     "tests/repo": (583, 582),
     "tests/integration": (467, 467),
     "tests/architecture": (450, 45),

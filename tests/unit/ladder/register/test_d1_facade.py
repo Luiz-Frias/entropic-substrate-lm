@@ -1,4 +1,4 @@
-"""Public-import compatibility and cross-feature D1 contract tests."""
+"""Cross-feature D1 contract tests (the compat facade is deleted, D22)."""
 
 from __future__ import annotations
 
@@ -7,28 +7,32 @@ from dataclasses import replace
 import pytest
 
 from entropic_substrate.core.observation.contracts import CodecIdentity
-from entropic_substrate.ladder.register.d1 import (
+from entropic_substrate.kernel.identity.d1_primitives import (
     CausalEncoderSpec,
-    CodeIdentity,
-    CollapseParameters,
-    ContainerIdentity,
     D1Arm,
-    D1GeometrySpec,
-    DataIdentity,
     EMAKind,
-    EMAParameters,
     EncoderInitializationIdentity,
     EvidenceClass,
-    EvidenceEnvelope,
-    ExecutionIdentity,
-    FutureLawSpec,
     GeometryConsumer,
     MatchedEncoderPairSpec,
     PredictiveMetric,
-    PreregistrationIdentity,
     RunClass,
     TargetUpdateStrategy,
-    build_d1_experiment_family,
+)
+from entropic_substrate.ladder.register.d1_family import build_d1_experiment_family
+from entropic_substrate.ladder.register.d1_provenance import (
+    CodeIdentity,
+    ContainerIdentity,
+    DataIdentity,
+    EvidenceEnvelope,
+    ExecutionIdentity,
+    PreregistrationIdentity,
+)
+from entropic_substrate.ladder.register.d1_stabilization import (
+    CollapseParameters,
+    D1GeometrySpec,
+    EMAParameters,
+    FutureLawSpec,
 )
 
 pytestmark = pytest.mark.unit

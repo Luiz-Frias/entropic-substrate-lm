@@ -32,7 +32,6 @@ pytestmark = pytest.mark.unit
         "scripts/run_container_test.sh",
         "scripts/derive_compose_project.sh",
         "src/entropic_substrate/ladder/capture/adapters/mlflow.py",
-        "src/entropic_substrate/ladder/capture/adapters/mlflow_strict.py",
         "src/entropic_substrate/ladder/capture/reader/sinks.py",
         "tests/live/test_mlflow_live.py",
         "src/entropic_substrate/kernel/runtime/logging.py",

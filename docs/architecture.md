@@ -678,7 +678,7 @@ measured property of the model.
 | E1.5-D geometry diagnostics | Reuse as report-only relational observers. |
 | E1.5a/E1.5b freeze/Gram arms | Preserve for attribution history; no automatic D-series carry-forward. |
 | `FieldEncoder` H/P/F paths | Preserve as bridge controls and possible target-encoder components. Do not add another enum member as the pivot architecture. |
-| `ladder/analyze/field_head_audit.py` and the frozen-head findings | Complete as exploratory D-entry evidence; use it to refine controls, not as a confirmatory D verdict. |
+| `ladder/analyze/field_head_audit.py` (deleted 2026-11-27, D22) and the frozen-head findings | Complete as exploratory D-entry evidence; use it to refine controls, not as a confirmatory D verdict. The module had no production caller; the findings stay in `docs/e1-5c-head-audit-findings.md`. |
 | nGPT projection/retraction blocks | Candidate geometry consumer and matched control after D1. |
 | kappa attention | Later relational comparator after the decoder-Fisher tracer; not a substitute for it. |
 | E4 fixed-window code/reference | Reuse as D4 fixed control over latent states. |

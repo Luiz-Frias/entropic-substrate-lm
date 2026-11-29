@@ -61,7 +61,6 @@ from entropic_substrate.ladder.review import (
     d1_execution_receipt,
     d1_external_analysis_codec,
     d1_external_analysis_control,
-    d1_external_review_adapter,
     d1_machine_analysis_binding,
     d1_machine_analysis_verification,
     d1_review_adjudication,
@@ -96,7 +95,6 @@ _FORBIDDEN = frozenset({"_pairs", "_strict_pairs", "_nonfinite", "_reject_consta
 _ADOPTERS = (
     "ladder/review/d1_external_analysis_control.py",
     "ladder/review/d1_external_analysis_codec.py",
-    "ladder/review/d1_external_review_adapter.py",
     "ladder/review/d1_review_adjudication.py",
     "ladder/analyze/d1_analysis_receipt_codec.py",
     "ladder/analyze/d1_inspect_codec.py",
@@ -168,7 +166,6 @@ _DECODERS: list[tuple[str, Callable[[bytes], object], type[Exception]]] = [
     ("external-codec", decode_d1_external_analysis_worker_response_v2, ValueError),
     ("control", parse_d1_alias_commitment_control, D1ExternalAnalysisControlError),
     ("adjudication", parse_d1_review_execution_receipt, ValueError),
-    ("adapter", d1_external_review_adapter._parse_result, ValueError),
     ("inspect", parse_d1_inspect_result, D1InspectCodecError),
     ("machine-analysis", decode_d1_machine_analysis_declaration, D1MachineAnalysisCodecError),
 ]
@@ -206,16 +203,7 @@ def test_decode_level_messages_come_from_the_door(
         decode(payload)
 
 
-@pytest.mark.parametrize("payload", [_DUPLICATE, _NAN, _NEG_INFINITY, _OVERFLOW])
-def test_adapter_decode_reports_the_strict_json_refusal(payload: bytes) -> None:
-    """The adapter swallows the door's reason, so the refusal is pinned by its own message."""
-    with pytest.raises(ValueError, match="worker stdout must be strict UTF-8 JSON"):
-        d1_external_review_adapter._parse_result(payload)
-
-
-def test_adapter_and_adjudication_decoders_refuse_inexact_fields_with_their_message() -> None:
-    with pytest.raises(ValueError, match="worker result fields must match the protocol exactly"):
-        d1_external_review_adapter._parse_result(b'{"a":1}')
+def test_adjudication_decoder_refuses_inexact_fields_with_its_message() -> None:
     with pytest.raises(ValueError, match="fields must match the v2 schema exactly"):
         d1_review_adjudication._document(b'{"a":1}')
 
@@ -389,10 +377,9 @@ def test_keyword_label_sha_sites_refuse_mixed_case_with_a_value_error(
     "check",
     [
         d1_review_adjudication._sha,
-        d1_external_review_adapter._digest,
         d1_review_execution._digest,
     ],
-    ids=["adjudication", "adapter", "review-execution"],
+    ids=["adjudication", "review-execution"],
 )
 def test_positional_label_sha_sites_refuse_mixed_case_with_a_value_error(
     check: Callable[..., object],

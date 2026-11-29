@@ -141,6 +141,8 @@ ALLOWED_SINK_CONSTRUCTION_MODULES: frozenset[str] = frozenset(
         "entropic_substrate.ladder.capture.adapters.composite",
     }
 )
+# StrictMlflowSink left this set when the class was deleted (D22, 2026-11-27): a name that
+# no module defines cannot be constructed, so listing it only guarded a ghost.
 SINK_IMPLEMENTATION_CLASS_NAMES: frozenset[str] = frozenset(
-    {"JsonlSink", "MlflowSink", "StrictMlflowSink", "CompositeSink"}
+    {"JsonlSink", "MlflowSink", "CompositeSink"}
 )
