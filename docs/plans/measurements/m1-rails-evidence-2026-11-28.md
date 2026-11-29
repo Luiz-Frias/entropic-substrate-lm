@@ -6,8 +6,8 @@ produced it. Labels: `[M]` measured by the M1 conductor in the M1 worktree on 20
 `[R]` relayed from a lane worker's report and not re-run by the conductor. Nothing here is
 estimated.
 
-What this file cannot hold is listed last: CI at the final tip, the reviewers' answer to the
-round 5 push and the merge are later than this commit and are recorded on the Linear issue.
+What this file cannot hold is listed last: CI at the final tip, any answer to this commit's own
+push and the merge are later than this commit and are recorded on the Linear issue.
 
 ## Baseline
 
@@ -49,8 +49,8 @@ publish is on Linear `FOR-1730`.
 | collected-test-floor | every tracked test file lies under a declared tier; every tracked test file yields a collected test; per-tier and per-stage floors on what pytest really collects | `tests/repo/test_collected_floor.py` |
 | stage-table-single-source | `scripts/member_table.py` is the one table of member roots; the stage driver, ship scope, dead-code report and the logger smoke registry test derive from it; an exported commit is judged by its own `table` output | `tests/repo/test_member_table.py`, `tests/repo/test_stage_table_travels.py` |
 | scope-pattern-self-tests | every guard pattern, deferred root, series path and report root names a tracked path or sits in a reasoned allow-list; the type checker, linter, import contracts and pytest see every member root | `tests/repo/test_scope_patterns.py` |
-| import-rewriter-dry-run | `import a.b`, `from a.b import x` and `from a import submodule` are rewritten by `ast` from one path mapping; dotted names in strings and other files as whole tokens; the dry run reports per form and writes nothing | `tests/repo/test_rewrite_path_refs.py` |
-| string-target-resolution-test | every string patch target in the suite is bound in the module it names; 72 first-party targets resolved | `tests/architecture/test_string_patch_targets.py` |
+| import-rewriter-dry-run | from one path mapping, `import a.b as m`, `from a.b import x` and `from a import submodule` are rewritten by `ast`; dotted names in strings, comments and other files as whole tokens; the dry run reports per form and writes nothing. Since review round 5 an unaliased `import a.b` and every expression that names a moved module are reported for a human and never rewritten. RETRACTED 2026-11-29: this row said `import a.b` is rewritten, true until round 5 | `tests/repo/test_rewrite_path_refs.py` |
+| string-target-resolution-test | a string patch target passed in one of the four call forms the scan recognises is bound in the module it names; 72 first-party targets resolved. RETRACTED 2026-11-29: this row said "every string patch target in the suite"; the forms the scan does not see are on Linear `FOR-1766` | `tests/architecture/test_string_patch_targets.py` |
 | export-origin-probe | a session is refused when a module the tree owns was loaded from outside the tree pytest was started in | `tests/repo/test_suite_plugin.py` |
 | pytest-plugin-in-place | the suite lock, git isolation, determinism and logging jobs moved from `tests/conftest.py` to `tests/suite_plugin.py`, loaded by name | `tests/repo/test_suite_plugin.py`, `tests/repo/test_suite_lock.py` |
 | markers-folder-is-kind | gates select by folder through the stage table's `check` stage; the `unit` marker is removed from 458 files; `slow` is the cost marker and `integration` the need marker | `tests/repo/test_suite_tiers.py`, `tests/repo/test_collected_floor.py` |
@@ -291,6 +291,35 @@ Two limits the change does not close:
 - a string outside an annotation is text whatever evaluates it later, `eval` or `typing.cast`.
   The tool cannot tell such a string from a patch target. Documented in the tool, not filed.
 
+### The reviewers' answer to the round 5 push
+
+Published at stack tip `ad0cb35d6a185897577771870c2ab0f9c8809399`: `just pc-ci` exit 0, and
+`just give-it-to-God` exit 0 on its first run, with `just check` at 11453 passed and 2 skipped,
+the live gate at 43, 3 and 3 passed, the logger smoke PASS and the post step at 1809 passed.
+CI completed with success on all thirteen heads. All `[M]`.
+
+The answer, 12 comments, `[M]`. Codex reviewed all thirteen heads and raised two P2 findings
+on 463. CodeRabbit closed the peer-import thread, approved 466 and raised three minors.
+
+| pull request | reviewer, severity | finding | class | disposition |
+| --- | --- | --- | --- | --- |
+| 463 | Codex, P2 | after a move, the initializer of a moved package is looked for at its old path only, so an export it binds is redirected to the submodule: `from pkg import a` becomes `from newpkg import b as a` | confirmed, reproduced: exit 0 and the statement rewritten. Not a regression: the same at `25ef7ad9`, the commit before round 5 | filed as Linear `FOR-1783`, by ruling 9 |
+| 463 | Codex, P2 | a relative import that climbs past the top of the destination package is read as clean | confirmed, reproduced: exit 0 and no report. Not a regression: the same at `25ef7ad9`. Nothing is rewritten | filed as Linear `FOR-1784`, by ruling 9 |
+| 463 | CodeRabbit, minor, on a thread | the scanner's docstring says its count floor catches any lost call form; it catches one only when the count falls under the floor | confirmed by reading | filed as Linear `FOR-1785` |
+| 469 | CodeRabbit, minor | the Contracts row of this file still says `import a.b` is rewritten | confirmed | fixed in this commit, with a dated RETRACTED note in the row |
+| 469 | CodeRabbit, minor | the Contracts row of this file still says "every string patch target" | confirmed | fixed in this commit, with a dated RETRACTED note in the row |
+
+Ruling 9 decides the two P2: a rewriter finding raised after the round 5 push is filed unless
+it is a regression of the round 5 change. Each was run at the round 5 commit and, as a
+control, at the commit before it, with the same result at both. Neither is in the class round
+5 closed: one is a statement the tool only ever reports on, the other is where a moved
+initializer is looked for. `FOR-1783` is the one that rewrites wrongly and is filed at high
+priority: it should be fixed before the rewriter is applied to this tree after a move that
+carries a package initializer.
+
+This commit changes this file only. What the reviewers say of its push is answered on the pull
+request and filed if valid, with no further push; that outcome is on Linear `FOR-1730`.
+
 ## Mutation proofs
 
 117 runs tabled. All `[M]`. 115 rows are one run of the same procedure: replace the text in the first
@@ -521,4 +550,5 @@ did not run.
 - The import rewriter has only been applied to copies under a temporary directory, never to this tree.
 - The new rewriter checks have only run on synthetic trees: this tree has no relative import and no ambiguous package export for them to meet.
 - The rewriter's report-only paths have met this tree only in a dry run of three mappings, where they reported nothing. No mapping that moves the root package initializer has been swept.
-- CI at the final tip, the reviewers' answer to the round 5 push and the merge: they are later than this commit and are on Linear `FOR-1730`.
+- `FOR-1783` and `FOR-1784` are open: a sweep after a move that carries a package initializer can redirect an export wrongly, and a relative import that climbs past the destination package is not reported.
+- CI at the final tip, any answer to this commit's own push and the merge: they are later than this commit and are on Linear `FOR-1730`.
