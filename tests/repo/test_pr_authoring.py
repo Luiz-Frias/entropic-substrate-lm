@@ -66,6 +66,37 @@ def test_ship_it_still_submits_the_whole_stack_noninteractively() -> None:
         assert flag in recipe, f"ship-it lost {flag} while --ai was removed"
 
 
+def _ready_submit_lines() -> list[str]:
+    """Every ``gt submit`` line of the READY publish script (ruling R26)."""
+    script = (REPO_ROOT / "scripts" / "give_it_to_god.sh").read_text(encoding="utf-8")
+    return [line.strip() for line in script.splitlines() if line.strip().startswith("gt submit")]
+
+
+def test_ready_publish_does_not_regenerate_pr_titles_with_ai() -> None:
+    """``just give-it-to-God`` inherits the title rule: no ``--ai`` on its submit."""
+    lines = _ready_submit_lines()
+    assert len(lines) == 1, "the READY publish script must submit exactly once"
+    assert "--ai" not in lines[0].split(), (
+        "give-it-to-God passes --ai to gt submit, which REPLACES the PR title the "
+        "gitlint/commitizen-checked commit subject would otherwise become"
+    )
+
+
+def test_ready_publish_is_ship_it_with_publish_in_place_of_stack() -> None:
+    """The operator's shape for R26: ``ship-it`` with ``--publish`` where ``--stack`` was.
+
+    Without ``--stack`` gt submits the current branch and the branches below it,
+    never one above, so the recipe publishes what it was run from the top of.
+    """
+    (line,) = _ready_submit_lines()
+    assert line == "gt submit --publish --no-edit --no-interactive --always"
+    assert "--stack" not in line.split(), (
+        "give-it-to-God passes --stack: the operator ruled --publish INSTEAD of --stack, "
+        "and --stack also publishes every branch above the current one"
+    )
+    assert "--draft" not in line.split()
+
+
 def test_pr_template_is_registered_by_existing() -> None:
     """Graphite/GitHub discover the template by path — existence is registration."""
     template = REPO_ROOT / ".github" / "pull_request_template.md"
