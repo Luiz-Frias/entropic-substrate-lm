@@ -866,6 +866,20 @@ def test_another_spelling_is_accepted_only_where_it_names_the_same_submodule(
     assert len(report.unresolved) == 1
 
 
+def test_an_aliased_import_of_an_unrelated_module_under_the_new_name_is_reported(
+    tmp_path: Path,
+) -> None:
+    """CodeRabbit on pull request 472, the same class: `pkg.a` becomes `newpkg.b`, and the
+    old initializer's `import newpkg.a as a` names an unrelated `newpkg.a`. MEASURED: the
+    published head e963b163 redirected it; the trunk reported it."""
+    mapping = {"src/pkg/__init__.py": "src/newpkg/__init__.py", "src/pkg/a.py": "src/newpkg/b.py"}
+    _seed(tmp_path, {"src/pkg/__init__.py": "import newpkg.a as a\n", "src/pkg/a.py": ""})
+    _seed(tmp_path, {"src/newpkg/a.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import a\n"}, mapping)
+    assert after["src/user.py"] == "from pkg import a\n"
+    assert len(report.unresolved) == 1
+
+
 FLATTENED = {"src/pkg/__init__.py": "src/newpkg.py", "src/pkg/worker.py": "src/newworker.py"}
 
 
