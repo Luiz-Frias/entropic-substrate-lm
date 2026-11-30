@@ -395,6 +395,10 @@ def test_a_package_move_carries_attributes_of_its_init_and_submodule_imports(
         "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",
         **RUNNER_MAP,
     }
+    # The initializer the mapping moves must exist somewhere: one found at neither path
+    # is reported (FOR-1783, pinned by
+    # test_a_moved_initializer_found_at_neither_path_is_reported_not_guessed).
+    _seed(tmp_path, {"src/entropic_substrate/ladder/run/__init__.py": ""})
     source = (
         "from entropic_substrate.ladder.run import setup_logging\n"
         "from entropic_substrate.ladder import run\n"
@@ -767,6 +771,77 @@ def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
     )
     assert after["user.py"] == "from entropic_kernel import worker\n"
     assert report.unresolved == []
+
+
+# --- FOR-1783: after a move, the initializer is where the mapping put it ----------------
+#
+# The sweep runs after a move as well as before it. A package initializer the mapping
+# moved is found at its destination then, and nothing is left at the old path.
+
+MOVED_PKG = f"{KERNEL_ROOT}/entropic_kernel/legacy"
+MOVED_INIT_MAP = {
+    f"{OLD_PKG}/__init__.py": f"{MOVED_PKG}/__init__.py",
+    f"{OLD_PKG}/worker.py": f"{MOVED_PKG}/worker.py",
+}
+LEGACY_WORKER_IMPORT = "from entropic_substrate.ladder.legacy import worker\n"
+
+
+@pytest.mark.parametrize("init", EXPORT_BOUND_ELSEWHERE)
+def test_a_moved_initializer_binding_the_name_elsewhere_is_read_at_its_destination(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{MOVED_PKG}/__init__.py": init, f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == LEGACY_WORKER_IMPORT
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "worker" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    "init",
+    [
+        *EXPORT_IS_THE_SUBMODULE,
+        # the moved initializer already spells its package the new way
+        "from entropic_kernel.legacy import worker\n",
+        "import entropic_kernel.legacy.worker as worker\n",
+    ],
+)
+def test_a_moved_initializer_that_binds_only_the_submodule_still_takes_the_redirect(
+    tmp_path: Path, init: str
+) -> None:
+    """Read at its destination, an initializer may spell the package by either name."""
+    _seed(tmp_path, {f"{MOVED_PKG}/__init__.py": init, f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == "from entropic_kernel.legacy import worker\n"
+    assert report.unresolved == []
+
+
+def test_a_moved_initializer_found_at_neither_path_is_reported_not_guessed(
+    tmp_path: Path,
+) -> None:
+    """The mapping says the initializer moved and no file holds it: what it binds is unknown."""
+    _seed(tmp_path, {f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == LEGACY_WORKER_IMPORT
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+
+
+def test_the_cli_reports_an_export_of_a_moved_initializer_and_leaves_the_import(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1783, through the command line, after the move."""
+    _seed(tmp_path, {"src/newpkg/__init__.py": "a = 42\n", "src/newpkg/b.py": ""})
+    _seed(tmp_path, {"src/user.py": "from pkg import a\n"})
+    mapping = tmp_path / "m.json"
+    mapping.write_text(
+        '{"src/pkg/__init__.py": "src/newpkg/__init__.py", "src/pkg/a.py": "src/newpkg/b.py"}'
+    )
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == "from pkg import a\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
 
 
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"

@@ -350,7 +350,7 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             alias.name != "*"
             and f"{module}.{alias.name}" in modules
             and layout is not None
-            and ambiguous_export(layout, module, alias.name)
+            and ambiguous_export(layout, module, alias.name, modules)
         ):
             result.unresolved.append(
                 f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py binds "

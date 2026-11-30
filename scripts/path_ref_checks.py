@@ -11,7 +11,9 @@ rounds in a row. The pure functions here draw that line:
   quoted annotation is not among them: Python evaluates it as an expression.
 * ``code_references``: every expression that names a moved module in full.
 * ``ambiguous_export``: may ``pkg/__init__.py`` bind a name to something other
-  than the submodule of that name?
+  than the submodule of that name? The initializer is read where it was or
+  where the mapping moves it; one the mapping moves that neither path holds is
+  reported.
 * ``stale_relative``: does a relative import still reach the same module after
   the mapping moves the importing file, its target, or only one of them?
 
@@ -212,23 +214,37 @@ def _may_rebind(tree: ast.AST, package: str, name: str) -> bool:
     return False
 
 
-def ambiguous_export(layout: Layout, package: str, name: str) -> bool:
+def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[str, str]) -> bool:
     """True when the package initializer may bind ``name`` to something but the submodule.
 
-    An initializer that cannot be found, read or parsed is not ambiguous by
-    itself, and neither is one that never binds the name (the import system then
-    binds the submodule) or binds it by importing exactly that submodule. A
-    binding made at run time through ``globals()`` or ``setattr`` with the name
-    in a string is not readable from the source and is not found.
+    The sweep runs before a move and after it, so the initializer is looked for
+    under every name the mapping gives the package (``identities``): where it
+    was and where it goes. Found, it is read once per name, because a moved
+    initializer may still spell its package the old way or already the new way;
+    it is ambiguous only when it may rebind the name under each of them. When
+    the mapping moves the initializer and no path holds it, what it binds cannot
+    be read, and that is reported rather than guessed.
+
+    An initializer that cannot be read or parsed is not ambiguous by itself, and
+    neither is one that never binds the name (the import system then binds the
+    submodule) or binds it by importing exactly that submodule. A binding made
+    at run time through ``globals()`` or ``setattr`` with the name in a string is
+    not readable from the source and is not found.
     """
-    init = package_init(package, layout)
-    if init is None:
-        return False
-    try:
-        tree = ast.parse(init.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, SyntaxError):
-        return False
-    return _may_rebind(tree, package, name)
+    pairs = identities(package, modules)
+    names = sorted({package, *(each for pair in pairs for each in pair)})
+    inits = {init for each in names if (init := package_init(each, layout)) is not None}
+    moved = any(old != new for old, new in pairs)
+    if not inits:
+        return moved and layout.root is not None
+    for init in sorted(inits):
+        try:
+            tree = ast.parse(init.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+        if all(_may_rebind(tree, each, name) for each in names):
+            return True
+    return False
 
 
 def identities(file_module: str, modules: Mapping[str, str]) -> list[tuple[str, str]]:
