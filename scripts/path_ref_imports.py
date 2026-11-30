@@ -151,16 +151,24 @@ def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dic
 
 def initializer_packages(
     pairs: Mapping[str, str], extra_roots: Sequence[str] = ()
-) -> frozenset[str]:
-    """The dotted packages whose ``__init__.py`` is on either side of a mapped pair."""
+) -> dict[str, tuple[str, ...]]:
+    """Each dotted name an initializer pair answers to, with that pair's two file paths.
+
+    A pair is an initializer pair when either side is an ``__init__.py``. The other
+    side may be a plain module (``pkg/__init__.py`` flattened to ``newpkg.py``), so the
+    files are kept as the pair names them: they cannot be rebuilt from a dotted name.
+    """
     roots = source_roots(extra_roots)
-    return frozenset(
-        module_name(path, roots)
-        for old, new in pairs.items()
-        if old.endswith(".py") and new.endswith(".py")
-        for path in (old, new)
-        if path.endswith("/__init__.py")
-    )
+    found: dict[str, tuple[str, ...]] = {}
+    for old, new in pairs.items():
+        if not (old.endswith(".py") and new.endswith(".py")):
+            continue
+        if not (old.endswith("/__init__.py") or new.endswith("/__init__.py")):
+            continue
+        for path in (old, new):
+            name = module_name(path, roots)
+            found[name] = (*found.get(name, ()), old, new)
+    return found
 
 
 def _has_unmapped_file(directory: Path, relative: str, pairs: Mapping[str, str]) -> bool:

@@ -849,6 +849,28 @@ def test_a_module_split_into_a_package_is_no_moved_initializer(tmp_path: Path) -
     assert report.unresolved == []
 
 
+FLATTENED = {"src/pkg/__init__.py": "src/newpkg.py", "src/pkg/worker.py": "src/newworker.py"}
+
+
+@pytest.mark.parametrize(
+    ("initializer", "expected", "stale"),
+    [
+        ("", "import newworker as worker\n", False),  # binds nothing: the redirect stands
+        ("worker = 1\n", "from pkg import worker\n", True),  # binds it: reported
+    ],
+)
+def test_an_initializer_flattened_into_a_module_is_read_where_the_pair_put_it(
+    tmp_path: Path, initializer: str, expected: str, stale: bool
+) -> None:
+    """Codex P2 on pull request 472, MEASURED at 12ee6c8a: `pkg/__init__.py` mapped to the
+    plain module `newpkg.py` was looked for only as `newpkg/__init__.py`, so the import was
+    reported where the trunk redirected it. The pair names the file; read it there."""
+    _seed(tmp_path, {"src/newpkg.py": initializer, "src/newworker.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import worker\n"}, FLATTENED)
+    assert after["src/user.py"] == expected
+    assert len(report.unresolved) == int(stale)
+
+
 def test_the_cli_reports_an_export_of_a_moved_initializer_and_leaves_the_import(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

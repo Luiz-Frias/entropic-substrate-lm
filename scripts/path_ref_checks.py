@@ -27,7 +27,7 @@ import re
 import token
 import tokenize
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _NEWLINE = re.compile(r"\r\n|\r|\n")
@@ -38,16 +38,18 @@ _ANNOTATION_FIELDS = ("annotation", "returns", "bound")
 
 @dataclass(frozen=True)
 class Layout:
-    """The repository root, the ``(directory, dotted prefix)`` source roots, and the
-    dotted packages whose ``__init__.py`` the mapping moves, from either side of a pair.
+    """The repository root, the ``(directory, dotted prefix)`` source roots, and, for each
+    dotted name an initializer pair answers to, the files that pair names.
 
-    The last is read from the path pairs: ``pkg/worker.py`` and ``pkg/worker/__init__.py``
-    share a dotted name, so the dotted mapping alone cannot say an initializer moved.
+    Read from the path pairs, never rebuilt from dotted names: ``pkg/worker.py`` and
+    ``pkg/worker/__init__.py`` share a dotted name, so the dotted mapping cannot say an
+    initializer moved, and ``pkg/__init__.py`` flattened to ``newpkg.py`` is found only
+    where the pair put it.
     """
 
     root: Path | None
     roots: tuple[tuple[str, str], ...]
-    moved_inits: frozenset[str] = frozenset()
+    moved_inits: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
 
 def package_init(dotted: str, layout: Layout) -> Path | None:
@@ -226,7 +228,12 @@ def _package_names(package: str, modules: Mapping[str, str]) -> list[str]:
 
 
 def _initializers(names: list[str], layout: Layout) -> set[Path]:
-    return {init for each in names if (init := package_init(each, layout)) is not None}
+    """Initializer files on disk for any of these names: by package path, or as a pair names them."""
+    found = {init for each in names if (init := package_init(each, layout)) is not None}
+    if layout.root is not None:
+        paired = (layout.root / path for each in names for path in layout.moved_inits.get(each, ()))
+        found.update(path for path in paired if path.is_file())
+    return found
 
 
 def unread_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
