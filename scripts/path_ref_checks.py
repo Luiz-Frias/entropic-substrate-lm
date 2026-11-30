@@ -38,10 +38,16 @@ _ANNOTATION_FIELDS = ("annotation", "returns", "bound")
 
 @dataclass(frozen=True)
 class Layout:
-    """The repository root and the ``(directory, dotted prefix)`` source roots."""
+    """The repository root, the ``(directory, dotted prefix)`` source roots, and the
+    dotted packages whose ``__init__.py`` the mapping moves, from either side of a pair.
+
+    The last is read from the path pairs: ``pkg/worker.py`` and ``pkg/worker/__init__.py``
+    share a dotted name, so the dotted mapping alone cannot say an initializer moved.
+    """
 
     root: Path | None
     roots: tuple[tuple[str, str], ...]
+    moved_inits: frozenset[str] = frozenset()
 
 
 def package_init(dotted: str, layout: Layout) -> Path | None:
@@ -214,6 +220,24 @@ def _may_rebind(tree: ast.AST, package: str, name: str) -> bool:
     return False
 
 
+def _package_names(package: str, modules: Mapping[str, str]) -> list[str]:
+    """Every dotted name the package may have under the mapping, itself included."""
+    return sorted({package, *(each for pair in identities(package, modules) for each in pair)})
+
+
+def _initializers(names: list[str], layout: Layout) -> set[Path]:
+    return {init for each in names if (init := package_init(each, layout)) is not None}
+
+
+def unread_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
+    """True when the mapping moves the package's ``__init__.py`` and no path holds it."""
+    if layout.root is None:
+        return False
+    names = _package_names(package, modules)
+    moved = any(each in layout.moved_inits for each in names)
+    return moved and not _initializers(names, layout)
+
+
 def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[str, str]) -> bool:
     """True when the package initializer may bind ``name`` to something but the submodule.
 
@@ -231,12 +255,10 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     at run time through ``globals()`` or ``setattr`` with the name in a string is
     not readable from the source and is not found.
     """
-    pairs = identities(package, modules)
-    names = sorted({package, *(each for pair in pairs for each in pair)})
-    inits = {init for each in names if (init := package_init(each, layout)) is not None}
-    moved = any(old != new for old, new in pairs)
+    names = _package_names(package, modules)
+    inits = _initializers(names, layout)
     if not inits:
-        return moved and layout.root is not None
+        return unread_initializer(layout, package, modules)
     for init in sorted(inits):
         try:
             tree = ast.parse(init.read_text(encoding="utf-8"))

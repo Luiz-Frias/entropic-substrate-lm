@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import member_table
-from path_ref_checks import Layout, ambiguous_export, stale_relative
+from path_ref_checks import Layout, ambiguous_export, stale_relative, unread_initializer
 
 FORM_IMPORT = "import"
 FORM_FROM = "from"
@@ -147,6 +147,20 @@ def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dic
         if old_module and new_module and old_module != new_module:
             modules[old_module] = new_module
     return modules
+
+
+def initializer_packages(
+    pairs: Mapping[str, str], extra_roots: Sequence[str] = ()
+) -> frozenset[str]:
+    """The dotted packages whose ``__init__.py`` is on either side of a mapped pair."""
+    roots = source_roots(extra_roots)
+    return frozenset(
+        module_name(path, roots)
+        for old, new in pairs.items()
+        if old.endswith(".py") and new.endswith(".py")
+        for path in (old, new)
+        if path.endswith("/__init__.py")
+    )
 
 
 def _has_unmapped_file(directory: Path, relative: str, pairs: Mapping[str, str]) -> bool:
@@ -352,9 +366,13 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             and layout is not None
             and ambiguous_export(layout, module, alias.name, modules)
         ):
+            why = (
+                "moves and neither its old nor its new path holds it"
+                if unread_initializer(layout, module, modules)
+                else "binds it to something other than the submodule"
+            )
             result.unresolved.append(
-                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py binds "
-                "it to something other than the submodule"
+                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py {why}"
             )
             return
     runs = _plan_from(node, modules, kept)

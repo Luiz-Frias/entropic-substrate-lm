@@ -826,6 +826,27 @@ def test_a_moved_initializer_found_at_neither_path_is_reported_not_guessed(
     assert after["user.py"] == LEGACY_WORKER_IMPORT
     assert len(report.unresolved) == 1
     assert report.unresolved[0].startswith("user.py:1")
+    assert "neither its old nor its new path holds it" in report.unresolved[0]
+
+
+def test_a_module_split_into_a_package_is_no_moved_initializer(tmp_path: Path) -> None:
+    """MEASURED in review of the stack: `pkg/worker.py` and `pkg/worker/__init__.py` share
+    the dotted name `pkg.worker`, so a module that becomes a package read as a moved
+    initializer found at neither path. Whether an initializer moves is a fact of the
+    path pairs, an `__init__.py` on either side, not of the dotted names."""
+    layout = path_ref_checks.Layout(tmp_path, path_ref_imports.source_roots())
+    split = {"pkg.worker": "pkg.worker.core"}
+    assert not path_ref_checks.ambiguous_export(layout, "pkg.worker", "core", split)
+    _seed(tmp_path, {"src/pkg/__init__.py": "", "src/pkg/worker.py": ""})
+    source = "from pkg import worker\nimport pkg.worker as w\n"
+    report, after = _sweep(
+        tmp_path, {"src/user.py": source}, {"src/pkg/worker.py": "src/pkg/worker/core.py"}
+    )
+    assert (
+        after["src/user.py"]
+        == "from pkg.worker import core as worker\nimport pkg.worker.core as w\n"
+    )
+    assert report.unresolved == []
 
 
 def test_the_cli_reports_an_export_of_a_moved_initializer_and_leaves_the_import(

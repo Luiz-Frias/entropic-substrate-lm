@@ -190,7 +190,11 @@ def compile_rules(
         modules = path_ref_imports.module_map(pairs, source_roots)
         if modules:
             kept = path_ref_imports.kept_modules(pairs, root, source_roots) if root else frozenset()
-            layout = Layout(root, path_ref_imports.source_roots(source_roots))
+            layout = Layout(
+                root,
+                path_ref_imports.source_roots(source_roots),
+                path_ref_imports.initializer_packages(pairs, source_roots),
+            )
             rules.append(Rule(_dotted_pattern(modules, kept), modules, FORM_DOTTED, kept, layout))
     return tuple(rules)
 
