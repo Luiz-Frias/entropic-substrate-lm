@@ -7,8 +7,16 @@ the files changed against the base and exits 3, naming them and
 behaves: the compose project, the image definition, the dependency set, the
 MLflow adapter and sinks, the container gate itself (its script and its\n``container-test`` recipe), or the live tests.
 
-    python scripts/ship_scope.py                # base: origin/main
+    python scripts/ship_scope.py                # base: origin/<the stack's trunk>
     python scripts/ship_scope.py --base main
+
+Without ``--base`` a stack is measured against the remote ref of the trunk it
+is stacked on, as ``gt trunk`` names it (operator ruling of 2026-11-30, "Yes,
+fix the guard"). Measuring a stack on ``refactor/platform-topology`` against
+``origin/main`` judged it by every file that trunk had landed: MEASURED at
+c9547010, 521 files and exit 3 against ``origin/main``, 5 files and exit 0
+against the trunk. Any failure to resolve the trunk, or a trunk with no remote
+ref, falls back to ``origin/main``: the wider diff, never a narrower one.
 
 MEASURED reason this is mechanical and not a habit: dependency commit 81bd4dd
 (mlflow -> mlflow-skinny) turned the live gate red under a green CI, because
@@ -21,7 +29,7 @@ import argparse
 import fnmatch
 import subprocess  # nosec B404 -- fixed git argv, no shell
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import member_table
@@ -29,6 +37,9 @@ from member_table import Member
 
 EXIT_NEEDS_FULL = 3
 EXIT_NOTHING_EXAMINED = 2
+FALLBACK_BASE = "origin/main"
+TRUNK_TIMEOUT_SECONDS = 30
+Runner = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 # Files at fixed places in the repository.
 ROOT_PATTERNS: tuple[str, ...] = (
@@ -47,6 +58,9 @@ ROOT_PATTERNS: tuple[str, ...] = (
     "scripts/give_it_to_god.sh",
     # The logger smoke itself (its subject is in PACKAGE_PATTERNS below).
     "scripts/logger_smoke.py",
+    # This guard: a change to what it measures, or against which base, takes the
+    # full gate and never ships under the rule it may have just narrowed.
+    "scripts/ship_scope.py",
 )
 # Paths inside a member's package directory, applied to every member
 # (scripts/member_table.py). A file that moves between members keeps its guard
@@ -162,13 +176,69 @@ def changed_files(repo: Path, base: str) -> list[str]:
     return files
 
 
+def _gt_trunk(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # nosec B603 B607 -- gt from PATH by design, fixed argv
+        argv, check=False, capture_output=True, text=True, timeout=TRUNK_TIMEOUT_SECONDS
+    )
+
+
+def stack_trunk(repo: Path, *, run: Runner = _gt_trunk) -> str | None:
+    """The trunk the current branch is stacked on, as Graphite names it, or None.
+
+    None on anything but one plain branch name from a zero exit: ``gt`` missing,
+    a refusal (outside a repository, an untracked branch), a timeout, empty or
+    several lines. The caller then measures against the wider ``origin/main``.
+    """
+    try:
+        done = run(["gt", "--cwd", str(repo), "trunk", "--no-interactive"])
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) != 1:
+        return None
+    name = lines[0].strip()
+    if not name or name.startswith("-") or any(c.isspace() for c in name):
+        return None
+    return name
+
+
+def _is_commit(repo: Path, revision: str) -> bool:
+    done = subprocess.run(  # nosec B603 B607 -- git from PATH by design, fixed argv plus one checked name
+        ["git", "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return done.returncode == 0
+
+
+def default_base(repo: Path) -> tuple[str, str]:
+    """The base a stack is measured against when none is given, and why."""
+    trunk = stack_trunk(repo)
+    if trunk is None:
+        return FALLBACK_BASE, "the stack's trunk could not be resolved; the wider diff"
+    remote = f"origin/{trunk}"
+    if not _is_commit(repo, remote):
+        return FALLBACK_BASE, f"{remote} does not resolve to a commit; the wider diff"
+    return remote, f"the trunk this stack is stacked on ({trunk})"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument(
-        "--base", default="origin/main", help="revision the stack is measured against"
+        "--base",
+        default=None,
+        help="revision the stack is measured against (default: origin/<the stack's trunk>,"
+        f" else {FALLBACK_BASE})",
     )
     args = parser.parse_args(argv)
-    code, message = decide(changed_files(Path.cwd(), args.base))
+    repo = Path.cwd()
+    base: str = args.base
+    if args.base is None:
+        base, why = default_base(repo)
+        print(f"ship-scope: base {base}: {why}", file=sys.stderr)
+    code, message = decide(changed_files(repo, base))
     print(f"ship-scope: {message}", file=sys.stderr if code else sys.stdout)
     return code
 
