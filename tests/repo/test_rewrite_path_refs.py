@@ -1171,6 +1171,20 @@ def test_a_moved_name_inside_a_package_moved_under_itself_is_refused_by_name(
     assert (tmp_path / "src/user.py").read_text() == 'S = "pkg.new.f"\n'
 
 
+def test_a_move_into_a_namespace_another_package_left_is_not_self_nesting(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 474, MEASURED at 12ee6c8a: `pkg` moves to `other` and an
+    unrelated `incoming` moves to `pkg.new`. No package moves under itself, yet the
+    refusal compared each destination with every source key and exited 2."""
+    mapping = {
+        "src/pkg/__init__.py": "src/other/__init__.py",
+        "src/pkg/new.py": "src/other/renamed.py",
+        "src/incoming.py": "src/pkg/new.py",
+    }
+    assert tool.compile_rules(mapping, dotted=True, root=tmp_path)
+
+
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
 
 

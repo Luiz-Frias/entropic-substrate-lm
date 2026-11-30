@@ -174,7 +174,8 @@ def _dotted_pattern(modules: Mapping[str, str], kept: frozenset[str]) -> re.Patt
     destination could be read either way, so that mapping is refused by name.
     """
     destinations = frozenset(modules.values())
-    nested = [d for d in destinations if any(d.startswith(f"{key}.") for key in modules)]
+    # self-nested: a destination inside its OWN source, as `pkg` -> `pkg.new`
+    nested = [new for old, new in modules.items() if new.startswith(f"{old}.")]
     for key in sorted(modules):
         clash = next((d for d in sorted(nested) if key == d or key.startswith(f"{d}.")), None)
         if clash is not None:
