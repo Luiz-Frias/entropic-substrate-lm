@@ -968,6 +968,99 @@ def test_the_cli_reports_an_export_of_a_moved_initializer_and_leaves_the_import(
     assert capsys.readouterr().err.count("needs a human") == 1
 
 
+# --- FOR-1786: the destination package's own exports, before `from new import leaf` ------
+#
+# `from new import leaf` yields the attribute `leaf` of `new` when its initializer binds
+# one, and loads the submodule only when it does not. The emitted leaf is what is checked.
+
+DEST_PKG = f"{KERNEL_ROOT}/entropic_kernel/dest"
+INTO_DEST_MAP = {f"{OLD_PKG}/worker.py": f"{DEST_PKG}/worker.py"}
+RENAMED_INTO_DEST_MAP = {f"{OLD_PKG}/worker.py": f"{DEST_PKG}/newleaf.py"}
+
+
+@pytest.mark.parametrize("init", EXPORT_BOUND_ELSEWHERE)
+def test_a_destination_package_that_exports_the_name_is_reported_not_redirected(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{OLD_PKG}/__init__.py": "", f"{OLD_PKG}/worker.py": ""})
+    _seed(tmp_path, {f"{DEST_PKG}/__init__.py": init})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, INTO_DEST_MAP)
+    assert after["user.py"] == LEGACY_WORKER_IMPORT
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "entropic_kernel.dest" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    ("dest_init", "stale"),
+    [
+        ("newleaf = 1\n", True),  # the EMITTED leaf is bound to something else
+        ("worker = 1\n", False),  # the old local name is not what is imported
+        ("", False),
+    ],
+)
+def test_a_renamed_leaf_is_checked_in_the_destination_by_the_name_emitted(
+    tmp_path: Path, dest_init: str, stale: bool
+) -> None:
+    _seed(tmp_path, {f"{OLD_PKG}/__init__.py": "", f"{OLD_PKG}/worker.py": ""})
+    _seed(tmp_path, {f"{DEST_PKG}/__init__.py": dest_init})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, RENAMED_INTO_DEST_MAP)
+    expected = (
+        LEGACY_WORKER_IMPORT if stale else "from entropic_kernel.dest import newleaf as worker\n"
+    )
+    assert after["user.py"] == expected
+    assert len(report.unresolved) == int(stale)
+
+
+@pytest.mark.parametrize("init", EXPORT_IS_THE_SUBMODULE)
+def test_a_destination_that_binds_nothing_conflicting_still_takes_the_redirect(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{OLD_PKG}/__init__.py": "", f"{OLD_PKG}/worker.py": ""})
+    _seed(
+        tmp_path,
+        {
+            f"{DEST_PKG}/__init__.py": init.replace(
+                "entropic_substrate.ladder.legacy", "entropic_kernel.dest"
+            )
+        },
+    )
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, INTO_DEST_MAP)
+    assert after["user.py"] == "from entropic_kernel.dest import worker\n"
+    assert report.unresolved == []
+
+
+def test_a_destination_initializer_not_moved_yet_is_read_where_it_still_is(
+    tmp_path: Path,
+) -> None:
+    """Before a whole-package move that renames a leaf, the destination's initializer is
+    still at the old path; it binds the emitted leaf, so the redirect would change it."""
+    mapping = {
+        "src/pkg/__init__.py": "src/newpkg/__init__.py",
+        "src/pkg/a.py": "src/newpkg/b.py",
+    }
+    _seed(tmp_path, {"src/pkg/__init__.py": "b = 1\n", "src/pkg/a.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": "from pkg import a\n"}, mapping)
+    assert after["user.py"] == "from pkg import a\n"
+    assert len(report.unresolved) == 1
+
+
+def test_the_cli_reports_a_destination_export_and_leaves_the_import(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1786, through the command line."""
+    _seed(tmp_path, {"src/old/__init__.py": "", "src/old/worker.py": ""})
+    _seed(
+        tmp_path, {"src/new/__init__.py": "worker = 1\n", "src/user.py": "from old import worker\n"}
+    )
+    mapping = tmp_path / "m.json"
+    mapping.write_text('{"src/old/worker.py": "src/new/worker.py"}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == "from old import worker\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
+
+
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
 
 
