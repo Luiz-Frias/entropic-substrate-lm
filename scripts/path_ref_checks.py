@@ -266,12 +266,17 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     inits = _initializers(names, layout)
     if not inits:
         return unread_initializer(layout, package, modules)
+    # A spelling counts only where ``<spelling>.<name>`` is one of the submodule's own
+    # names under the mapping: an import of an unrelated module that merely shares the
+    # leaf under the other package name binds something else.
+    same = set(_package_names(f"{package}.{name}", modules))
+    spellings = [each for each in names if f"{each}.{name}" in same] or [package]
     for init in sorted(inits):
         try:
             tree = ast.parse(init.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, SyntaxError):
             continue
-        if all(_may_rebind(tree, each, name) for each in names):
+        if all(_may_rebind(tree, each, name) for each in spellings):
             return True
     return False
 

@@ -849,6 +849,23 @@ def test_a_module_split_into_a_package_is_no_moved_initializer(tmp_path: Path) -
     assert report.unresolved == []
 
 
+def test_another_spelling_is_accepted_only_where_it_names_the_same_submodule(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 472, MEASURED at 12ee6c8a: the old initializer imports an
+    UNRELATED `newpkg.worker` while the mapped submodule becomes `newpkg.other`. Accepting
+    the `newpkg` spelling for `worker` read that as the submodule and redirected silently."""
+    mapping = {
+        "src/pkg/__init__.py": "src/newpkg/__init__.py",
+        "src/pkg/worker.py": "src/newpkg/other.py",
+    }
+    _seed(tmp_path, {"src/pkg/__init__.py": "from newpkg import worker\n", "src/pkg/worker.py": ""})
+    _seed(tmp_path, {"src/newpkg/worker.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import worker\n"}, mapping)
+    assert after["src/user.py"] == "from pkg import worker\n"
+    assert len(report.unresolved) == 1
+
+
 FLATTENED = {"src/pkg/__init__.py": "src/newpkg.py", "src/pkg/worker.py": "src/newworker.py"}
 
 
