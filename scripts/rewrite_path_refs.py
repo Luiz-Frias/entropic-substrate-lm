@@ -81,7 +81,12 @@ RENAME_FIELDS = 3
 UNRESOLVED_EXIT = 3
 FORM_PATH = "path"
 FORM_DOTTED = "dotted"
-__all__ = ["AmbiguousPackageMoveError", "InvalidModuleNameError", "UnknownSourceRootError"]
+__all__ = [
+    "AmbiguousDestinationError",
+    "AmbiguousPackageMoveError",
+    "InvalidModuleNameError",
+    "UnknownSourceRootError",
+]
 
 
 class EmptyMappingError(ValueError):
@@ -151,6 +156,10 @@ def _alternation(keys: Sequence[str]) -> str:
     return "|".join(re.escape(key) for key in sorted(keys, key=len, reverse=True))
 
 
+class AmbiguousDestinationError(path_ref_imports.MappingError):
+    """A mapped name lies inside the destination of a package moved under itself."""
+
+
 def _dotted_pattern(modules: Mapping[str, str], kept: frozenset[str]) -> re.Pattern[str]:
     """Whole dotted names, longest first; ``/`` on either side marks a path, not a name.
 
@@ -158,10 +167,25 @@ def _dotted_pattern(modules: Mapping[str, str], kept: frozenset[str]) -> re.Patt
     in front of ``.stayer`` when ``old.pkg.stayer`` is in ``kept``; every shorter
     mapped prefix (``old`` as well) is held back from a kept name below it too. A
     longer key that is mapped itself still wins, being tried first.
+
+    Nor is a mapped name matched in front of one of the mapping's own destinations:
+    after ``pkg`` moves to ``pkg.new``, ``pkg.new.api`` names the new home and a
+    second sweep must leave it. A mapped name that itself lies in such a
+    destination could be read either way, so that mapping is refused by name.
     """
+    destinations = frozenset(modules.values())
+    nested = [d for d in destinations if any(d.startswith(f"{key}.") for key in modules)]
+    for key in sorted(modules):
+        clash = next((d for d in sorted(nested) if key == d or key.startswith(f"{d}.")), None)
+        if clash is not None:
+            message = (
+                f"{key!r} is moved and also lies in {clash!r}, where a package moves under "
+                "itself: it could name either; move them in two steps"
+            )
+            raise AmbiguousDestinationError(message)
     items: list[str] = []
     for key in sorted(modules, key=len, reverse=True):
-        below = sorted(k[len(key) + 1 :] for k in kept if k.startswith(f"{key}."))
+        below = sorted(k[len(key) + 1 :] for k in kept | destinations if k.startswith(f"{key}."))
         guard = rf"(?!\.(?:{'|'.join(map(re.escape, below))})(?!\w))" if below else ""
         items.append(re.escape(key) + guard)
     return re.compile(rf"(?<![\w./])(?:{'|'.join(items)})(?![\w/])")
