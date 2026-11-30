@@ -1818,7 +1818,19 @@ def test_an_unmoved_namespace_subpackage_is_kept_with_its_old_package(tmp_path: 
     )
 
 
-@pytest.mark.parametrize("leaf", ["class", "a-b", "9lives", "with space"])
+@pytest.mark.parametrize(
+    "leaf",
+    [
+        "class",
+        "a-b",
+        "9lives",
+        "with space",
+        # FOR-1789: each path component is one module name; a dot inside one is not a
+        # package boundary (`worker.v2.py` is not `worker/v2.py`)
+        "worker.v2",
+        "v2.d/worker",
+    ],
+)
 def test_a_new_module_name_that_cannot_be_imported_is_refused_by_name(leaf: str) -> None:
     with pytest.raises(tool.InvalidModuleNameError, match=re.escape(leaf)):
         tool.compile_rules({"src/pkg/worker.py": f"src/pkg/{leaf}.py"}, dotted=True)
@@ -1827,6 +1839,28 @@ def test_a_new_module_name_that_cannot_be_imported_is_refused_by_name(leaf: str)
 def test_a_valid_new_name_and_an_unimportable_old_name_are_not_refused() -> None:
     assert tool.compile_rules({"src/pkg/worker.py": "src/pkg/worker_impl.py"}, dotted=True)
     assert tool.compile_rules({"src/pkg/a-b.py": "src/pkg/c.py"}, dotted=True)
+
+
+def test_a_dotted_path_component_is_judged_per_component_on_both_sides() -> None:
+    """`pkg/worker/v2.py` IS `pkg.worker.v2`; an old `worker.v1.py` names nothing an
+    import could spell, so no reference follows it and it is skipped, not refused."""
+    rules = tool.compile_rules({"src/pkg/worker.py": "src/pkg/worker/v2.py"}, dotted=True)
+    assert rules[-1].replacements == {"pkg.worker": "pkg.worker.v2"}
+    rules = tool.compile_rules({"src/pkg/worker.v1.py": "src/pkg/worker.py"}, dotted=True)
+    assert all(rule.form != tool.FORM_DOTTED for rule in rules)
+
+
+def test_the_cli_refuses_a_destination_file_name_holding_a_dot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1789, through the command line."""
+    source = "from pkg import worker\nimport pkg.worker as w\n"
+    _seed(tmp_path, {"src/pkg/__init__.py": "", "src/pkg/worker.py": "", "src/user.py": source})
+    (tmp_path / "m.json").write_text('{"src/pkg/worker.py": "src/pkg/worker.v2.py"}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json"), "--dotted"]
+    assert tool.main([*argv, "--apply", "src"]) == 2
+    assert "src/pkg/worker.v2.py" in capsys.readouterr().err
+    assert (tmp_path / "src/user.py").read_text() == source
 
 
 # --- proofs on the real tree (dry run through the Python API, nothing written) ---------
