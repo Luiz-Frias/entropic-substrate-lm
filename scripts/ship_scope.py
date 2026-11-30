@@ -218,7 +218,9 @@ def default_base(repo: Path) -> tuple[str, str]:
     trunk = stack_trunk(repo)
     if trunk is None:
         return FALLBACK_BASE, "the stack's trunk could not be resolved; the wider diff"
-    remote = f"origin/{trunk}"
+    # the full remote-tracking name: a local tag or branch called `origin/<trunk>` must
+    # never stand in for the remote ref and narrow the diff
+    remote = f"refs/remotes/origin/{trunk}"
     if not _is_commit(repo, remote):
         return FALLBACK_BASE, f"{remote} does not resolve to a commit; the wider diff"
     return remote, f"the trunk this stack is stacked on ({trunk})"

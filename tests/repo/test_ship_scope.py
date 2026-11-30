@@ -214,7 +214,7 @@ def test_with_no_base_the_stack_is_measured_against_its_trunk_on_origin(
     repo = _stacked(tmp_path)
     monkeypatch.setattr(ship_scope, "stack_trunk", lambda _repo: "trunk")
     monkeypatch.chdir(repo)
-    assert ship_scope.default_base(repo)[0] == "origin/trunk"
+    assert ship_scope.default_base(repo)[0] == "refs/remotes/origin/trunk"
     assert ship_scope.main([]) == 0
 
 
@@ -271,3 +271,19 @@ def test_the_trunk_is_read_from_graphite_exactly_as_printed(tmp_path: Path) -> N
 )
 def test_any_resolver_failure_is_no_trunk(tmp_path: Path, run: ship_scope.Runner) -> None:
     assert ship_scope.stack_trunk(tmp_path, run=run) is None
+
+
+def test_a_local_name_shadowing_the_remote_trunk_is_never_the_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CodeRabbit on pull request 471: `origin/<trunk>` as a short name resolves a local tag
+    or branch of that name before the remote-tracking ref. Here the remote trunk is still at
+    `main`, a local tag `origin/trunk` points past the live change, and the short name
+    would narrow the diff to prose and skip the full gate."""
+    repo = _stacked(tmp_path)
+    _git(repo, "update-ref", "refs/remotes/origin/trunk", "main")
+    _git(repo, "tag", "origin/trunk", "trunk")
+    monkeypatch.setattr(ship_scope, "stack_trunk", lambda _repo: "trunk")
+    monkeypatch.chdir(repo)
+    assert ship_scope.default_base(repo)[0] == "refs/remotes/origin/trunk"
+    assert ship_scope.main([]) == ship_scope.EXIT_NEEDS_FULL
