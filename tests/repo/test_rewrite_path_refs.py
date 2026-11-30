@@ -566,6 +566,67 @@ def test_imports_the_tool_rewrote_into_something_unparseable_are_not_written(
     assert "a defect in this tool" in report.unresolved[0]
 
 
+# --- FOR-1788: a Python file's final text is read again before it is written ------------
+#
+# A path can hold characters a dotted name cannot. Written into a string literal, a quote
+# ends it early, a backslash starts an escape, and a brace in an f-string opens an
+# expression. MEASURED at the FOR-1787 tip: only the first of the four destinations
+# below stops the file parsing; the other three parse and change what the code is.
+
+TEXT_BECOMES_CODE = [
+    ({"docs/team.md": "docs/team's.md"}, "P = 'docs/team.md'\n"),  # does not parse
+    ({"docs/a.md": "docs/a' + 'b.md"}, "P = 'docs/a.md'\n"),  # a string becomes an expression
+    ({"docs/c.md": "docs/{c}.md"}, "Q = f'see docs/c.md'\n"),  # an f-string gains a field
+    ({"docs/n.md": "docs/te\\nam.md"}, "R = 'docs/n.md'\n"),  # an escape changes the value
+]
+
+
+@pytest.mark.parametrize(("mapping", "source"), TEXT_BECOMES_CODE)
+def test_a_string_rewrite_that_would_change_the_code_leaves_the_file_alone(
+    tmp_path: Path, mapping: dict[str, str], source: str
+) -> None:
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("src/user.py: ")
+
+
+@pytest.mark.parametrize(
+    ("mapping", "source", "expected"),
+    [
+        (  # the control the issue names: the same destination inside double quotes
+            {"docs/team.md": "docs/team's.md"},
+            'P = "docs/team.md"\n',
+            'P = "docs/team\'s.md"\n',
+        ),
+        ({"docs/c.md": "docs/d.md"}, "Q = f'see docs/c.md {x}'\n", "Q = f'see docs/d.md {x}'\n"),
+        (
+            {"docs/c.md": "docs/d.md"},
+            "# docs/c.md\nb = b'docs/c.md'\n",
+            "# docs/d.md\nb = b'docs/d.md'\n",
+        ),
+    ],
+)
+def test_a_string_rewrite_that_stays_text_is_written(
+    tmp_path: Path, mapping: dict[str, str], source: str, expected: str
+) -> None:
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == expected
+    assert report.unresolved == []
+
+
+def test_the_cli_leaves_a_file_whose_rewritten_text_does_not_parse(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1788, through the command line."""
+    _seed(tmp_path, {"src/user.py": "P = 'docs/team.md'\n"})
+    (tmp_path / "m.json").write_text('{"docs/team.md": "docs/team\'s.md"}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json"), "--dotted"]
+    assert tool.main([*argv, "--apply", "src"]) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_bytes() == b"P = 'docs/team.md'\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
+
+
 def test_the_cli_takes_extra_source_roots_and_prints_each_form(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

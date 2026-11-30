@@ -41,7 +41,8 @@ expression runs cannot be read from a path mapping. A quoted annotation is an
 expression too and is reported the same way. Any other string is text whatever
 evaluates it later (``eval``, ``typing.cast``). A reference through a local alias
 (``r.runner`` after ``from old import pkg as r``) names no moved module in full
-and is not found. A Python file that does not parse is reported and left alone.
+and is not found. A Python file that does not parse is reported and left alone, and
+so is one whose rewritten strings and comments would change its code or a value.
 
 Exit codes, first match wins: 2 for an invalid mapping; 1 under ``--check`` while
 a non-excluded rewrite is pending; 3 when a non-excluded reference needs a human
@@ -298,8 +299,55 @@ def rewrite_source(
         pieces += [result.text[position:start], inside]
         result.counts.update(token_counts)
         position = end
-    result.text = "".join([*pieces, result.text[position:]])
+    final = "".join([*pieces, result.text[position:]])
+    if final != result.text and not _text_only(result.text, final, rules):
+        return left_alone(TEXT_BECAME_CODE)
+    result.text = final
     return result
+
+
+TEXT_BECAME_CODE = (
+    "a rewrite inside its strings or comments would not leave them text "
+    "(it does not parse, or changes the code or a value): left as it was"
+)
+
+
+class _Literals(ast.NodeTransformer):
+    """Collects every string and bytes constant and blanks it, leaving the code's shape."""
+
+    def __init__(self) -> None:
+        self.values: list[str | bytes] = []
+
+    def visit_Constant(self, node: ast.Constant) -> ast.Constant:
+        if isinstance(node.value, str | bytes):
+            self.values.append(node.value)
+            return ast.Constant(value=type(node.value)())
+        return node
+
+
+def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
+    """True when ``after`` parses to ``before``'s code with only literal values rewritten.
+
+    Each literal is untouched or holds exactly the old value with the rules applied to it:
+    a quote that ends a string early, a backslash that starts an escape, or a brace
+    that opens an f-string field changes the code or the value, never only the text.
+    """
+    try:
+        new_tree = ast.parse(after)
+    except SyntaxError:
+        return False
+    old, new = _Literals(), _Literals()
+    old_shape = ast.dump(old.visit(ast.parse(before)))
+    if ast.dump(new.visit(new_tree)) != old_shape:
+        return False
+    for was, now in zip(old.values, new.values, strict=True):
+        if now == was:  # untouched, a quoted annotation among them
+            continue
+        text = was if isinstance(was, str) else was.decode("latin-1")
+        expected = _rewrite_tokens(text, rules)[0]
+        if (expected if isinstance(was, str) else expected.encode("latin-1")) != now:
+            return False
+    return True
 
 
 def _files(root: Path, targets: Sequence[Path]) -> list[Path]:
