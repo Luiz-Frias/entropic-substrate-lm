@@ -737,7 +737,6 @@ EXPORT_IS_THE_SUBMODULE = [
     "from . import worker\n",
     "from entropic_substrate.ladder.legacy import worker\n",
     "import entropic_substrate.ladder.legacy.worker as worker\n",
-    "def broken(:\n",  # an initializer that cannot be read is not ambiguous by itself
     # round 5: mentions of the name that bind nothing at module level
     "from .worker import go\n",
     "from . import worker as w\n",
@@ -776,6 +775,40 @@ def test_an_initializer_in_its_declared_encoding_is_read_for_its_bindings(
     assert after["user.py"] == source
     assert len(report.unresolved) == 1
     assert "binds it to something other than the submodule" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    "init",
+    [
+        b"def broken(:\n",  # does not parse
+        b"# -*- coding: no-such-codec -*-\nworker = 1\n",  # declares an encoding Python lacks
+    ],
+)
+def test_an_initializer_that_exists_but_cannot_be_read_is_reported(
+    tmp_path: Path, init: bytes
+) -> None:
+    """FOR-1790 and CodeRabbit (Major) on pull request 472: a read or parse failure does not
+    show the initializer binds nothing. RETRACTED 2026-12-01: "an initializer that cannot be
+    read is not ambiguous by itself", which this list pinned with `def broken(:`. The
+    import is kept and the uncertainty reported."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    (tmp_path / OLD_PKG / "__init__.py").write_bytes(init)
+    source = "from entropic_substrate.ladder.legacy import worker\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "cannot be read or parsed" in report.unresolved[0]
+
+
+def test_a_missing_initializer_still_takes_the_redirect(tmp_path: Path) -> None:
+    """No initializer on disk and none the mapping moves: the import system binds the
+    submodule, so the redirect stands (pinned beside the unreadable case above)."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    report, after = _sweep(
+        tmp_path, {"user.py": "from entropic_substrate.ladder.legacy import worker\n"}, WORKER_MAP
+    )
+    assert after["user.py"] == "from entropic_kernel import worker\n"
+    assert report.unresolved == []
 
 
 @pytest.mark.parametrize("init", EXPORT_IS_THE_SUBMODULE)

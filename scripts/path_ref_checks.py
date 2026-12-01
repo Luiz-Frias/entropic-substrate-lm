@@ -249,6 +249,12 @@ def _read_initializer(init: Path) -> ast.Module | None:
         return None
 
 
+def unreadable_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
+    """True when an initializer for the package exists and cannot be read or parsed."""
+    names = _package_names(package, modules)
+    return any(_read_initializer(init) is None for init in _initializers(names, layout))
+
+
 def unread_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
     """True when the mapping moves the package's ``__init__.py`` and no path holds it."""
     if layout.root is None:
@@ -269,11 +275,15 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     the mapping moves the initializer and no path holds it, what it binds cannot
     be read, and that is reported rather than guessed.
 
-    An initializer that cannot be read or parsed is not ambiguous by itself, and
-    neither is one that never binds the name (the import system then binds the
-    submodule) or binds it by importing exactly that submodule. A binding made
-    at run time through ``globals()`` or ``setattr`` with the name in a string is
-    not readable from the source and is not found.
+    An initializer that exists and cannot be read or parsed is ambiguous: a read
+    failure does not show it binds nothing. RETRACTED 2026-12-01 (FOR-1790, CodeRabbit
+    Major on pull request 472): "An initializer that cannot be read or parsed is not
+    ambiguous by itself"; MEASURED, a Latin-1 initializer binding the name failed the
+    UTF-8 read and the import was redirected. An initializer that never binds the
+    name (the import system then binds the submodule), or binds it by importing
+    exactly that submodule, is not ambiguous. A binding made at run time through
+    ``globals()`` or ``setattr`` with the name in a string is not readable from the
+    source and is not found.
     """
     names = _package_names(package, modules)
     inits = _initializers(names, layout)
@@ -286,8 +296,8 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     spellings = [each for each in names if f"{each}.{name}" in same] or [package]
     for init in sorted(inits):
         tree = _read_initializer(init)
-        if tree is None:
-            continue
+        if tree is None:  # it exists and cannot be read: what it binds is unknown
+            return True
         if all(_may_rebind(tree, each, name) for each in spellings):
             return True
     return False

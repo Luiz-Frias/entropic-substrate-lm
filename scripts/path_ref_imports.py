@@ -44,7 +44,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import member_table
-from path_ref_checks import Layout, ambiguous_export, stale_relative, unread_initializer
+from path_ref_checks import (
+    Layout,
+    ambiguous_export,
+    stale_relative,
+    unread_initializer,
+    unreadable_initializer,
+)
 
 FORM_IMPORT = "import"
 FORM_FROM = "from"
@@ -377,6 +383,8 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             why = (
                 "moves and neither its old nor its new path holds it"
                 if unread_initializer(layout, module, modules)
+                else "cannot be read or parsed, so what it binds is unknown"
+                if unreadable_initializer(layout, module, modules)
                 else "binds it to something other than the submodule"
             )
             result.unresolved.append(
