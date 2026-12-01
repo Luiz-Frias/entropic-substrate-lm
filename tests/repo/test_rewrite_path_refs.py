@@ -578,6 +578,8 @@ TEXT_BECOMES_CODE = [
     ({"docs/a.md": "docs/a' + 'b.md"}, "P = 'docs/a.md'\n"),  # a string becomes an expression
     ({"docs/c.md": "docs/{c}.md"}, "Q = f'see docs/c.md'\n"),  # an f-string gains a field
     ({"docs/n.md": "docs/te\\nam.md"}, "R = 'docs/n.md'\n"),  # an escape changes the value
+    # a comment gains a line of code: no string value changes, only the shape shows it
+    ({"docs/a.md": "docs/a.md\nimport os"}, "# docs/a.md\nP = 1\n"),
 ]
 
 
@@ -629,6 +631,18 @@ def test_a_bytes_value_the_rewrite_cannot_encode_is_refused_not_a_crash(
     assert after["src/user.py"] == source
     assert after["src/other.py"] == "Q = 'docs/c.md'\n"
     assert [note.split(" ")[0] for note in report.unresolved] == ["src/user.py:"]
+
+
+def test_a_deep_expression_does_not_abort_the_sweep(tmp_path: Path) -> None:
+    """Codex P2 on pull request 475, MEASURED on Python 3.12.15 at 7e9a8848: a file whose
+    expression nests about 500 deep raised RecursionError in the recursive literal check and
+    aborted the sweep; the trunk rewrote it. The check walks the tree iteratively."""
+    deep = "x = " + "+".join(["1"] * 1000) + "\n"
+    files = {"src/user.py": "# docs/a.md\n" + deep, "src/other.py": "Q = 'docs/a.md'\n"}
+    report, after = _sweep(tmp_path, files, {"docs/a.md": "docs/b.md"})
+    assert after["src/user.py"] == "# docs/b.md\n" + deep
+    assert after["src/other.py"] == "Q = 'docs/b.md'\n"
+    assert report.unresolved == []
 
 
 def test_a_refused_file_keeps_its_other_notes(tmp_path: Path) -> None:

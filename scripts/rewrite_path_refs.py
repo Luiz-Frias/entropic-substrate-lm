@@ -315,17 +315,28 @@ TEXT_BECAME_CODE = (
 )
 
 
-class _Literals(ast.NodeTransformer):
-    """Collects every string and bytes constant and blanks it, leaving the code's shape."""
+def _shape(tree: ast.AST) -> tuple[list[object], list[str | bytes]]:
+    """The tree's shape with string and bytes values blanked, and those values in order.
 
-    def __init__(self) -> None:
-        self.values: list[str | bytes] = []
-
-    def visit_Constant(self, node: ast.Constant) -> ast.Constant:
-        if isinstance(node.value, str | bytes):
-            self.values.append(node.value)
-            return ast.Constant(value=type(node.value)())
-        return node
+    Walked breadth-first by ``ast.walk``, which is iterative: a recursive visitor raised
+    RecursionError on a valid file whose expression nests about 500 deep (MEASURED,
+    Python 3.12.15). Each node contributes its type, its scalar fields and the length of
+    each child list, so two trees with the same shape give the same sequence.
+    """
+    shape: list[object] = []
+    values: list[str | bytes] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str | bytes):
+            values.append(node.value)
+            shape.append(("Constant", type(node.value).__name__))
+            continue
+        fields = tuple(
+            (name, len(value) if isinstance(value, list) else value)
+            for name, value in ast.iter_fields(node)
+            if not isinstance(value, ast.AST)
+        )
+        shape.append((type(node).__name__, fields))
+    return shape, values
 
 
 def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
@@ -336,14 +347,13 @@ def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
     that opens an f-string field changes the code or the value, never only the text.
     """
     try:
-        new_tree = ast.parse(after)
-    except SyntaxError:
+        old_shape, old_values = _shape(ast.parse(before))
+        new_shape, new_values = _shape(ast.parse(after))
+    except (SyntaxError, RecursionError):  # unreadable either way: never written
         return False
-    old, new = _Literals(), _Literals()
-    old_shape = ast.dump(old.visit(ast.parse(before)))
-    if ast.dump(new.visit(new_tree)) != old_shape:
+    if new_shape != old_shape:
         return False
-    for was, now in zip(old.values, new.values, strict=True):
+    for was, now in zip(old_values, new_values, strict=True):
         if now == was:  # untouched, a quoted annotation among them
             continue
         text = was if isinstance(was, str) else was.decode("latin-1")
