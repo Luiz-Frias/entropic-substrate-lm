@@ -761,6 +761,23 @@ def test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected(
     assert "worker" in report.unresolved[0]
 
 
+def test_an_initializer_in_its_declared_encoding_is_read_for_its_bindings(
+    tmp_path: Path,
+) -> None:
+    """FOR-1790 and CodeRabbit (Major) on pull request 472, MEASURED at trunk 7b578301 and
+    stack tip a8cfd9f8 alike: a Latin-1 initializer with a non-ASCII comment failed the
+    UTF-8 read, was skipped, and its `worker = 1` went unseen, so the import was redirected.
+    Parsed from bytes, its coding line is honoured and the binding is read."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    init = tmp_path / OLD_PKG / "__init__.py"
+    init.write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nworker = 1\n")
+    source = "from entropic_substrate.ladder.legacy import worker\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "binds it to something other than the submodule" in report.unresolved[0]
+
+
 @pytest.mark.parametrize("init", EXPORT_IS_THE_SUBMODULE)
 def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
     tmp_path: Path, init: str

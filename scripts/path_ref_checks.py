@@ -236,6 +236,19 @@ def _initializers(names: list[str], layout: Layout) -> set[Path]:
     return found
 
 
+def _read_initializer(init: Path) -> ast.Module | None:
+    """An initializer parsed from its bytes, or None when it cannot be read or parsed.
+
+    From bytes, so its coding line and a byte-order mark are honoured (FOR-1790): MEASURED,
+    a Latin-1 initializer with a non-ASCII comment failed a UTF-8 text read and its
+    bindings went unseen.
+    """
+    try:
+        return ast.parse(init.read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return None
+
+
 def unread_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
     """True when the mapping moves the package's ``__init__.py`` and no path holds it."""
     if layout.root is None:
@@ -272,9 +285,8 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     same = set(_package_names(f"{package}.{name}", modules))
     spellings = [each for each in names if f"{each}.{name}" in same] or [package]
     for init in sorted(inits):
-        try:
-            tree = ast.parse(init.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, SyntaxError):
+        tree = _read_initializer(init)
+        if tree is None:
             continue
         if all(_may_rebind(tree, each, name) for each in spellings):
             return True
