@@ -301,7 +301,10 @@ def rewrite_source(
         position = end
     final = "".join([*pieces, result.text[position:]])
     if final != result.text and not _text_only(result.text, final, rules):
-        return left_alone(TEXT_BECAME_CODE)
+        # The file is left as it was; the notes already raised for it are kept.
+        return path_ref_imports.ImportResult(
+            text, unresolved=[*result.unresolved, f"{label}: {TEXT_BECAME_CODE}"]
+        )
     result.text = final
     return result
 
@@ -345,7 +348,11 @@ def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
             continue
         text = was if isinstance(was, str) else was.decode("latin-1")
         expected = _rewrite_tokens(text, rules)[0]
-        if (expected if isinstance(was, str) else expected.encode("latin-1")) != now:
+        try:
+            wanted = expected if isinstance(was, str) else expected.encode("latin-1")
+        except UnicodeEncodeError:  # a bytes value the rewrite cannot spell
+            return False
+        if wanted != now:
             return False
     return True
 

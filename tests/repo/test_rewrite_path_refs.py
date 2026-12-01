@@ -615,6 +615,33 @@ def test_a_string_rewrite_that_stays_text_is_written(
     assert report.unresolved == []
 
 
+def test_a_bytes_value_the_rewrite_cannot_encode_is_refused_not_a_crash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Codex P2 on pull request 475, MEASURED at d5e3aaef: a bytes literal that spells one
+    reference through an escape and one directly, with a non-Latin-1 destination, raised
+    UnicodeEncodeError in the value check and aborted the whole sweep. It is refused and
+    reported like any other value the rewrite would change, and the sweep goes on."""
+    mapping = {"docs/a.md": "docs/\u65e5\u672c.md", "docs/b.md": "docs/c.md"}
+    source = "P = b'\\x64ocs/a.md docs/b.md'\n"
+    files = {"src/user.py": source, "src/other.py": "Q = 'docs/b.md'\n"}
+    report, after = _sweep(tmp_path, files, mapping)
+    assert after["src/user.py"] == source
+    assert after["src/other.py"] == "Q = 'docs/c.md'\n"
+    assert [note.split(" ")[0] for note in report.unresolved] == ["src/user.py:"]
+
+
+def test_a_refused_file_keeps_its_other_notes(tmp_path: Path) -> None:
+    """CodeRabbit on pull request 475: when the text guard refuses a file, the notes the
+    import pass already raised for it (an expression naming a moved module) were dropped."""
+    source = "import pkg\nP = 'docs/team.md'\nx = pkg.a.f\n"
+    mapping = {**PKG_MAP, "docs/team.md": "docs/a' + 'b.md"}
+    report, after = _sweep(tmp_path, {"user.py": source}, mapping)
+    assert after["user.py"] == source
+    assert any("named in an expression" in note for note in report.unresolved)
+    assert any(tool.TEXT_BECAME_CODE in note for note in report.unresolved)
+
+
 def test_the_cli_leaves_a_file_whose_rewritten_text_does_not_parse(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
