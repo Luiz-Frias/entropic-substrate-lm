@@ -691,6 +691,10 @@ SHAPE_PAIRS: list[tuple[str, str]] = [
     ("x = 'a'\n", "x = 'b'\n"),
     ("x = u'a'\n", "x = 'a'\n"),
     ("match x:\n    case None: pass\n", "match x:\n    case True: pass\n"),
+    # ``==`` across the non-int numbers: an int is spelled in hex, so it cannot stand for them
+    ("x = True\n", "x = 1.0\n"),
+    ("x = False\n", "x = 0.0\n"),
+    ("x = 0.0\n", "x = 0j\n"),
     # optional nodes, present on one side only
     ("def f[T](): pass\n", "def f[T: int](): pass\n"),
     ("def f(a): pass\n", "def f(a: int): pass\n"),
