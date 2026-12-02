@@ -409,7 +409,7 @@
         }
       ],
       "parallel_group": null,
-      "status": "queued",
+      "status": "active",
       "notes": "HOLDS. 54 members at checkpoint.py:78-133; none is __init__. Door per R18, not review:350. Hub owner: checkpoint.py, capture.py, regime_rows.py, h_probe_bootstrap.py. Umbrella issue FOR-1731 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts."
     },
     {
