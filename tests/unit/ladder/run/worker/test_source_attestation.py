@@ -179,3 +179,25 @@ def test_an_empty_prefix_does_not_preempt_a_byte_drift_refusal(tmp_path: Path) -
         verify_source_tree(tmp_path, _COMMIT, git)
     assert "scripts/a.py" in str(refusal.value)
     assert "attested prefix" not in str(refusal.value)
+
+
+def test_a_sibling_prefix_string_does_not_hide_an_empty_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """'config' is a string prefix of 'configs/x.yaml' but not a component prefix of it."""
+    import entropic_substrate.ladder.run.worker.hardware as hardware
+
+    siblings = ("config", "configs")
+    monkeypatch.setattr(hardware, "SOURCE_PREFIXES", siblings)
+
+    class Siblings:
+        def tree_paths(self, commit: str, prefixes: tuple[str, ...]) -> tuple[str, ...]:
+            assert prefixes == siblings
+            return ("configs/x.yaml",)
+
+        def read_file(self, commit: str, path: str) -> bytes:
+            return _PAYLOAD
+
+    _write(tmp_path, ("configs/x.yaml",))
+    with pytest.raises(ValueError, match=_named("config")):
+        hardware.verify_source_tree(tmp_path, _COMMIT, Siblings())

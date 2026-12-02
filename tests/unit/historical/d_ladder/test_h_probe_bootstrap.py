@@ -498,3 +498,39 @@ def test_the_refusal_attributes_a_path_to_every_prefix_it_sits_under(
     monkeypatch.setattr(bootstrap, "PREFIXES", nested)
     monkeypatch.setattr(bootstrap, "REQUIRED", {"pyproject.toml"})
     assert run(root, artifact)["file_count"] == 3
+
+
+@pytest.mark.parametrize(
+    ("symlink", "changes", "refusal"),
+    [
+        (True, {}, "bootstrap runtime must contain canonical regular blobs only"),
+        (False, {"max_files": 1}, "bootstrap runtime exceeds extraction limits"),
+        (False, {"max_source_bytes": 1}, "bootstrap runtime exceeds extraction limits"),
+    ],
+)
+def test_an_empty_prefix_does_not_preempt_canonical_or_limit_refusals(
+    tmp_path: Path, symlink: bool, changes: dict[str, int], refusal: str
+) -> None:
+    """The empty-prefix refusal is judged after the parse loop, so a canonical or limit
+    refusal raised by that loop keeps its own message when a prefix is empty."""
+    artifact = bundle(tmp_path, empty_prefixes=("configs",), symlink=symlink)
+    root = tmp_path / "bootstrap"
+    root.mkdir()
+    with pytest.raises(ValueError, match=re.escape(refusal)) as caught:
+        run(root, artifact, **changes)
+    assert "attested prefix" not in str(caught.value)
+    assert not (root / "source").exists()
+
+
+def test_a_sibling_prefix_string_does_not_hide_an_empty_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """'config' is a string prefix of 'configs/example.yaml' but not a path component
+    prefix of it, so 'config' is empty and must be named."""
+    artifact = bundle(tmp_path)
+    root = tmp_path / "bootstrap"
+    root.mkdir()
+    monkeypatch.setattr(bootstrap, "PREFIXES", ("config", "configs"))
+    with pytest.raises(ValueError, match=re.escape("attested prefix 'config'")):
+        run(root, artifact)
+    assert not (root / "source").exists()
