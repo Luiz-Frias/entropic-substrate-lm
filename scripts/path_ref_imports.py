@@ -374,23 +374,31 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
 ) -> None:
     module = node.module or ""
     for alias in node.names:
-        if (
-            alias.name != "*"
-            and f"{module}.{alias.name}" in modules
-            and layout is not None
-            and ambiguous_export(layout, module, alias.name, modules)
-        ):
-            why = (
-                "moves and neither its old nor its new path holds it"
-                if unread_initializer(layout, module, modules)
-                else "cannot be read or parsed, so what it binds is unknown"
-                if unreadable_initializer(layout, module, modules)
-                else "binds it to something other than the submodule"
-            )
-            result.unresolved.append(
-                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py {why}"
-            )
-            return
+        moved = modules.get(f"{module}.{alias.name}") if alias.name != "*" else None
+        if moved is None or layout is None:
+            continue
+        # `from P import n` binds P's attribute `n` when P's initializer binds one, and the
+        # submodule only when it does not: asked of the package read now and of the one
+        # the statement is redirected to, by the name it will import from there.
+        parent, _, leaf = moved.rpartition(".")
+        if ambiguous_export(layout, module, alias.name, modules):
+            package, bound = module, "it"
+        elif parent and ambiguous_export(layout, parent, leaf, modules):
+            package, bound = parent, f"`{leaf}`"
+        else:
+            continue
+        held = (
+            "moves and neither its old nor its new path holds it"
+            if unread_initializer(layout, package, modules)
+            else "cannot be read or parsed, so what it binds is unknown"
+            if unreadable_initializer(layout, package, modules)
+            else f"binds {bound} to something other than the submodule"
+        )
+        whose = "" if package == module else "its destination "
+        result.unresolved.append(
+            f"{label}:{node.lineno} `{alias.name}` is ambiguous: {whose}{package}/__init__.py {held}"
+        )
+        return
     runs = _plan_from(node, modules, kept)
     moved_names = sum(
         1 for alias in node.names if f"{module}.{alias.name}" in modules and alias.name != "*"
