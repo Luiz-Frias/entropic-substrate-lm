@@ -842,6 +842,62 @@ def test_the_cli_leaves_a_file_whose_rewritten_text_does_not_parse(
     assert capsys.readouterr().err.count("needs a human") == 1
 
 
+def _three_file_sweep(tmp_path: Path, middle: str) -> tuple[int, dict[str, str]]:
+    files = {"src/a_first.py": "Q = 'docs/a.md'\n", "src/user.py": middle}
+    _seed(tmp_path, {**files, "src/z_last.py": "R = 'docs/a.md'\n"})
+    (tmp_path / "m.json").write_text(json.dumps({"docs/a.md": "docs/b.md"}))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json")]
+    code = tool.main([*argv, "--apply", "src"])
+    names = ("src/a_first.py", "src/user.py", "src/z_last.py")
+    return code, {name: (tmp_path / name).read_text() for name in names}
+
+
+HUGE_HEX = "0x" + "f" * 4000  # more than 4300 decimal digits: ``repr`` of it raises ValueError
+
+
+def test_the_cli_sweeps_a_file_holding_an_integer_too_long_for_decimal(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 475, MEASURED on Python 3.12.15 at 8fb8e8cb: ``repr`` of the
+    integer raised ValueError in the shape walk and aborted ``--apply`` after the first file,
+    leaving the rest stale. The trunk and 922dbebf rewrite all three; so does this."""
+    code, after = _three_file_sweep(tmp_path, f"# docs/a.md\nx = {HUGE_HEX}\n")
+    assert code == 0
+    assert after == {
+        "src/a_first.py": "Q = 'docs/b.md'\n",
+        "src/user.py": f"# docs/b.md\nx = {HUGE_HEX}\n",
+        "src/z_last.py": "R = 'docs/b.md'\n",
+    }
+
+
+def test_a_decimal_literal_too_long_to_parse_is_refused_and_the_sweep_goes_on(
+    tmp_path: Path,
+) -> None:
+    """MEASURED on Python 3.12.15 at cda23aeb: a decimal literal over the conversion limit is a
+    SyntaxError, so the file is reported as unparseable and left alone; it never crashes."""
+    middle = "# docs/a.md\nx = " + "9" * 5000 + "\n"
+    code, after = _three_file_sweep(tmp_path, middle)
+    assert code == tool.UNRESOLVED_EXIT
+    assert after == {
+        "src/a_first.py": "Q = 'docs/b.md'\n",
+        "src/user.py": middle,
+        "src/z_last.py": "R = 'docs/b.md'\n",
+    }
+
+
+def test_integers_too_long_for_decimal_spell_by_value() -> None:
+    """``ast.dump`` raises on these, so the oracle corpus cannot hold them; pinned here. Two
+    different values differ, one value spelled two ways does not. ``1`` against ``True`` is
+    the corpus pair ``("x = 1\\n", "x = True\\n")``."""
+
+    def shape(source: str) -> object:
+        return tool._shape(ast.parse(source))
+
+    other = "0x1" + "f" * 3999
+    assert shape(f"x = {HUGE_HEX}\n") != shape(f"x = {other}\n")
+    assert shape(f"x = {HUGE_HEX}\n") == shape(f"x = {HUGE_HEX.upper().replace('0X', '0x')}\n")
+
+
 def test_the_cli_leaves_a_file_whose_rewrite_would_rename_a_global_declaration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

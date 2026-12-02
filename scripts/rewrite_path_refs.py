@@ -354,8 +354,18 @@ _NODE = "<node>"  # no ``repr`` of a value ``ast`` keeps in a field starts with 
 
 
 def _spelling(value: object) -> str:
-    """A field value as ``ast.dump`` compares it; a node is recorded where the walk visits it."""
-    return _NODE if isinstance(value, ast.AST) else repr(value)
+    """A field value as ``ast.dump`` compares it; a node is recorded where the walk visits it.
+
+    An ``int`` is spelled in hexadecimal: ``repr`` converts to decimal, which raises ValueError
+    past 4300 digits (MEASURED, Python 3.12.15: ``0x`` and 4000 ``f`` aborted an ``--apply``
+    sweep, Codex on pull request 475), and a power-of-two base has no such limit. The exact
+    type is checked because ``bool`` is an ``int`` whose ``True`` would spell as ``1`` does.
+    """
+    if isinstance(value, ast.AST):
+        return _NODE
+    if type(value) is int:
+        return f"int:{value:#x}"
+    return repr(value)
 
 
 def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
