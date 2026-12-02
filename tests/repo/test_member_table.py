@@ -221,6 +221,7 @@ def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
         "scripts/pin_compose_provider.sh",
         "scripts/give_it_to_god.sh",
         "scripts/logger_smoke.py",
+        "scripts/ship_scope.py",  # 2026-11-30, R26 fix stack ruling (1): the guard lists itself
         "src/entropic_substrate/ladder/capture/adapters/mlflow*.py",
         "src/entropic_substrate/ladder/capture/reader/sinks.py",
         "src/entropic_substrate/kernel/runtime/logging.py",

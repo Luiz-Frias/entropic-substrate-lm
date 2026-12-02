@@ -37,6 +37,9 @@ import ship_scope
         "src/entropic_substrate/ladder/run/worker/h_probe_log_events.py",
         "src/entropic_substrate/ladder/run/worker/h_probe_host_log.py",
         "scripts/logger_smoke.py",
+        # 2026-11-30: the guard itself, so a change to it never ships under the rule it
+        # just narrowed
+        "scripts/ship_scope.py",
     ],
 )
 def test_live_stack_paths_require_the_full_gate(path: str) -> None:
@@ -175,3 +178,112 @@ def test_a_changed_path_keeps_its_leading_whitespace(tmp_path: Path) -> None:
     (repo / " odd.txt").write_text("x\n", encoding="utf-8")
     _commit(repo)
     assert " odd.txt" in ship_scope.changed_files(repo, "main")
+
+
+# --- operator ruling 2026-11-30: measure a stack against the trunk it is stacked on ----
+#
+# The base was a hard-coded `origin/main`. A stack on `refactor/platform-topology` was
+# then judged by every file the trunk itself had landed since `main`: MEASURED at
+# c9547010 against origin/main 521 files and exit 3, against the trunk 5 files and exit 0.
+# A guard changes only in the safe direction: any failure to resolve the trunk falls back
+# to `origin/main`, the wider diff, never to a narrower one.
+
+
+def _stacked(tmp_path: Path) -> Path:
+    """`main`, a `trunk` that changed a live file, and `work` on the trunk changing prose."""
+    repo = _repo(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "trunk", "main")
+    (repo / "compose.yaml").write_text("services: {a: {}}\n", encoding="utf-8")
+    _commit(repo)
+    _git(repo, "branch", "-q", "-f", "work", "trunk")
+    _git(repo, "checkout", "-q", "work")
+    (repo / "notes.md").write_text("changed\n", encoding="utf-8")
+    _commit(repo)
+    _git(repo, "update-ref", "refs/remotes/origin/main", "main")
+    _git(repo, "update-ref", "refs/remotes/origin/trunk", "trunk")
+    return repo
+
+
+def _never(_repo: Path) -> str | None:
+    raise AssertionError("an explicit --base must not consult the trunk resolver")
+
+
+def test_with_no_base_the_stack_is_measured_against_its_trunk_on_origin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _stacked(tmp_path)
+    monkeypatch.setattr(ship_scope, "stack_trunk", lambda _repo: "trunk")
+    monkeypatch.chdir(repo)
+    assert ship_scope.default_base(repo)[0] == "refs/remotes/origin/trunk"
+    assert ship_scope.main([]) == 0
+
+
+def test_an_explicit_base_still_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _stacked(tmp_path)
+    monkeypatch.setattr(ship_scope, "stack_trunk", _never)
+    monkeypatch.chdir(repo)
+    assert ship_scope.main(["--base", "origin/main"]) == ship_scope.EXIT_NEEDS_FULL
+    assert ship_scope.main(["--base", "origin/trunk"]) == 0
+
+
+@pytest.mark.parametrize("trunk", [None, "gone"])  # unresolved; resolved, no remote ref
+def test_a_trunk_that_cannot_be_resolved_falls_back_to_the_wider_diff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trunk: str | None
+) -> None:
+    repo = _stacked(tmp_path)
+    monkeypatch.setattr(ship_scope, "stack_trunk", lambda _repo: trunk)
+    monkeypatch.chdir(repo)
+    assert ship_scope.default_base(repo)[0] == ship_scope.FALLBACK_BASE == "origin/main"
+    assert ship_scope.main([]) == ship_scope.EXIT_NEEDS_FULL  # never the narrower exit 0
+
+
+def _answer(code: int, out: str) -> ship_scope.Runner:
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, code, stdout=out, stderr="")
+
+    return run
+
+
+def _raises(error: BaseException) -> ship_scope.Runner:
+    def run(_argv: list[str]) -> subprocess.CompletedProcess[str]:
+        raise error
+
+    return run
+
+
+def test_the_trunk_is_read_from_graphite_exactly_as_printed(tmp_path: Path) -> None:
+    """MEASURED 2026-11-30 on this stack: `gt trunk` printed `refactor/platform-topology\\n`."""
+    printed = _answer(0, "refactor/platform-topology\n")
+    assert ship_scope.stack_trunk(tmp_path, run=printed) == "refactor/platform-topology"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        _answer(1, "main\n"),  # gt refused: outside a repository, an untracked branch
+        _answer(0, ""),
+        _answer(0, "main\nrefactor/platform-topology\n"),
+        _answer(0, "two words\n"),
+        _answer(0, "--all\n"),
+        _raises(FileNotFoundError("gt")),
+        _raises(subprocess.TimeoutExpired(["gt", "trunk"], 30)),
+    ],
+)
+def test_any_resolver_failure_is_no_trunk(tmp_path: Path, run: ship_scope.Runner) -> None:
+    assert ship_scope.stack_trunk(tmp_path, run=run) is None
+
+
+def test_a_local_name_shadowing_the_remote_trunk_is_never_the_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CodeRabbit on pull request 471: `origin/<trunk>` as a short name resolves a local tag
+    or branch of that name before the remote-tracking ref. Here the remote trunk is still at
+    `main`, a local tag `origin/trunk` points past the live change, and the short name
+    would narrow the diff to prose and skip the full gate."""
+    repo = _stacked(tmp_path)
+    _git(repo, "update-ref", "refs/remotes/origin/trunk", "main")
+    _git(repo, "tag", "origin/trunk", "trunk")
+    monkeypatch.setattr(ship_scope, "stack_trunk", lambda _repo: "trunk")
+    monkeypatch.chdir(repo)
+    assert ship_scope.default_base(repo)[0] == "refs/remotes/origin/trunk"
+    assert ship_scope.main([]) == ship_scope.EXIT_NEEDS_FULL
