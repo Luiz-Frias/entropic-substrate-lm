@@ -168,3 +168,14 @@ def test_no_module_under_src_imports_from_scripts() -> None:
                 if name.split(".")[0] in forbidden
             )
     assert not hits, hits
+
+
+def test_an_empty_prefix_does_not_preempt_a_byte_drift_refusal(tmp_path: Path) -> None:
+    """A prefix empty on both sides must not change which refusal a drifted byte gets."""
+    git = _Git(_tree(skip=("configs",)))
+    _write(tmp_path, git.paths)
+    (tmp_path / "scripts/a.py").write_bytes(b"drifted on disk\n")
+    with pytest.raises(ValueError, match="bytes differ") as refusal:
+        verify_source_tree(tmp_path, _COMMIT, git)
+    assert "scripts/a.py" in str(refusal.value)
+    assert "attested prefix" not in str(refusal.value)
