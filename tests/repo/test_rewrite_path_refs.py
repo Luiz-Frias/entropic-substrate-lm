@@ -1045,6 +1045,43 @@ def test_a_destination_initializer_not_moved_yet_is_read_where_it_still_is(
     assert len(report.unresolved) == 1
 
 
+FORWARD_MAP = {"src/old/worker.py": "src/new/worker.py"}
+
+
+def test_a_destination_that_re_exports_the_mapped_submodule_takes_the_redirect(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 473, MEASURED: `from old import worker` in the destination
+    initializer names the very submodule the mapping moves to `new.worker`. The trunk
+    7b578301 rewrote both files (exit 0); 922dbebf reported both and left them stale."""
+    _seed(tmp_path, {"src/old/__init__.py": "", "src/old/worker.py": ""})
+    files = {
+        "src/new/__init__.py": "from old import worker\n",
+        "src/user.py": "from old import worker\n",
+    }
+    report, after = _sweep(tmp_path, files, FORWARD_MAP)
+    assert after == dict.fromkeys(files, "from new import worker\n")
+    assert report.unresolved == []
+
+
+@pytest.mark.parametrize(
+    "init",
+    [
+        "worker = 1\n",  # binds the name to something else
+        "from other import worker\n",  # an unrelated module that shares the leaf
+    ],
+)
+def test_a_destination_binding_the_name_to_anything_else_still_refuses(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {"src/old/__init__.py": "", "src/old/worker.py": ""})
+    _seed(tmp_path, {"src/new/__init__.py": init, "src/other/worker.py": ""})
+    source = "from old import worker\n"
+    report, after = _sweep(tmp_path, {"src/user.py": source}, FORWARD_MAP)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
+
+
 def test_the_cli_reports_a_destination_export_and_leaves_the_import(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
