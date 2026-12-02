@@ -92,6 +92,15 @@ def source_roots(extra: Sequence[str] = ()) -> tuple[tuple[str, str], ...]:
 
 def module_name(path: str, roots: Sequence[tuple[str, str]]) -> str:
     """The dotted module a ``.py`` path answers to, by its longest source root."""
+    prefix, parts = _module_parts(path, roots)
+    return (prefix + ".".join(parts)).rstrip(".")
+
+
+def _module_parts(path: str, roots: Sequence[tuple[str, str]]) -> tuple[str, list[str]]:
+    """The root's dotted prefix and the path components below it, one per module name.
+
+    Kept apart until judged: joined, ``worker.v2.py`` reads as ``worker/v2.py``.
+    """
     best = max(
         (root for root in roots if path.startswith(f"{root[0]}/")),
         key=lambda root: len(root[0]),
@@ -105,7 +114,7 @@ def module_name(path: str, roots: Sequence[tuple[str, str]]) -> str:
     parts = path[len(directory) + 1 : -len(".py")].split("/")
     if parts[-1] == "__init__":
         parts.pop()
-    return (prefix + ".".join(parts)).rstrip(".")
+    return prefix, parts
 
 
 def _check_package_pairs(pairs: Mapping[str, str]) -> None:
@@ -132,8 +141,9 @@ def _check_package_pairs(pairs: Mapping[str, str]) -> None:
                 raise AmbiguousPackageMoveError(message)
 
 
-def _importable(dotted: str) -> bool:
-    return all(part.isidentifier() and not keyword.iskeyword(part) for part in dotted.split("."))
+def _importable(parts: Sequence[str]) -> bool:
+    """Each path component is one module name an import statement can spell."""
+    return all(part.isidentifier() and not keyword.iskeyword(part) for part in parts)
 
 
 def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dict[str, str]:
@@ -144,10 +154,15 @@ def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dic
     for old, new in pairs.items():
         if not (old.endswith(".py") and new.endswith(".py")):
             continue
-        old_module, new_module = module_name(old, roots), module_name(new, roots)
-        if old_module and not _importable(old_module):
+        (old_prefix, old_parts), (new_prefix, new_parts) = (
+            _module_parts(old, roots),
+            _module_parts(new, roots),
+        )
+        old_module = (old_prefix + ".".join(old_parts)).rstrip(".")
+        new_module = (new_prefix + ".".join(new_parts)).rstrip(".")
+        if not _importable(old_parts):
             continue  # nothing could import it before, so no reference follows it
-        if new_module and not _importable(new_module):
+        if not _importable(new_parts):
             message = f"{old} -> {new}: {new_module!r} is not a name an import can spell"
             raise InvalidModuleNameError(message)
         if old_module and new_module and old_module != new_module:
