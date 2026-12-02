@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import functools
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -1086,6 +1087,102 @@ def test_the_cli_reports_a_destination_export_and_leaves_the_import(
     assert tool.main(argv) == tool.UNRESOLVED_EXIT
     assert (tmp_path / "src/user.py").read_text() == "from old import worker\n"
     assert capsys.readouterr().err.count("needs a human") == 1
+
+
+# --- FOR-1787: a package moved under itself ------------------------------------------
+#
+# `pkg` to `pkg.new`: every reference to the new home still starts with the old name.
+# A name that lies under one of the mapping's own destinations names the new home and
+# is not matched again. The trees here hold no `src/pkg/new/` on disk on purpose: once
+# it exists, `kept_modules` holds `pkg.new` and the kept guard hides this defect.
+
+UNDER_ITSELF_MAP = {
+    "src/pkg/__init__.py": "src/pkg/new/__init__.py",
+    "src/pkg/api.py": "src/pkg/new/api.py",
+}
+
+
+def test_a_package_moved_under_itself_is_not_matched_inside_its_destination(
+    tmp_path: Path,
+) -> None:
+    source = 'A = "pkg.new.api.run"\nB = "pkg.api.run"\n'
+    report, after = _sweep(tmp_path, {"src/user.py": source}, UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == 'A = "pkg.new.api.run"\nB = "pkg.new.api.run"\n'
+    assert report.unresolved == []
+
+
+def test_a_package_moved_under_itself_sweeps_to_zero_the_second_time(tmp_path: Path) -> None:
+    source = 'A = "pkg.new.api.run"\nB = "pkg.api.run"\nC = "pkg.helper"\n'
+    first, _ = _sweep(tmp_path, {"src/user.py": source}, UNDER_ITSELF_MAP)
+    assert first.total == 2
+    rules = tool.compile_rules(UNDER_ITSELF_MAP, dotted=True, root=tmp_path)
+    again = tool.run(tmp_path, [Path("src/user.py")], rules, excludes=(), apply=True)
+    assert again.total == 0
+
+
+def test_code_and_imports_naming_the_destination_are_left_and_not_reported(
+    tmp_path: Path,
+) -> None:
+    """The import forms go through ``ast`` by exact name; the expression check shares the
+    token pattern, and reported `pkg` in front of `.new.api` before the guard."""
+    source = (
+        "from pkg.new.api import run\n"
+        "from pkg.new import api\n"
+        "import pkg.new.api as m\n"
+        "x = pkg.new.api.run\n"
+    )
+    report, after = _sweep(tmp_path, {"src/user.py": source}, UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == source
+    assert report.unresolved == []
+
+
+@pytest.mark.parametrize(
+    ("seed", "stale"),
+    [
+        ({"src/pkg/__init__.py": ""}, False),  # before the move, binding nothing called `new`
+        ({"src/pkg/new/__init__.py": ""}, False),  # after it: `new` is the moved package
+        ({"src/pkg/__init__.py": "new = 1\n"}, True),  # the attribute, or the new package?
+        ({}, True),  # the initializer the mapping moves is at neither path
+    ],
+)
+def test_an_import_of_the_destination_from_the_moved_package_is_not_redirected_into_itself(
+    tmp_path: Path, seed: dict[str, str], stale: bool
+) -> None:
+    """MEASURED at 7b578301: `from pkg import new` became `from pkg.new import new`."""
+    _seed(tmp_path, seed)
+    source = "from pkg import new\n"
+    report, after = _sweep(tmp_path, {"src/user.py": source}, UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == int(stale)
+
+
+def test_a_moved_name_inside_a_package_moved_under_itself_is_refused_by_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`pkg.new` is a module that moves AND where `pkg` moves to: either reading is a guess."""
+    mapping = {**UNDER_ITSELF_MAP, "src/pkg/new.py": "src/pkg/old_new.py"}
+    with pytest.raises(tool.AmbiguousDestinationError, match=re.escape("'pkg.new'")):
+        tool.compile_rules(mapping, dotted=True, root=tmp_path)
+    (tmp_path / "m.json").write_text(json.dumps(mapping))
+    _seed(tmp_path, {"src/user.py": 'S = "pkg.new.f"\n'})
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json"), "--dotted"]
+    assert tool.main([*argv, "--apply", "src"]) == 2
+    assert "pkg.new" in capsys.readouterr().err
+    assert (tmp_path / "src/user.py").read_text() == 'S = "pkg.new.f"\n'
+
+
+def test_a_move_into_a_namespace_another_package_left_is_not_self_nesting(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 474, MEASURED at 12ee6c8a: `pkg` moves to `other` and an
+    unrelated `incoming` moves to `pkg.new`. No package moves under itself, yet the
+    refusal compared each destination with every source key and exited 2."""
+    mapping = {
+        "src/pkg/__init__.py": "src/other/__init__.py",
+        "src/pkg/new.py": "src/other/renamed.py",
+        "src/incoming.py": "src/pkg/new.py",
+    }
+    assert tool.compile_rules(mapping, dotted=True, root=tmp_path)
 
 
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"

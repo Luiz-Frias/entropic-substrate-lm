@@ -289,6 +289,8 @@ def _plan_from(
         moved = modules.get(f"{module}.{alias.name}")
         if f"{module}.{alias.name}" in kept:  # an unmoved sibling stays where it is
             place(module, _Name(alias.name, alias.asname))
+        elif moved is None and _names_a_destination(f"{module}.{alias.name}", modules):
+            place(module, _Name(alias.name, alias.asname))  # the new home: `pkg` -> `pkg.new`
         elif moved is None:
             place(home, _Name(alias.name, alias.asname))
         else:
@@ -296,6 +298,11 @@ def _plan_from(
             local = alias.asname or (alias.name if leaf != alias.name else None)
             place(parent, _Name(leaf, local))
     return runs
+
+
+def _names_a_destination(dotted: str, modules: Mapping[str, str]) -> bool:
+    """True when ``dotted`` is one of the mapping's destinations or a package above one."""
+    return any(new == dotted or new.startswith(f"{dotted}.") for new in modules.values())
 
 
 def _statement(destination: str, names: Sequence[_Name]) -> str:
@@ -375,7 +382,22 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
     module = node.module or ""
     for alias in node.names:
         moved = modules.get(f"{module}.{alias.name}") if alias.name != "*" else None
-        if moved is None or layout is None:
+        if layout is None:
+            continue
+        if moved is None:
+            # `from pkg import new` after `pkg` moves to `pkg.new`: the destination package,
+            # unless the initializer itself binds `new`; then it could name either.
+            if (
+                alias.name != "*"
+                and module in modules
+                and _names_a_destination(f"{module}.{alias.name}", modules)
+                and ambiguous_export(layout, module, alias.name, modules)
+            ):
+                result.unresolved.append(
+                    f"{label}:{node.lineno} `{alias.name}` is ambiguous: it names the "
+                    f"destination {module}.{alias.name} and {module}/__init__.py may bind it"
+                )
+                return
             continue
         # `from P import n` binds P's attribute `n` when P's initializer binds one, and the
         # submodule only when it does not: asked of the package read now and of the one
