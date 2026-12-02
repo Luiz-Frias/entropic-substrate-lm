@@ -1535,6 +1535,83 @@ def test_a_move_into_a_namespace_another_package_left_is_not_self_nesting(
     assert tool.compile_rules(mapping, dotted=True, root=tmp_path)
 
 
+# --- FOR-1814: a PLAIN MODULE moved beneath its own name -----------------------------
+#
+# `src/pkg.py` to `src/pkg/new.py` gives the same dotted pair as the package above,
+# `pkg` to `pkg.new`, and means something else. A plain module has no submodules, so
+# `from pkg import new` written before the move can only be its attribute `new`, now
+# `pkg.new.new`; written after it, the same statement is the destination module. The
+# sweep runs on either side of the move and cannot tell which it reads.
+
+MODULE_UNDER_ITSELF_MAP = {"src/pkg.py": "src/pkg/new.py"}
+MOVED_MODULE = "def new():\n    return 42\n"
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        {"src/pkg.py": MOVED_MODULE},  # before the move
+        {"src/pkg/__init__.py": "", "src/pkg/new.py": MOVED_MODULE},  # after it
+        {"src/pkg/new.py": MOVED_MODULE},  # after it, as a namespace package
+        {},  # neither path on disk
+    ],
+)
+def test_an_import_from_a_module_moved_beneath_its_own_name_is_reported(
+    tmp_path: Path, seed: dict[str, str]
+) -> None:
+    """Codex P2 on pull request 474, MEASURED at bc948588: the statement was left as it
+    was with exit 0 and no report, and `new()` then raised TypeError on the destination
+    module. The trunk before FOR-1787, 7b578301, wrote `from pkg.new import new`."""
+    _seed(tmp_path, seed)
+    source = "from pkg import new\n"
+    report, after = _sweep(tmp_path, {"src/user.py": source}, MODULE_UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "plain module" in report.unresolved[0]
+
+
+def test_a_package_two_levels_beneath_the_moved_module_is_reported_too(tmp_path: Path) -> None:
+    """`pkg.py` to `pkg/sub/new.py`: `sub` was an attribute and is a package now."""
+    source = "from pkg import sub\n"
+    mapping = {"src/pkg.py": "src/pkg/sub/new.py"}
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
+
+
+def test_another_name_from_a_module_moved_beneath_its_own_name_follows_it(
+    tmp_path: Path,
+) -> None:
+    """The control: a name that is no destination can only be the module's attribute."""
+    source = "from pkg import other\n"
+    report, after = _sweep(tmp_path, {"src/user.py": source}, MODULE_UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == "from pkg.new import other\n"
+    assert report.unresolved == []
+
+
+def test_a_module_moved_elsewhere_still_takes_the_redirect(tmp_path: Path) -> None:
+    """The control: the same module and import, moved outside its own name."""
+    source = "from pkg import new\n"
+    mapping = {"src/pkg.py": "src/other/new.py"}
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == "from other.new import new\n"
+    assert report.unresolved == []
+
+
+def test_the_cli_reports_a_module_moved_beneath_its_own_name_and_leaves_the_import(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1814, through the command line."""
+    _seed(tmp_path, {"src/pkg/__init__.py": "", "src/pkg/new.py": MOVED_MODULE})
+    _seed(tmp_path, {"src/user.py": "from pkg import new\nprint(new())\n"})
+    mapping = tmp_path / "m.json"
+    mapping.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == "from pkg import new\nprint(new())\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
+
+
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
 
 

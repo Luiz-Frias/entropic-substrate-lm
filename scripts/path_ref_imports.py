@@ -192,6 +192,22 @@ def initializer_packages(
     return found
 
 
+def plain_module_sources(
+    pairs: Mapping[str, str], extra_roots: Sequence[str] = ()
+) -> frozenset[str]:
+    """Each dotted name whose old path in a pair is a plain module, not an ``__init__.py``.
+
+    Read from the path pairs for the reason ``initializer_packages`` is: the dotted
+    mapping spells ``pkg.py`` and ``pkg/__init__.py`` the same.
+    """
+    roots = source_roots(extra_roots)
+    return frozenset(
+        module_name(old, roots)
+        for old, new in pairs.items()
+        if old.endswith(".py") and new.endswith(".py") and not old.endswith("/__init__.py")
+    )
+
+
 def _has_unmapped_file(directory: Path, relative: str, pairs: Mapping[str, str]) -> bool:
     return any(
         f"{relative}/{path.relative_to(directory).as_posix()}" not in pairs
@@ -400,14 +416,26 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
         if layout is None:
             continue
         if moved is None:
-            # `from pkg import new` after `pkg` moves to `pkg.new`: the destination package,
-            # unless the initializer itself binds `new`; then it could name either.
-            if (
+            names_destination = (
                 alias.name != "*"
                 and module in modules
                 and _names_a_destination(f"{module}.{alias.name}", modules)
-                and ambiguous_export(layout, module, alias.name, modules)
-            ):
+            )
+            # FOR-1814: `pkg.py` moved to `pkg/new.py`. A plain module has no submodules,
+            # so this statement written before the move is its attribute `new` and written
+            # after it is the destination module. MEASURED at bc948588: it was left as it
+            # was with exit 0, and the name then bound the module. No file read settles
+            # which side of the move the statement is from, so it is reported.
+            if names_destination and module in layout.plain_sources:
+                result.unresolved.append(
+                    f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module} was a plain "
+                    f"module and moves beneath its own name, so this names its attribute "
+                    f"before the move and the destination {module}.{alias.name} after it"
+                )
+                return
+            # `from pkg import new` after `pkg` moves to `pkg.new`: the destination package,
+            # unless the initializer itself binds `new`; then it could name either.
+            if names_destination and ambiguous_export(layout, module, alias.name, modules):
                 result.unresolved.append(
                     f"{label}:{node.lineno} `{alias.name}` is ambiguous: it names the "
                     f"destination {module}.{alias.name} and {module}/__init__.py may bind it"

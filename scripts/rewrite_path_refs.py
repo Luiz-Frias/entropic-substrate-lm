@@ -220,6 +220,7 @@ def compile_rules(
                 root,
                 path_ref_imports.source_roots(source_roots),
                 path_ref_imports.initializer_packages(pairs, source_roots),
+                path_ref_imports.plain_module_sources(pairs, source_roots),
             )
             rules.append(Rule(_dotted_pattern(modules, kept), modules, FORM_DOTTED, kept, layout))
     return tuple(rules)
