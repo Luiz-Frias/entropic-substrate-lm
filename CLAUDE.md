@@ -141,6 +141,10 @@ closing tip:
 - the residue and forwarder counts are zero, every import contract goes red under a one-line
   mutation, each member's gate is green from a bare directory, and the lift recipe passes the
   copy test;
+- a series prefix (`e`, `d`, `d1`, `h` and their numbered forms) appears in a file name only
+  inside that series' own member; every other file carries a series-neutral name; no dead code
+  remains, because it is isolated first and then removed by an explicit delete commit before
+  the close. Counted at every horizon exit, zero at M12 (R27, plan register row D33);
 - the closing identity pin is made and the thread-intact pod comparison of R25 has run, under a
   fresh operator GO with the balance said aloud;
 - the plan-versus-actual audit is filed and the freeze is lifted by a filed operator ruling.
@@ -150,6 +154,10 @@ The reach items of R16 are inside it; the X-LoRA spike ends on the kill rule of 
 extends a horizon. Extracting the platform into its own repository, and its real library name,
 belong to a later initiative. Findings that do not block drain to the second-pass bucket and are
 worked after M12 (R23).
+
+Working state for the horizon in flight lives in `.claude/state/M<N>-LEDGER.md`, untracked by
+design: snapshots are appended there while the horizon runs, and the final snapshot is folded
+into that horizon's exit record under `docs/plans/measurements/`, which is the tracked copy.
 
 ### Freeze
 
