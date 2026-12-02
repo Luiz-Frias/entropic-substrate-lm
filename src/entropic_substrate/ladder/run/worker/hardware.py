@@ -79,3 +79,11 @@ def verify_source_tree(root: Path, commit: str, git: _GitTree) -> None:
         _, payload, _ = read_d1_artifact_bytes(root, path, label="image source")
         if payload != git.read_file(commit, path):
             raise ValueError(f"image source bytes differ from source commit: {path}")
+    # A prefix that contributes no path passes the set equality above when it is empty on
+    # both sides. `git ls-tree` drops a pathspec that matches nothing and exits 0
+    # (MEASURED 2026-12-02, git 2.56.0: `ls-tree -r --name-only --full-tree HEAD -- uv.lock
+    # no-such-prefix` printed only `uv.lock`), so this is judged here. `actual` equals the
+    # committed paths at this point. Each prefix is judged on its own, never by partition.
+    for prefix in SOURCE_PREFIXES:
+        if not any(path == prefix or path.startswith(prefix + "/") for path in actual):
+            raise ValueError(f"image runtime source has no path under attested prefix {prefix!r}")
