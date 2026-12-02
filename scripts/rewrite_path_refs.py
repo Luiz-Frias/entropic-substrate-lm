@@ -318,25 +318,44 @@ TEXT_BECAME_CODE = (
 def _shape(tree: ast.AST) -> tuple[list[object], list[str | bytes]]:
     """The tree's shape with string and bytes values blanked, and those values in order.
 
-    Walked breadth-first by ``ast.walk``, which is iterative: a recursive visitor raised
-    RecursionError on a valid file whose expression nests about 500 deep (MEASURED,
-    Python 3.12.15). Each node contributes its type, its scalar fields and the length of
-    each child list, so two trees with the same shape give the same sequence.
+    Two trees give the same shape exactly when ``ast.dump`` gives them the same text with
+    those values blanked; ``ast.dump`` stays the definition, and the tests hold this walk to
+    it. The tool does not call it because it recurses: a valid file whose expression nests
+    about 500 deep raised RecursionError (MEASURED, Python 3.12.15). ``ast.walk`` is
+    iterative and visits every node once. Each node records its type and every field that is
+    not a node as ``ast.dump`` spells it: a scalar by ``repr``, which keeps ``1``, ``True``
+    and ``1.0`` apart where ``==`` does not, and a list entry by entry, a node marked where it
+    stands and ``None`` kept in place, since the walk visits the nodes and never the ``None``.
+    RETRACTED 2026-12-01: "the length of each child list" was enough. It lost the names in
+    ``global y``, a ``**`` entry's place in a dict, and ``True`` against ``1`` (CodeRabbit on
+    pull request 475, and the conductor's review of it, MEASURED to write at 922dbebf).
     """
     shape: list[object] = []
     values: list[str | bytes] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str | bytes):
-            values.append(node.value)
-            shape.append(("Constant", type(node.value).__name__))
-            continue
-        fields = tuple(
-            (name, len(value) if isinstance(value, list) else value)
-            for name, value in ast.iter_fields(node)
-            if not isinstance(value, ast.AST)
-        )
-        shape.append((type(node).__name__, fields))
+        fields: list[tuple[str, object]] = []
+        for name, value in ast.iter_fields(node):
+            if (
+                isinstance(node, ast.Constant)
+                and name == "value"
+                and isinstance(value, str | bytes)
+            ):
+                values.append(value)
+                fields.append((name, f"<{type(value).__name__}>"))
+            elif isinstance(value, list):
+                fields.append((name, tuple(_spelling(each) for each in value)))
+            else:
+                fields.append((name, _spelling(value)))
+        shape.append((type(node).__name__, tuple(fields)))
     return shape, values
+
+
+_NODE = "<node>"  # no ``repr`` of a value ``ast`` keeps in a field starts with "<"
+
+
+def _spelling(value: object) -> str:
+    """A field value as ``ast.dump`` compares it; a node is recorded where the walk visits it."""
+    return _NODE if isinstance(value, ast.AST) else repr(value)
 
 
 def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
