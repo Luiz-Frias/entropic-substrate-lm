@@ -1045,6 +1045,33 @@ def test_a_destination_initializer_not_moved_yet_is_read_where_it_still_is(
     assert len(report.unresolved) == 1
 
 
+def test_two_sources_into_one_destination_leave_a_forwarding_caller_alone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CodeRabbit on pull request 473, thread 4763665749, MEASURED at 8fb8e8cb: with
+    `a/worker.py` and `b/worker.py` both mapped to `new/worker.py`, and `new/__init__.py`
+    forwarding `from b import worker` while `b/__init__.py` binds `worker = 1`, the caller
+    became `from new import worker`, which binds 1. The round-3 tip 922dbebf refused it;
+    ruling 8 reverted the round-4 change that let it through. The trunk 7b578301 writes it."""
+    caller = "from a import worker\n"
+    files = {
+        "src/a/__init__.py": "",
+        "src/b/__init__.py": "worker = 1\n",
+        "src/new/__init__.py": "from b import worker\n",
+        "src/new/worker.py": "",
+        "src/user.py": caller,
+    }
+    _seed(tmp_path, files)
+    mapping = tmp_path / "m.json"
+    mapping.write_text(
+        '{"src/a/worker.py": "src/new/worker.py", "src/b/worker.py": "src/new/worker.py"}'
+    )
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == caller
+    assert "src/user.py:1 `worker` is ambiguous" in capsys.readouterr().err
+
+
 def test_the_cli_reports_a_destination_export_and_leaves_the_import(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
