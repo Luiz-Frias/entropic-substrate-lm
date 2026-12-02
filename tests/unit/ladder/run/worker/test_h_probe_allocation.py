@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from tests.unit.ladder.run.test_h_probe_control import root
 from tests.unit.ladder.run.test_h_probe_launch import launch
-from tests.unit.ladder.run.test_h_probe_process import config, fake_policy
+from tests.unit.ladder.run.test_h_probe_process import config, fake_policy, frozen_clock
 from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _ObjectStore
 
 import repo_paths
@@ -75,7 +75,11 @@ def rig(
     objects = _ObjectStore()
     publish_verified_object(objects, f"{spec.request.prefix}/request.json", spec.request.payload)
     with supervise_probe_watchdog(
-        directory, spec, config(tmp_path), expected_account_id="test-account"
+        directory,
+        spec,
+        config(tmp_path),
+        expected_account_id="test-account",
+        deadline_clock=frozen_clock,
     ) as guard:
         try:
             yield guard, Provider(guard), objects

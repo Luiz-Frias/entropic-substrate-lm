@@ -124,9 +124,16 @@ class ProbeWatchdogProcess:
         control: ProbeControlPublisher,
         process: BaseProcess,
         started: float,
+        *,
+        deadline_clock: Callable[[], float] = time.monotonic,
+        deadline_started: float | None = None,
     ) -> None:
         self.root, self.launch, self.config, self.control = root, launch, config, control
         self._process, self._started, self._closed = process, started, False
+        # The start-up deadline runs on its own clock; the ready row's binding check below
+        # stays on the real monotonic clock the child writes (FOR-1780).
+        self._deadline_clock = deadline_clock
+        self._deadline_started = started if deadline_started is None else deadline_started
         if process.pid is None:
             raise ValueError("watchdog process was not started")
         self._pid = process.pid
@@ -148,8 +155,8 @@ class ProbeWatchdogProcess:
             raise ValueError("watchdog is not isolated from the controller process group")
 
     def await_ready(self, account_id: str) -> None:
-        deadline = self._started + self.config.startup_timeout_seconds
-        while time.monotonic() < deadline:
+        deadline = self._deadline_started + self.config.startup_timeout_seconds
+        while self._deadline_clock() < deadline:
             if not self.alive:
                 raise ValueError("watchdog exited before ready")
             value = read_probe_control(
@@ -183,7 +190,7 @@ class ProbeWatchdogProcess:
                 self.require_alive()
                 self.ready = row
                 return
-            time.sleep(min(self.config.poll_seconds, max(0, deadline - time.monotonic())))
+            time.sleep(min(self.config.poll_seconds, max(0, deadline - self._deadline_clock())))
         raise TimeoutError("watchdog ready deadline expired before allocation")
 
     def wait_result(self, *, timeout_seconds: float) -> dict[str, object]:
@@ -274,9 +281,19 @@ class ProbeWatchdogProcess:
 
 @contextmanager
 def supervise_probe_watchdog(
-    root: Path, launch: H0ProbeLaunch, config: WatchdogProcessConfig, *, expected_account_id: str
+    root: Path,
+    launch: H0ProbeLaunch,
+    config: WatchdogProcessConfig,
+    *,
+    expected_account_id: str,
+    deadline_clock: Callable[[], float] = time.monotonic,
 ) -> Generator[ProbeWatchdogProcess]:
     """Hold the controller lease through the caller's workflow.
+
+    ``deadline_clock`` is the clock the start-up deadline is measured on. The
+    default, the real monotonic clock, is production behaviour; a test hands in its
+    own so a slow host never fails a slow child (FOR-1780). The ready row is still
+    bound to the real clock.
 
     Before intent, a failed startup can be terminated and reaped safely. After
     intent, this context never kills the guardian: callers must request shutdown
@@ -287,6 +304,8 @@ def supervise_probe_watchdog(
     config.__post_init__()
     if type(expected_account_id) is not str or not expected_account_id:
         raise ValueError("watchdog requires the independently observed account identity")
+    if not callable(deadline_clock):
+        raise TypeError("watchdog deadline clock must be callable")
     root = normalize_d1_artifact_root(root)
     with own_probe_role(root, launch, "controller") as control:
         log = root / "watchdog-process.log"
@@ -301,11 +320,22 @@ def supervise_probe_watchdog(
         ):
             raise ValueError("existing attempt requires inspection, not a fresh watchdog")
         started = time.monotonic()
+        # The default clock starts the deadline at ``started`` itself, exactly as before.
+        deadline_started = started if deadline_clock is time.monotonic else deadline_clock()
         process = multiprocessing.get_context("spawn").Process(
             target=_process_main, args=(root, launch.payload, config, _run_policy), daemon=False
         )
         process.start()
-        supervisor = ProbeWatchdogProcess(root, launch, config, control, process, started)
+        supervisor = ProbeWatchdogProcess(
+            root,
+            launch,
+            config,
+            control,
+            process,
+            started,
+            deadline_clock=deadline_clock,
+            deadline_started=deadline_started,
+        )
         try:
             supervisor.await_ready(expected_account_id)
             yield supervisor
