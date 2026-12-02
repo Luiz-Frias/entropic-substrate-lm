@@ -41,7 +41,8 @@ expression runs cannot be read from a path mapping. A quoted annotation is an
 expression too and is reported the same way. Any other string is text whatever
 evaluates it later (``eval``, ``typing.cast``). A reference through a local alias
 (``r.runner`` after ``from old import pkg as r``) names no moved module in full
-and is not found. A Python file that does not parse is reported and left alone.
+and is not found. A Python file that does not parse is reported and left alone, and
+so is one whose rewritten strings and comments would change its code or a value.
 
 Exit codes, first match wins: 2 for an invalid mapping; 1 under ``--check`` while
 a non-excluded rewrite is pending; 3 when a non-excluded reference needs a human
@@ -298,8 +299,101 @@ def rewrite_source(
         pieces += [result.text[position:start], inside]
         result.counts.update(token_counts)
         position = end
-    result.text = "".join([*pieces, result.text[position:]])
+    final = "".join([*pieces, result.text[position:]])
+    if final != result.text and not _text_only(result.text, final, rules):
+        # The file is left as it was; the notes already raised for it are kept.
+        return path_ref_imports.ImportResult(
+            text, unresolved=[*result.unresolved, f"{label}: {TEXT_BECAME_CODE}"]
+        )
+    result.text = final
     return result
+
+
+TEXT_BECAME_CODE = (
+    "a rewrite inside its strings or comments would not leave them text "
+    "(it does not parse, or changes the code or a value): left as it was"
+)
+
+
+def _shape(tree: ast.AST) -> tuple[list[object], list[str | bytes]]:
+    """The tree's shape with string and bytes values blanked, and those values in order.
+
+    Two trees give the same shape exactly when ``ast.dump`` gives them the same text with
+    those values blanked; ``ast.dump`` stays the definition, and the tests hold this walk to
+    it. The tool does not call it because it recurses: a valid file whose expression nests
+    about 500 deep raised RecursionError (MEASURED, Python 3.12.15). ``ast.walk`` is
+    iterative and visits every node once. Each node records its type and every field that is
+    not a node as ``ast.dump`` spells it: a scalar by ``repr``, which keeps ``1``, ``True``
+    and ``1.0`` apart where ``==`` does not, and a list entry by entry, a node marked where it
+    stands and ``None`` kept in place, since the walk visits the nodes and never the ``None``.
+    RETRACTED 2026-12-01: "the length of each child list" was enough. It lost the names in
+    ``global y``, a ``**`` entry's place in a dict, and ``True`` against ``1`` (CodeRabbit on
+    pull request 475, and the conductor's review of it, MEASURED to write at 922dbebf).
+    """
+    shape: list[object] = []
+    values: list[str | bytes] = []
+    for node in ast.walk(tree):
+        fields: list[tuple[str, object]] = []
+        for name, value in ast.iter_fields(node):
+            if (
+                isinstance(node, ast.Constant)
+                and name == "value"
+                and isinstance(value, str | bytes)
+            ):
+                values.append(value)
+                fields.append((name, f"<{type(value).__name__}>"))
+            elif isinstance(value, list):
+                fields.append((name, tuple(_spelling(each) for each in value)))
+            else:
+                fields.append((name, _spelling(value)))
+        shape.append((type(node).__name__, tuple(fields)))
+    return shape, values
+
+
+_NODE = "<node>"  # no ``repr`` of a value ``ast`` keeps in a field starts with "<"
+
+
+def _spelling(value: object) -> str:
+    """A field value as ``ast.dump`` compares it; a node is recorded where the walk visits it.
+
+    An ``int`` is spelled in hexadecimal: ``repr`` converts to decimal, which raises ValueError
+    past 4300 digits (MEASURED, Python 3.12.15: ``0x`` and 4000 ``f`` aborted an ``--apply``
+    sweep, Codex on pull request 475), and a power-of-two base has no such limit. The exact
+    type is checked because ``bool`` is an ``int`` whose ``True`` would spell as ``1`` does.
+    """
+    if isinstance(value, ast.AST):
+        return _NODE
+    if type(value) is int:
+        return f"int:{value:#x}"
+    return repr(value)
+
+
+def _text_only(before: str, after: str, rules: Sequence[Rule]) -> bool:
+    """True when ``after`` parses to ``before``'s code with only literal values rewritten.
+
+    Each literal is untouched or holds exactly the old value with the rules applied to it:
+    a quote that ends a string early, a backslash that starts an escape, or a brace
+    that opens an f-string field changes the code or the value, never only the text.
+    """
+    try:
+        old_shape, old_values = _shape(ast.parse(before))
+        new_shape, new_values = _shape(ast.parse(after))
+    except (SyntaxError, RecursionError):  # unreadable either way: never written
+        return False
+    if new_shape != old_shape:
+        return False
+    for was, now in zip(old_values, new_values, strict=True):
+        if now == was:  # untouched, a quoted annotation among them
+            continue
+        text = was if isinstance(was, str) else was.decode("latin-1")
+        expected = _rewrite_tokens(text, rules)[0]
+        try:
+            wanted = expected if isinstance(was, str) else expected.encode("latin-1")
+        except UnicodeEncodeError:  # a bytes value the rewrite cannot spell
+            return False
+        if wanted != now:
+            return False
+    return True
 
 
 def _files(root: Path, targets: Sequence[Path]) -> list[Path]:

@@ -566,6 +566,356 @@ def test_imports_the_tool_rewrote_into_something_unparseable_are_not_written(
     assert "a defect in this tool" in report.unresolved[0]
 
 
+# --- FOR-1788: a Python file's final text is read again before it is written ------------
+#
+# A path can hold characters a dotted name cannot. Written into a string literal, a quote
+# ends it early, a backslash starts an escape, and a brace in an f-string opens an
+# expression. MEASURED at the FOR-1787 tip: only the first of the four destinations
+# below stops the file parsing; the other three parse and change what the code is.
+
+TEXT_BECOMES_CODE = [
+    ({"docs/team.md": "docs/team's.md"}, "P = 'docs/team.md'\n"),  # does not parse
+    ({"docs/a.md": "docs/a' + 'b.md"}, "P = 'docs/a.md'\n"),  # a string becomes an expression
+    ({"docs/c.md": "docs/{c}.md"}, "Q = f'see docs/c.md'\n"),  # an f-string gains a field
+    ({"docs/n.md": "docs/te\\nam.md"}, "R = 'docs/n.md'\n"),  # an escape changes the value
+    # a comment gains a line of code: no string value changes, only the shape shows it
+    ({"docs/a.md": "docs/a.md\nimport os"}, "# docs/a.md\nP = 1\n"),
+    # the string value is untouched and the code changes only in a field that is not a node:
+    # a name in a declaration, a constant `==` calls equal, a `**` entry's place in a dict
+    ({"docs/a.md": "docs/a.md'; global x; #"}, "def f():\n    P = 'docs/a.md'; global y\n"),
+    ({"docs/a.md": "docs/a.md'; x = True; #"}, "P = 'docs/a.md'; x = 1\n"),
+    ({"docs/a.md": "docs/a.md', a: a, **a}; #"}, "P = {'k': 'docs/a.md', **a, a: a}\n"),
+]
+
+
+@pytest.mark.parametrize(("mapping", "source"), TEXT_BECOMES_CODE)
+def test_a_string_rewrite_that_would_change_the_code_leaves_the_file_alone(
+    tmp_path: Path, mapping: dict[str, str], source: str
+) -> None:
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("src/user.py: ")
+
+
+@pytest.mark.parametrize(
+    ("mapping", "source", "expected"),
+    [
+        (  # the control the issue names: the same destination inside double quotes
+            {"docs/team.md": "docs/team's.md"},
+            'P = "docs/team.md"\n',
+            'P = "docs/team\'s.md"\n',
+        ),
+        ({"docs/c.md": "docs/d.md"}, "Q = f'see docs/c.md {x}'\n", "Q = f'see docs/d.md {x}'\n"),
+        (
+            {"docs/c.md": "docs/d.md"},
+            "# docs/c.md\nb = b'docs/c.md'\n",
+            "# docs/d.md\nb = b'docs/d.md'\n",
+        ),
+    ],
+)
+def test_a_string_rewrite_that_stays_text_is_written(
+    tmp_path: Path, mapping: dict[str, str], source: str, expected: str
+) -> None:
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == expected
+    assert report.unresolved == []
+
+
+def test_a_bytes_value_the_rewrite_cannot_encode_is_refused_not_a_crash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Codex P2 on pull request 475, MEASURED at d5e3aaef: a bytes literal that spells one
+    reference through an escape and one directly, with a non-Latin-1 destination, raised
+    UnicodeEncodeError in the value check and aborted the whole sweep. It is refused and
+    reported like any other value the rewrite would change, and the sweep goes on."""
+    mapping = {"docs/a.md": "docs/\u65e5\u672c.md", "docs/b.md": "docs/c.md"}
+    source = "P = b'\\x64ocs/a.md docs/b.md'\n"
+    files = {"src/user.py": source, "src/other.py": "Q = 'docs/b.md'\n"}
+    report, after = _sweep(tmp_path, files, mapping)
+    assert after["src/user.py"] == source
+    assert after["src/other.py"] == "Q = 'docs/c.md'\n"
+    assert [note.split(" ")[0] for note in report.unresolved] == ["src/user.py:"]
+
+
+def test_a_deep_expression_does_not_abort_the_sweep(tmp_path: Path) -> None:
+    """Codex P2 on pull request 475, MEASURED on Python 3.12.15 at 7e9a8848: a file whose
+    expression nests about 500 deep raised RecursionError in the recursive literal check and
+    aborted the sweep; the trunk rewrote it. The check walks the tree iteratively."""
+    deep = "x = " + "+".join(["1"] * 1000) + "\n"
+    files = {"src/user.py": "# docs/a.md\n" + deep, "src/other.py": "Q = 'docs/a.md'\n"}
+    report, after = _sweep(tmp_path, files, {"docs/a.md": "docs/b.md"})
+    assert after["src/user.py"] == "# docs/b.md\n" + deep
+    assert after["src/other.py"] == "Q = 'docs/b.md'\n"
+    assert report.unresolved == []
+
+
+# The shape walk is checked against ``ast.dump``, the definition of "the same code". It is a
+# test-time oracle only: it recurses, so the tool cannot call it on a deep file. Each pair
+# differs in one thing; pairs ``ast.dump`` calls equal must stay equal to the walk too.
+SHAPE_PAIRS: list[tuple[str, str]] = [
+    # identifiers and identifier lists
+    ("x\n", "y\n"),
+    ("a.b\n", "a.c\n"),
+    ("def f(): pass\n", "def g(): pass\n"),
+    ("async def f(): pass\n", "async def g(): pass\n"),
+    ("class C: pass\n", "class D: pass\n"),
+    ("global y\n", "global x\n"),
+    ("global x, y\n", "global x\n"),
+    ("nonlocal y\n", "nonlocal x\n"),
+    ("def f[T](): pass\n", "def f[U](): pass\n"),
+    ("def f[**P](): pass\n", "def f[**Q](): pass\n"),
+    ("def f[*Ts](): pass\n", "def f[*Us](): pass\n"),
+    ("import a\n", "import b\n"),
+    ("import a\n", "import a as b\n"),
+    ("def f(a): pass\n", "def f(b): pass\n"),
+    ("f(a=x)\n", "f(**x)\n"),
+    ("try: pass\nexcept E as e: pass\n", "try: pass\nexcept E: pass\n"),
+    ("match x:\n    case a: pass\n", "match x:\n    case b: pass\n"),
+    ("match x:\n    case [*a]: pass\n", "match x:\n    case [*_]: pass\n"),
+    ("match x:\n    case {**r}: pass\n", "match x:\n    case {}: pass\n"),
+    ("match x:\n    case C(a=1): pass\n", "match x:\n    case C(b=1): pass\n"),
+    ("from . import a\n", "from .m import a\n"),
+    # integers that are not values
+    ("from .m import a\n", "from ..m import a\n"),
+    ("f'{x!r}'\n", "f'{x!s}'\n"),
+    ("x: int\n", "(x): int\n"),
+    ("async def f():\n    [a for a in b]\n", "async def f():\n    [a async for a in b]\n"),
+    # constants: ``==`` holds across these types, ``repr`` and ``ast.dump`` do not
+    ("x = 1\n", "x = True\n"),
+    ("x = 0\n", "x = False\n"),
+    ("x = 1\n", "x = 1.0\n"),
+    ("x = 0\n", "x = 0j\n"),
+    ("x = None\n", "x = ...\n"),
+    ("x = 'a'\n", "x = b'a'\n"),
+    ("x = 'a'\n", "x = 'b'\n"),
+    ("x = u'a'\n", "x = 'a'\n"),
+    ("match x:\n    case None: pass\n", "match x:\n    case True: pass\n"),
+    # ``==`` across the non-int numbers: an int is spelled in hex, so it cannot stand for them
+    ("x = True\n", "x = 1.0\n"),
+    ("x = False\n", "x = 0.0\n"),
+    ("x = 0.0\n", "x = 0j\n"),
+    # optional nodes, present on one side only
+    ("def f[T](): pass\n", "def f[T: int](): pass\n"),
+    ("def f(a): pass\n", "def f(a: int): pass\n"),
+    ("def f(): pass\n", "def f(*a): pass\n"),
+    ("def f(): pass\n", "def f(**k): pass\n"),
+    ("def f(): pass\n", "def f() -> a: pass\n"),
+    ("async def f(): pass\n", "async def f() -> a: pass\n"),
+    ("try: pass\nexcept: pass\n", "try: pass\nexcept E: pass\n"),
+    ("match x:\n    case a: pass\n", "match x:\n    case (1 as a): pass\n"),
+    ("match x:\n    case a: pass\n", "match x:\n    case a if a: pass\n"),
+    ("f'{x}'\n", "f'{x:>3}'\n"),
+    ("x: int\n", "x: int = 1\n"),
+    ("assert a\n", "assert a, b\n"),
+    ("raise\n", "raise E\n"),
+    ("raise E\n", "raise E from c\n"),
+    ("def f():\n    return\n", "def f():\n    return a\n"),
+    ("def f():\n    yield\n", "def f():\n    yield a\n"),
+    ("a[:]\n", "a[b:]\n"),
+    ("a[:]\n", "a[:b]\n"),
+    ("a[:]\n", "a[::b]\n"),
+    ("with a: pass\n", "with a as b: pass\n"),
+    # lists that hold None: the walk visits only the nodes, so the position is recorded
+    ("x = {**a, a: a}\n", "x = {a: a, **a}\n"),
+    ("def f(*, a, b=1): pass\n", "def f(*, a=1, b): pass\n"),
+    # the same code spelled differently: equal to the oracle, so equal to the walk
+    ("x=1\n", "x = 1\n"),
+    ("x = 1\n", "x = 0x1\n"),
+    ("x = 1e999\n", "x = 2e999\n"),
+    ("x = 'a'\n", 'x = "a"\n'),
+    ("x = (a)\n", "x = a\n"),
+    ("# docs/a.md\nx\n", "x\n"),
+]
+
+
+def _blanked_dump(source: str) -> str:
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str | bytes):
+            node.value = f"<{type(node.value).__name__}>"
+    return ast.dump(tree)
+
+
+@pytest.mark.parametrize(("before", "after"), SHAPE_PAIRS)
+def test_the_shape_walk_is_equal_exactly_when_ast_dump_is(before: str, after: str) -> None:
+    """CodeRabbit on pull request 475, MEASURED at 922dbebf: the walk recorded a list of
+    names by its length, so ``global y`` and ``global x`` had one shape and a rewrite that
+    turned a string into ``global x`` was written. ``ast.dump`` is the reference in both
+    directions: for the whole tree, and for the shape alone with string values blanked."""
+    old, new = tool._shape(ast.parse(before)), tool._shape(ast.parse(after))
+    assert (old == new) == (ast.dump(ast.parse(before)) == ast.dump(ast.parse(after)))
+    assert (old[0] == new[0]) == (_blanked_dump(before) == _blanked_dump(after))
+
+
+# Fields ``ast.parse`` fills only when asked for type comments, which the tool never asks.
+TYPE_COMMENT_FIELDS = frozenset({"type_comment"})
+TYPE_COMMENT_NODES = frozenset({"TypeIgnore"})
+# Lists the ASDL types as ``expr*`` whose entries may be None (``ast`` documentation).
+NONE_HOLDING_LISTS = frozenset({"Dict.keys[None]", "arguments.kw_defaults[None]"})
+VALUE_KINDS = {
+    "Constant.value": ("int", "bool", "float", "complex", "NoneType", "ellipsis", "bytes", "str"),
+    "MatchSingleton.value": ("NoneType", "bool"),
+}
+_SIGNATURE = re.compile(r"^(\w+)\((.*)\)$")
+
+
+def _fields_that_are_not_child_nodes() -> set[str]:
+    """Every field whose ASDL type is not a required node, read from ``ast`` itself."""
+    found: set[str] = set()
+    for name in dir(ast):
+        node = getattr(ast, name)
+        if not (isinstance(node, type) and issubclass(node, ast.AST) and node._fields):
+            continue
+        if name in TYPE_COMMENT_NODES:
+            continue
+        signature = _SIGNATURE.match((node.__doc__ or "").splitlines()[0])
+        assert signature is not None, f"no ASDL signature for ast.{name}"
+        for part in signature.group(2).split(", "):
+            kind, field = part.rsplit(" ", 1)
+            scalar = kind.rstrip("?*") in {"identifier", "int", "string", "constant"}
+            if (scalar or kind.endswith("?")) and field not in TYPE_COMMENT_FIELDS:
+                found.add(f"{name}.{field}")
+    return found
+
+
+def _differences(was: object, now: object, key: str, out: set[str], *, entry: bool) -> None:
+    if isinstance(was, ast.AST) and isinstance(now, ast.AST):
+        if type(was) is type(now):
+            for field, value in ast.iter_fields(was):
+                name = f"{type(was).__name__}.{field}"
+                _differences(value, getattr(now, field), name, out, entry=False)
+        return
+    if isinstance(was, list) and isinstance(now, list):
+        if len(was) != len(now):
+            out.add(key)
+        for a, b in zip(was, now, strict=False):
+            _differences(a, b, key, out, entry=True)
+        return
+    if isinstance(was, ast.AST) or isinstance(now, ast.AST):  # a node on one side only
+        out.add(f"{key}[None]" if entry else key)
+        return
+    if repr(was) != repr(now):
+        out.add(key)
+        if key in VALUE_KINDS:
+            out |= {f"{key}:{type(was).__name__}", f"{key}:{type(now).__name__}"}
+
+
+def test_the_shape_pairs_cover_every_field_that_is_not_a_child_node() -> None:
+    """The list of fields comes from ``ast``, so a field no pair varies fails here."""
+    required = _fields_that_are_not_child_nodes() | NONE_HOLDING_LISTS
+    required |= {f"{key}:{kind}" for key, kinds in VALUE_KINDS.items() for kind in kinds}
+    covered: set[str] = set()
+    for before, after in SHAPE_PAIRS:
+        _differences(ast.parse(before), ast.parse(after), "Module", covered, entry=False)
+    assert sorted(required - covered) == []
+
+
+def test_type_comment_fields_hold_nothing_unless_asked_for() -> None:
+    """Why the corpus leaves them out; the control is the same source asked for them."""
+    source = "x = 1  # type: int\nfor a in b:  # type: int\n    pass\ny = 2  # type: ignore\n"
+    plain, asked = ast.parse(source), ast.parse(source, type_comments=True)
+    assert [getattr(n, "type_comment", None) for n in ast.walk(plain)] == [None] * len(
+        list(ast.walk(plain))
+    )
+    assert plain.type_ignores == []
+    assert any(getattr(n, "type_comment", None) for n in ast.walk(asked))
+    assert asked.type_ignores != []
+
+
+def test_a_refused_file_keeps_its_other_notes(tmp_path: Path) -> None:
+    """CodeRabbit on pull request 475: when the text guard refuses a file, the notes the
+    import pass already raised for it (an expression naming a moved module) were dropped."""
+    source = "import pkg\nP = 'docs/team.md'\nx = pkg.a.f\n"
+    mapping = {**PKG_MAP, "docs/team.md": "docs/a' + 'b.md"}
+    report, after = _sweep(tmp_path, {"user.py": source}, mapping)
+    assert after["user.py"] == source
+    assert any("named in an expression" in note for note in report.unresolved)
+    assert any(tool.TEXT_BECAME_CODE in note for note in report.unresolved)
+
+
+def test_the_cli_leaves_a_file_whose_rewritten_text_does_not_parse(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1788, through the command line."""
+    _seed(tmp_path, {"src/user.py": "P = 'docs/team.md'\n"})
+    (tmp_path / "m.json").write_text('{"docs/team.md": "docs/team\'s.md"}')
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json"), "--dotted"]
+    assert tool.main([*argv, "--apply", "src"]) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_bytes() == b"P = 'docs/team.md'\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
+
+
+def _three_file_sweep(tmp_path: Path, middle: str) -> tuple[int, dict[str, str]]:
+    files = {"src/a_first.py": "Q = 'docs/a.md'\n", "src/user.py": middle}
+    _seed(tmp_path, {**files, "src/z_last.py": "R = 'docs/a.md'\n"})
+    (tmp_path / "m.json").write_text(json.dumps({"docs/a.md": "docs/b.md"}))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json")]
+    code = tool.main([*argv, "--apply", "src"])
+    names = ("src/a_first.py", "src/user.py", "src/z_last.py")
+    return code, {name: (tmp_path / name).read_text() for name in names}
+
+
+HUGE_HEX = "0x" + "f" * 4000  # more than 4300 decimal digits: ``repr`` of it raises ValueError
+
+
+def test_the_cli_sweeps_a_file_holding_an_integer_too_long_for_decimal(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 475, MEASURED on Python 3.12.15 at 8fb8e8cb: ``repr`` of the
+    integer raised ValueError in the shape walk and aborted ``--apply`` after the first file,
+    leaving the rest stale. The trunk and 922dbebf rewrite all three; so does this."""
+    code, after = _three_file_sweep(tmp_path, f"# docs/a.md\nx = {HUGE_HEX}\n")
+    assert code == 0
+    assert after == {
+        "src/a_first.py": "Q = 'docs/b.md'\n",
+        "src/user.py": f"# docs/b.md\nx = {HUGE_HEX}\n",
+        "src/z_last.py": "R = 'docs/b.md'\n",
+    }
+
+
+def test_a_decimal_literal_too_long_to_parse_is_refused_and_the_sweep_goes_on(
+    tmp_path: Path,
+) -> None:
+    """MEASURED on Python 3.12.15 at cda23aeb: a decimal literal over the conversion limit is a
+    SyntaxError, so the file is reported as unparseable and left alone; it never crashes."""
+    middle = "# docs/a.md\nx = " + "9" * 5000 + "\n"
+    code, after = _three_file_sweep(tmp_path, middle)
+    assert code == tool.UNRESOLVED_EXIT
+    assert after == {
+        "src/a_first.py": "Q = 'docs/b.md'\n",
+        "src/user.py": middle,
+        "src/z_last.py": "R = 'docs/b.md'\n",
+    }
+
+
+def test_integers_too_long_for_decimal_spell_by_value() -> None:
+    """``ast.dump`` raises on these, so the oracle corpus cannot hold them; pinned here. Two
+    different values differ, one value spelled two ways does not. ``1`` against ``True`` is
+    the corpus pair ``("x = 1\\n", "x = True\\n")``."""
+
+    def shape(source: str) -> object:
+        return tool._shape(ast.parse(source))
+
+    other = "0x1" + "f" * 3999
+    assert shape(f"x = {HUGE_HEX}\n") != shape(f"x = {other}\n")
+    assert shape(f"x = {HUGE_HEX}\n") == shape(f"x = {HUGE_HEX.upper().replace('0X', '0x')}\n")
+
+
+def test_the_cli_leaves_a_file_whose_rewrite_would_rename_a_global_declaration(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CodeRabbit's case on pull request 475, MEASURED at 922dbebf: ``--apply`` wrote
+    ``global x`` over ``global y`` and made ``y`` local to ``f``; 7e9a8848 refused it."""
+    source = "y = 0\ndef f():\n    P = 'docs/a.md'; global y\n    y = 1\n"
+    _seed(tmp_path, {"src/user.py": source})
+    (tmp_path / "m.json").write_text(json.dumps({"docs/a.md": "docs/a.md'; global x; #"}))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(tmp_path / "m.json")]
+    assert tool.main([*argv, "--apply", "src"]) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == source
+    assert capsys.readouterr().err.count("needs a human") == 1
+
+
 def test_the_cli_takes_extra_source_roots_and_prints_each_form(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
