@@ -293,16 +293,7 @@ def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[s
     # names under the mapping: an import of an unrelated module that merely shares the
     # leaf under the other package name binds something else.
     same = set(_package_names(f"{package}.{name}", modules))
-    # Every package through which ``name`` reaches this same submodule under the mapping:
-    # the package's own spellings, and an old home it is forwarded from (Codex on pull
-    # request 473: `from old import worker` in `new/__init__.py` IS `new.worker`).
-    spellings = sorted(
-        {
-            parent
-            for each in same
-            if (parent := each.rpartition(".")[0]) and f"{parent}.{name}" == each
-        }
-    ) or [package]
+    spellings = [each for each in names if f"{each}.{name}" in same] or [package]
     for init in sorted(inits):
         tree = _read_initializer(init)
         if tree is None:  # it exists and cannot be read: what it binds is unknown
