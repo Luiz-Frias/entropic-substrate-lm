@@ -44,12 +44,15 @@ class Layout:
     Read from the path pairs, never rebuilt from dotted names: ``pkg/worker.py`` and
     ``pkg/worker/__init__.py`` share a dotted name, so the dotted mapping cannot say an
     initializer moved, and ``pkg/__init__.py`` flattened to ``newpkg.py`` is found only
-    where the pair put it.
+    where the pair put it. For the same reason ``plain_sources`` holds each dotted name
+    whose old path is a plain module: ``pkg.py`` and ``pkg/__init__.py`` moved to
+    ``pkg.new`` give one dotted pair and bind ``from pkg import new`` differently.
     """
 
     root: Path | None
     roots: tuple[tuple[str, str], ...]
     moved_inits: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    plain_sources: frozenset[str] = frozenset()
 
 
 def package_init(dotted: str, layout: Layout) -> Path | None:
