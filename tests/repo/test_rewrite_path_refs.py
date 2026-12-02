@@ -395,6 +395,10 @@ def test_a_package_move_carries_attributes_of_its_init_and_submodule_imports(
         "src/entropic_substrate/ladder/run/__init__.py": f"{KERNEL_ROOT}/entropic_kernel/run/__init__.py",
         **RUNNER_MAP,
     }
+    # The initializer the mapping moves must exist somewhere: one found at neither path
+    # is reported (FOR-1783, pinned by
+    # test_a_moved_initializer_found_at_neither_path_is_reported_not_guessed).
+    _seed(tmp_path, {"src/entropic_substrate/ladder/run/__init__.py": ""})
     source = (
         "from entropic_substrate.ladder.run import setup_logging\n"
         "from entropic_substrate.ladder import run\n"
@@ -733,7 +737,6 @@ EXPORT_IS_THE_SUBMODULE = [
     "from . import worker\n",
     "from entropic_substrate.ladder.legacy import worker\n",
     "import entropic_substrate.ladder.legacy.worker as worker\n",
-    "def broken(:\n",  # an initializer that cannot be read is not ambiguous by itself
     # round 5: mentions of the name that bind nothing at module level
     "from .worker import go\n",
     "from . import worker as w\n",
@@ -757,6 +760,57 @@ def test_a_package_export_that_is_not_the_submodule_is_reported_not_redirected(
     assert "worker" in report.unresolved[0]
 
 
+def test_an_initializer_in_its_declared_encoding_is_read_for_its_bindings(
+    tmp_path: Path,
+) -> None:
+    """FOR-1790 and CodeRabbit (Major) on pull request 472, MEASURED at trunk 7b578301 and
+    stack tip a8cfd9f8 alike: a Latin-1 initializer with a non-ASCII comment failed the
+    UTF-8 read, was skipped, and its `worker = 1` went unseen, so the import was redirected.
+    Parsed from bytes, its coding line is honoured and the binding is read."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    init = tmp_path / OLD_PKG / "__init__.py"
+    init.write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nworker = 1\n")
+    source = "from entropic_substrate.ladder.legacy import worker\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "binds it to something other than the submodule" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    "init",
+    [
+        b"def broken(:\n",  # does not parse
+        b"# -*- coding: no-such-codec -*-\nworker = 1\n",  # declares an encoding Python lacks
+    ],
+)
+def test_an_initializer_that_exists_but_cannot_be_read_is_reported(
+    tmp_path: Path, init: bytes
+) -> None:
+    """FOR-1790 and CodeRabbit (Major) on pull request 472: a read or parse failure does not
+    show the initializer binds nothing. RETRACTED 2026-12-01: "an initializer that cannot be
+    read is not ambiguous by itself", which this list pinned with `def broken(:`. The
+    import is kept and the uncertainty reported."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    (tmp_path / OLD_PKG / "__init__.py").write_bytes(init)
+    source = "from entropic_substrate.ladder.legacy import worker\n"
+    report, after = _sweep(tmp_path, {"user.py": source}, WORKER_MAP)
+    assert after["user.py"] == source
+    assert len(report.unresolved) == 1
+    assert "cannot be read or parsed" in report.unresolved[0]
+
+
+def test_a_missing_initializer_still_takes_the_redirect(tmp_path: Path) -> None:
+    """No initializer on disk and none the mapping moves: the import system binds the
+    submodule, so the redirect stands (pinned beside the unreadable case above)."""
+    _seed(tmp_path, {f"{OLD_PKG}/worker.py": ""})
+    report, after = _sweep(
+        tmp_path, {"user.py": "from entropic_substrate.ladder.legacy import worker\n"}, WORKER_MAP
+    )
+    assert after["user.py"] == "from entropic_kernel import worker\n"
+    assert report.unresolved == []
+
+
 @pytest.mark.parametrize("init", EXPORT_IS_THE_SUBMODULE)
 def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
     tmp_path: Path, init: str
@@ -767,6 +821,151 @@ def test_a_name_that_demonstrably_is_the_submodule_is_still_redirected(
     )
     assert after["user.py"] == "from entropic_kernel import worker\n"
     assert report.unresolved == []
+
+
+# --- FOR-1783: after a move, the initializer is where the mapping put it ----------------
+#
+# The sweep runs after a move as well as before it. A package initializer the mapping
+# moved is found at its destination then, and nothing is left at the old path.
+
+MOVED_PKG = f"{KERNEL_ROOT}/entropic_kernel/legacy"
+MOVED_INIT_MAP = {
+    f"{OLD_PKG}/__init__.py": f"{MOVED_PKG}/__init__.py",
+    f"{OLD_PKG}/worker.py": f"{MOVED_PKG}/worker.py",
+}
+LEGACY_WORKER_IMPORT = "from entropic_substrate.ladder.legacy import worker\n"
+
+
+@pytest.mark.parametrize("init", EXPORT_BOUND_ELSEWHERE)
+def test_a_moved_initializer_binding_the_name_elsewhere_is_read_at_its_destination(
+    tmp_path: Path, init: str
+) -> None:
+    _seed(tmp_path, {f"{MOVED_PKG}/__init__.py": init, f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == LEGACY_WORKER_IMPORT
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "worker" in report.unresolved[0]
+
+
+@pytest.mark.parametrize(
+    "init",
+    [
+        *EXPORT_IS_THE_SUBMODULE,
+        # the moved initializer already spells its package the new way
+        "from entropic_kernel.legacy import worker\n",
+        "import entropic_kernel.legacy.worker as worker\n",
+    ],
+)
+def test_a_moved_initializer_that_binds_only_the_submodule_still_takes_the_redirect(
+    tmp_path: Path, init: str
+) -> None:
+    """Read at its destination, an initializer may spell the package by either name."""
+    _seed(tmp_path, {f"{MOVED_PKG}/__init__.py": init, f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == "from entropic_kernel.legacy import worker\n"
+    assert report.unresolved == []
+
+
+def test_a_moved_initializer_found_at_neither_path_is_reported_not_guessed(
+    tmp_path: Path,
+) -> None:
+    """The mapping says the initializer moved and no file holds it: what it binds is unknown."""
+    _seed(tmp_path, {f"{MOVED_PKG}/worker.py": ""})
+    report, after = _sweep(tmp_path, {"user.py": LEGACY_WORKER_IMPORT}, MOVED_INIT_MAP)
+    assert after["user.py"] == LEGACY_WORKER_IMPORT
+    assert len(report.unresolved) == 1
+    assert report.unresolved[0].startswith("user.py:1")
+    assert "neither its old nor its new path holds it" in report.unresolved[0]
+
+
+def test_a_module_split_into_a_package_is_no_moved_initializer(tmp_path: Path) -> None:
+    """MEASURED in review of the stack: `pkg/worker.py` and `pkg/worker/__init__.py` share
+    the dotted name `pkg.worker`, so a module that becomes a package read as a moved
+    initializer found at neither path. Whether an initializer moves is a fact of the
+    path pairs, an `__init__.py` on either side, not of the dotted names."""
+    layout = path_ref_checks.Layout(tmp_path, path_ref_imports.source_roots())
+    split = {"pkg.worker": "pkg.worker.core"}
+    assert not path_ref_checks.ambiguous_export(layout, "pkg.worker", "core", split)
+    _seed(tmp_path, {"src/pkg/__init__.py": "", "src/pkg/worker.py": ""})
+    source = "from pkg import worker\nimport pkg.worker as w\n"
+    report, after = _sweep(
+        tmp_path, {"src/user.py": source}, {"src/pkg/worker.py": "src/pkg/worker/core.py"}
+    )
+    assert (
+        after["src/user.py"]
+        == "from pkg.worker import core as worker\nimport pkg.worker.core as w\n"
+    )
+    assert report.unresolved == []
+
+
+def test_another_spelling_is_accepted_only_where_it_names_the_same_submodule(
+    tmp_path: Path,
+) -> None:
+    """Codex P2 on pull request 472, MEASURED at 12ee6c8a: the old initializer imports an
+    UNRELATED `newpkg.worker` while the mapped submodule becomes `newpkg.other`. Accepting
+    the `newpkg` spelling for `worker` read that as the submodule and redirected silently."""
+    mapping = {
+        "src/pkg/__init__.py": "src/newpkg/__init__.py",
+        "src/pkg/worker.py": "src/newpkg/other.py",
+    }
+    _seed(tmp_path, {"src/pkg/__init__.py": "from newpkg import worker\n", "src/pkg/worker.py": ""})
+    _seed(tmp_path, {"src/newpkg/worker.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import worker\n"}, mapping)
+    assert after["src/user.py"] == "from pkg import worker\n"
+    assert len(report.unresolved) == 1
+
+
+def test_an_aliased_import_of_an_unrelated_module_under_the_new_name_is_reported(
+    tmp_path: Path,
+) -> None:
+    """CodeRabbit on pull request 472, the same class: `pkg.a` becomes `newpkg.b`, and the
+    old initializer's `import newpkg.a as a` names an unrelated `newpkg.a`. MEASURED: the
+    published head e963b163 redirected it; the trunk reported it."""
+    mapping = {"src/pkg/__init__.py": "src/newpkg/__init__.py", "src/pkg/a.py": "src/newpkg/b.py"}
+    _seed(tmp_path, {"src/pkg/__init__.py": "import newpkg.a as a\n", "src/pkg/a.py": ""})
+    _seed(tmp_path, {"src/newpkg/a.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import a\n"}, mapping)
+    assert after["src/user.py"] == "from pkg import a\n"
+    assert len(report.unresolved) == 1
+
+
+FLATTENED = {"src/pkg/__init__.py": "src/newpkg.py", "src/pkg/worker.py": "src/newworker.py"}
+
+
+@pytest.mark.parametrize(
+    ("initializer", "expected", "stale"),
+    [
+        ("", "import newworker as worker\n", False),  # binds nothing: the redirect stands
+        ("worker = 1\n", "from pkg import worker\n", True),  # binds it: reported
+    ],
+)
+def test_an_initializer_flattened_into_a_module_is_read_where_the_pair_put_it(
+    tmp_path: Path, initializer: str, expected: str, stale: bool
+) -> None:
+    """Codex P2 on pull request 472, MEASURED at 12ee6c8a: `pkg/__init__.py` mapped to the
+    plain module `newpkg.py` was looked for only as `newpkg/__init__.py`, so the import was
+    reported where the trunk redirected it. The pair names the file; read it there."""
+    _seed(tmp_path, {"src/newpkg.py": initializer, "src/newworker.py": ""})
+    report, after = _sweep(tmp_path, {"src/user.py": "from pkg import worker\n"}, FLATTENED)
+    assert after["src/user.py"] == expected
+    assert len(report.unresolved) == int(stale)
+
+
+def test_the_cli_reports_an_export_of_a_moved_initializer_and_leaves_the_import(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1783, through the command line, after the move."""
+    _seed(tmp_path, {"src/newpkg/__init__.py": "a = 42\n", "src/newpkg/b.py": ""})
+    _seed(tmp_path, {"src/user.py": "from pkg import a\n"})
+    mapping = tmp_path / "m.json"
+    mapping.write_text(
+        '{"src/pkg/__init__.py": "src/newpkg/__init__.py", "src/pkg/a.py": "src/newpkg/b.py"}'
+    )
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/user.py").read_text() == "from pkg import a\n"
+    assert capsys.readouterr().err.count("needs a human") == 1
 
 
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"

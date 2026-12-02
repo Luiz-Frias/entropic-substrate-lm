@@ -11,7 +11,9 @@ rounds in a row. The pure functions here draw that line:
   quoted annotation is not among them: Python evaluates it as an expression.
 * ``code_references``: every expression that names a moved module in full.
 * ``ambiguous_export``: may ``pkg/__init__.py`` bind a name to something other
-  than the submodule of that name?
+  than the submodule of that name? The initializer is read where it was or
+  where the mapping moves it; one the mapping moves that neither path holds is
+  reported.
 * ``stale_relative``: does a relative import still reach the same module after
   the mapping moves the importing file, its target, or only one of them?
 
@@ -25,7 +27,7 @@ import re
 import token
 import tokenize
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _NEWLINE = re.compile(r"\r\n|\r|\n")
@@ -36,10 +38,18 @@ _ANNOTATION_FIELDS = ("annotation", "returns", "bound")
 
 @dataclass(frozen=True)
 class Layout:
-    """The repository root and the ``(directory, dotted prefix)`` source roots."""
+    """The repository root, the ``(directory, dotted prefix)`` source roots, and, for each
+    dotted name an initializer pair answers to, the files that pair names.
+
+    Read from the path pairs, never rebuilt from dotted names: ``pkg/worker.py`` and
+    ``pkg/worker/__init__.py`` share a dotted name, so the dotted mapping cannot say an
+    initializer moved, and ``pkg/__init__.py`` flattened to ``newpkg.py`` is found only
+    where the pair put it.
+    """
 
     root: Path | None
     roots: tuple[tuple[str, str], ...]
+    moved_inits: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
 
 def package_init(dotted: str, layout: Layout) -> Path | None:
@@ -212,23 +222,85 @@ def _may_rebind(tree: ast.AST, package: str, name: str) -> bool:
     return False
 
 
-def ambiguous_export(layout: Layout, package: str, name: str) -> bool:
+def _package_names(package: str, modules: Mapping[str, str]) -> list[str]:
+    """Every dotted name the package may have under the mapping, itself included."""
+    return sorted({package, *(each for pair in identities(package, modules) for each in pair)})
+
+
+def _initializers(names: list[str], layout: Layout) -> set[Path]:
+    """Initializer files on disk for any of these names: by package path, or as a pair names them."""
+    found = {init for each in names if (init := package_init(each, layout)) is not None}
+    if layout.root is not None:
+        paired = (layout.root / path for each in names for path in layout.moved_inits.get(each, ()))
+        found.update(path for path in paired if path.is_file())
+    return found
+
+
+def _read_initializer(init: Path) -> ast.Module | None:
+    """An initializer parsed from its bytes, or None when it cannot be read or parsed.
+
+    From bytes, so its coding line and a byte-order mark are honoured (FOR-1790): MEASURED,
+    a Latin-1 initializer with a non-ASCII comment failed a UTF-8 text read and its
+    bindings went unseen.
+    """
+    try:
+        return ast.parse(init.read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return None
+
+
+def unreadable_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
+    """True when an initializer for the package exists and cannot be read or parsed."""
+    names = _package_names(package, modules)
+    return any(_read_initializer(init) is None for init in _initializers(names, layout))
+
+
+def unread_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
+    """True when the mapping moves the package's ``__init__.py`` and no path holds it."""
+    if layout.root is None:
+        return False
+    names = _package_names(package, modules)
+    moved = any(each in layout.moved_inits for each in names)
+    return moved and not _initializers(names, layout)
+
+
+def ambiguous_export(layout: Layout, package: str, name: str, modules: Mapping[str, str]) -> bool:
     """True when the package initializer may bind ``name`` to something but the submodule.
 
-    An initializer that cannot be found, read or parsed is not ambiguous by
-    itself, and neither is one that never binds the name (the import system then
-    binds the submodule) or binds it by importing exactly that submodule. A
-    binding made at run time through ``globals()`` or ``setattr`` with the name
-    in a string is not readable from the source and is not found.
+    The sweep runs before a move and after it, so the initializer is looked for
+    under every name the mapping gives the package (``identities``): where it
+    was and where it goes. Found, it is read once per name, because a moved
+    initializer may still spell its package the old way or already the new way;
+    it is ambiguous only when it may rebind the name under each of them. When
+    the mapping moves the initializer and no path holds it, what it binds cannot
+    be read, and that is reported rather than guessed.
+
+    An initializer that exists and cannot be read or parsed is ambiguous: a read
+    failure does not show it binds nothing. RETRACTED 2026-12-01 (FOR-1790, CodeRabbit
+    Major on pull request 472): "An initializer that cannot be read or parsed is not
+    ambiguous by itself"; MEASURED, a Latin-1 initializer binding the name failed the
+    UTF-8 read and the import was redirected. An initializer that never binds the
+    name (the import system then binds the submodule), or binds it by importing
+    exactly that submodule, is not ambiguous. A binding made at run time through
+    ``globals()`` or ``setattr`` with the name in a string is not readable from the
+    source and is not found.
     """
-    init = package_init(package, layout)
-    if init is None:
-        return False
-    try:
-        tree = ast.parse(init.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, SyntaxError):
-        return False
-    return _may_rebind(tree, package, name)
+    names = _package_names(package, modules)
+    inits = _initializers(names, layout)
+    if not inits:
+        return unread_initializer(layout, package, modules)
+    # A spelling counts only where ``<spelling>.<name>`` is one of the submodule's own
+    # names under the mapping: an import of an unrelated module that merely shares the
+    # leaf under the other package name binds something else.
+    same = set(_package_names(f"{package}.{name}", modules))
+    spellings = [each for each in names if f"{each}.{name}" in same] or [package]
+    for init in sorted(inits):
+        tree = _read_initializer(init)
+        if tree is None:  # it exists and cannot be read: what it binds is unknown
+            return True
+        if all(_may_rebind(tree, each, name) for each in spellings):
+            return True
+    return False
 
 
 def identities(file_module: str, modules: Mapping[str, str]) -> list[tuple[str, str]]:

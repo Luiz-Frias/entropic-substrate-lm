@@ -44,7 +44,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import member_table
-from path_ref_checks import Layout, ambiguous_export, stale_relative
+from path_ref_checks import (
+    Layout,
+    ambiguous_export,
+    stale_relative,
+    unread_initializer,
+    unreadable_initializer,
+)
 
 FORM_IMPORT = "import"
 FORM_FROM = "from"
@@ -147,6 +153,28 @@ def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dic
         if old_module and new_module and old_module != new_module:
             modules[old_module] = new_module
     return modules
+
+
+def initializer_packages(
+    pairs: Mapping[str, str], extra_roots: Sequence[str] = ()
+) -> dict[str, tuple[str, ...]]:
+    """Each dotted name an initializer pair answers to, with that pair's two file paths.
+
+    A pair is an initializer pair when either side is an ``__init__.py``. The other
+    side may be a plain module (``pkg/__init__.py`` flattened to ``newpkg.py``), so the
+    files are kept as the pair names them: they cannot be rebuilt from a dotted name.
+    """
+    roots = source_roots(extra_roots)
+    found: dict[str, tuple[str, ...]] = {}
+    for old, new in pairs.items():
+        if not (old.endswith(".py") and new.endswith(".py")):
+            continue
+        if not (old.endswith("/__init__.py") or new.endswith("/__init__.py")):
+            continue
+        for path in (old, new):
+            name = module_name(path, roots)
+            found[name] = (*found.get(name, ()), old, new)
+    return found
 
 
 def _has_unmapped_file(directory: Path, relative: str, pairs: Mapping[str, str]) -> bool:
@@ -350,11 +378,17 @@ def _plan_edits(  # one statement's inputs; splitting them hides the shared span
             alias.name != "*"
             and f"{module}.{alias.name}" in modules
             and layout is not None
-            and ambiguous_export(layout, module, alias.name)
+            and ambiguous_export(layout, module, alias.name, modules)
         ):
+            why = (
+                "moves and neither its old nor its new path holds it"
+                if unread_initializer(layout, module, modules)
+                else "cannot be read or parsed, so what it binds is unknown"
+                if unreadable_initializer(layout, module, modules)
+                else "binds it to something other than the submodule"
+            )
             result.unresolved.append(
-                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py binds "
-                "it to something other than the submodule"
+                f"{label}:{node.lineno} `{alias.name}` is ambiguous: {module}/__init__.py {why}"
             )
             return
     runs = _plan_from(node, modules, kept)
