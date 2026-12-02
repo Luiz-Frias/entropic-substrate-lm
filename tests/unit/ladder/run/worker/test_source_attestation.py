@@ -108,6 +108,17 @@ def test_the_first_empty_prefix_in_table_order_is_the_one_named(tmp_path: Path) 
         verify_source_tree(tmp_path, _COMMIT, git)
 
 
+def test_a_tree_with_every_prefix_empty_is_refused_naming_the_first_prefix(
+    tmp_path: Path,
+) -> None:
+    """Contract row 3: zero paths under a prefix is refused even when every prefix is empty,
+    so a guard that skips an empty inventory cannot wave this tree through."""
+    git = _Git(())
+    with pytest.raises(ValueError, match=_named(SOURCE_PREFIXES[0])):
+        verify_source_tree(tmp_path, _COMMIT, git)
+    assert git.calls == 1
+
+
 def test_a_nested_prefix_counts_a_path_for_every_prefix_it_sits_under(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

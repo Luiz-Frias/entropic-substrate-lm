@@ -468,6 +468,20 @@ def test_the_first_empty_prefix_in_table_order_is_the_one_named(tmp_path: Path) 
         run(root, artifact)
 
 
+def test_an_entirely_empty_inventory_keeps_its_own_refusal_message(tmp_path: Path) -> None:
+    """Contract row 3: when no prefix has a blob the whole-inventory message is kept; the
+    per-prefix refusal is for a partly populated tree."""
+    artifact = bundle(tmp_path, empty_prefixes=bootstrap.PREFIXES)
+    root = tmp_path / "bootstrap"
+    root.mkdir()
+    with pytest.raises(
+        ValueError, match=re.escape("bootstrap runtime inventory is empty or malformed")
+    ):
+        run(root, artifact)
+    assert not (root / "source").exists()
+    assert not (root / "source-ready.json").exists()
+
+
 def test_inventory_is_one_git_call_with_the_table_prefixes_in_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
