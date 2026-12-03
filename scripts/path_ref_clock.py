@@ -158,7 +158,8 @@ class GitClock:
         where every non-answer was a "no", a root of ``.git`` was swept under
         ``safe.bareRepository=explicit``, under a dubious-ownership refusal, and with a
         trace printed on stdout above the ``true``. The refusal is told from "no
-        repository" by git's own English, hence ``LC_ALL``.
+        repository" by git's own English, hence ``LC_ALL``, and by how a line of it
+        begins: a refusal quotes the path it refuses, which may hold those very words.
         """
         try:
             done = subprocess.run(  # nosec B603 B607 -- git from PATH by design; argv, no shell
@@ -172,7 +173,8 @@ class GitClock:
             return True
         if done.returncode == 0:
             return done.stdout.strip() != b"false"
-        return b"not a git repository" not in done.stderr
+        said = done.stderr.splitlines()
+        return not any(line.startswith(b"fatal: not a git repository") for line in said)
 
     def close(self) -> None:
         if self._reader is not None:
@@ -319,9 +321,13 @@ def inside_git_directory(folder: Path) -> bool:
     folder at or above ``folder`` holds a ``HEAD`` git would read one from, a file or a
     link, which every git directory does, so a sweep of an ordinary tree starts no process
     for this. MEASURED at ``a35f3a89``, where any entry of that name counted: a FIFO named
-    ``HEAD`` above an ordinary tree hung the sweep, since git opens what it finds.
+    ``HEAD`` above an ordinary tree hung the sweep, since git opens what it finds. The
+    folders climbed are those above where ``folder`` really is, as git climbs them.
+    MEASURED at ``c2511068``, CodeRabbit on pull request 483, where the spelled ones were
+    climbed: under a link into the depths of a bare repository no ``HEAD`` was met, git
+    was never asked, and a file there was rewritten.
     """
-    above = os.path.abspath(folder)
+    above = os.path.realpath(folder)
     while not _holds_head(above):
         parent = os.path.dirname(above)
         if parent == above:

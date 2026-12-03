@@ -3829,6 +3829,45 @@ def test_a_real_git_directory_kept_in_the_tree_under_another_name_is_git_metadat
     )
 
 
+def test_a_folder_reached_through_a_link_is_put_to_git_where_it_really_is(tmp_path: Path) -> None:
+    """MEASURED 2026-12-03 at ``c2511068``, CodeRabbit on pull request 483: the search for a
+    ``HEAD`` climbed the folder's spelled ancestors, so a link into the depths of a bare
+    repository (``docs/meta`` to ``../fixtures/remote.git/info``) met none, git was never
+    asked, and a file under it was rewritten. Git finds the repository from where the
+    folder really is."""
+    root = _git_fixture(tmp_path, {}, {})
+    (root / "fixtures").mkdir()
+    _git(root / "fixtures", "init", "-q", "--bare", "remote.git")
+    kept = root / "fixtures" / "remote.git" / "info" / "note.md"
+    kept.write_text(GIT_STALE, encoding="utf-8")
+    (root / "docs" / "meta").symlink_to("../fixtures/remote.git/info", target_is_directory=True)
+    report = tool.run(
+        root,
+        [Path("docs/meta"), Path("docs/meta/note.md"), Path("docs")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {"docs/guide.md": 1}
+    assert kept.read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_a_refusal_that_only_quotes_the_words_of_no_repository_is_still_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MEASURED 2026-12-03 at ``c2511068``, CodeRabbit on pull request 483: the words were
+    looked for anywhere in what git said, and a refusal quotes the path it refuses."""
+    _git(tmp_path, "init", "-q", "--bare", "not a git repository")
+    root = tmp_path / "not a git repository"
+    (root / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "explicit")
+    report = tool.run(root, [Path("note.md")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {}
+    assert (root / "note.md").read_text(encoding="utf-8") == GIT_STALE
+
+
 def test_a_root_past_the_kernels_link_limit_is_no_error_for_git_metadata(tmp_path: Path) -> None:
     """MEASURED 2026-12-03 on a cut that resolved it: RecursionError, where ``1adcfc7b`` found no file."""
     _git_fixture(tmp_path, {}, {"l0": "repo"})
