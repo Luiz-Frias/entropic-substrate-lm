@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import repo_paths
@@ -38,6 +39,34 @@ _NEW_FILES = (
     "src/entropic_substrate/composition/entrypoints/pod_worker.py",
 )
 _SERIES_PREFIXES = re.compile(r"(^|[_/])(h|d1|probe)(_|$|\.)")
+
+# Every .py file that sat in a door directory before this door, by directory. Their series-prefixed
+# names are grandfathered (D33 forbids renames); a file added after this door that is not in the
+# set must carry a series-neutral name, so a new prefixed file goes red (a standing guard, not a
+# one-time diff inspection).
+_DOOR_DIRECTORIES = {
+    "src/entropic_substrate/kernel/identity": frozenset(
+        {"__init__.py", "d1_primitives.py", "factory_attestation.py"}
+    ),
+    "src/entropic_substrate/composition": frozenset(
+        {"__init__.py", "capture_cli.py", "cli.py", "source_cli.py", "span_cli.py"}
+    ),
+    "src/entropic_substrate/composition/entrypoints": frozenset(
+        {
+            "__init__.py",
+            "__main__.py",
+            "cli.py",
+            "d1_r2_trainer_mailbox_worker.py",
+            "d1_trainer_mailbox_command.py",
+            "d1_trainer_process_worker.py",
+            "d1_trainer_worker_command.py",
+            "embedding_geometry_cli.py",
+            "h_analysis_cli.py",
+            "h_wave_monitor.py",
+            "pod_worker.py",
+        }
+    ),
+}
 
 
 def member_files(manifests: tuple[object, ...] | None = None) -> list[Path]:
@@ -76,14 +105,44 @@ def test_the_pattern_does_not_fire_on_names_that_merely_end_in_tests() -> None:
     assert _TEST_PATH.search("see the tests/ folder") is not None
 
 
-def _python_files(*roots: str) -> list[Path]:
-    return [path for root in roots for path in sorted((_ROOT / root).rglob("*.py"))]
+def _text_candidates(*roots: str) -> list[Path]:
+    """Every file under the roots that git tracks or would add: tracked, staged or untracked.
+
+    The acceptance greps read every file on disk, so an untracked note is checked too; only a
+    gitignored file is skipped.
+    """
+    listed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(_ROOT),
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            *roots,
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout.decode("utf-8")
+    return [_ROOT / rel for rel in listed.split("\0") if rel and (_ROOT / rel).is_file()]
+
+
+def _text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def test_the_retired_private_names_appear_only_in_the_two_permitted_retractions() -> None:
     counts: dict[str, int] = {}
-    for path in _python_files("src", "tools"):
-        text = path.read_text(encoding="utf-8")
+    for path in _text_candidates("src", "tools"):
+        text = _text(path)
+        if text is None:
+            continue
         total = sum(text.count(name) for name in _RETIRED_PRIVATE_NAMES)
         if total:
             counts[path.relative_to(_ROOT).as_posix()] = total
@@ -93,8 +152,8 @@ def test_the_retired_private_names_appear_only_in_the_two_permitted_retractions(
 def test_the_old_family_labels_appear_nowhere_in_src_tools_or_scripts() -> None:
     hits = [
         path.relative_to(_ROOT).as_posix()
-        for path in _python_files("src", "tools", "scripts")
-        if any(stem in path.read_text(encoding="utf-8") for stem in _OLD_LABEL_STEMS)
+        for path in _text_candidates("src", "tools", "scripts")
+        if any(stem in (_text(path) or "") for stem in _OLD_LABEL_STEMS)
     ]
     assert hits == []
 
@@ -103,3 +162,18 @@ def test_the_files_this_door_added_carry_no_series_prefix() -> None:
     for relative in _NEW_FILES:
         assert (_ROOT / relative).is_file(), relative
         assert _SERIES_PREFIXES.search(relative.removeprefix("src/entropic_substrate/")) is None
+
+
+def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
+    for directory, pre_door in _DOOR_DIRECTORIES.items():
+        added = {path.name for path in (_ROOT / directory).glob("*.py")} - pre_door
+        for name in sorted(added):
+            assert (
+                _SERIES_PREFIXES.search(
+                    f"{directory}/{name}".removeprefix("src/entropic_substrate/")
+                )
+                is None
+            ), (
+                directory,
+                name,
+            )
