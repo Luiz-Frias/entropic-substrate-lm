@@ -14,6 +14,16 @@ a lower layer could reach up without a single edge for the linter to read. The b
 
 The scan is by AST and follows aliases: ``from importlib import import_module as load``,
 ``import importlib as il`` and ``fetch = __import__``.
+
+It binds the SPELLING as well as the call (tightened 2026-12-03, review round 2): outside
+composition, any ``Name`` or ``Attribute`` spelled ``import_module`` or ``__import__`` and any
+string constant equal to either is a hit, which closes ``getattr(importlib, 'import_module')(...)``
+and ``importlib.__dict__['import_module']``. A hit is one node, so ``importlib.import_module(x)``
+counts once.
+
+ACCEPTED RESIDUE, recorded and not scanned: ``exec``, ``eval`` and ``runpy`` can still build a
+string import out of text this scan never reads as a name. The ban is a guard against an honest
+edge the layers contract cannot see, not against code written to evade it.
 """
 
 from __future__ import annotations
@@ -42,12 +52,14 @@ class Hit:
     function: str
 
 
-def _is_forbidden_reference(node: ast.expr, aliases: set[str]) -> bool:
+def _is_forbidden_reference(node: ast.AST, aliases: set[str]) -> bool:
+    """A name, an attribute or a string spelling one of the two functions, or an alias of one."""
     if isinstance(node, ast.Name):
-        return node.id in _FORBIDDEN or node.id in aliases
+        # an alias counts where it is USED; binding it is the Assign's own spelling
+        return node.id in _FORBIDDEN or (node.id in aliases and isinstance(node.ctx, ast.Load))
     if isinstance(node, ast.Attribute):
         return node.attr in _FORBIDDEN
-    return False
+    return isinstance(node, ast.Constant) and node.value in _FORBIDDEN
 
 
 def scan_file(path: Path, relative: str) -> list[Hit]:
@@ -58,7 +70,11 @@ def scan_file(path: Path, relative: str) -> list[Hit]:
             aliases.update(
                 alias.asname for alias in node.names if alias.asname and alias.name in _FORBIDDEN
             )
-        elif isinstance(node, ast.Assign) and _is_forbidden_reference(node.value, aliases):
+        elif (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, (ast.Name, ast.Attribute))
+            and _is_forbidden_reference(node.value, aliases)
+        ):
             aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
     hits: list[Hit] = []
 
@@ -69,7 +85,7 @@ def scan_file(path: Path, relative: str) -> list[Hit]:
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
                 else function
             )
-            if isinstance(child, ast.Call) and _is_forbidden_reference(child.func, aliases):
+            if _is_forbidden_reference(child, aliases):
                 hits.append(Hit(relative, function))
             visit(child, name)
 
@@ -208,7 +224,12 @@ def test_a_module_alias_and_a_name_alias_are_followed(tmp_path: Path) -> None:
         "import importlib as il\nfetch = __import__\n\n\ndef a() -> object:\n"
         "    return il.import_module('os')\n\n\ndef b() -> object:\n    return fetch('os')\n",
     )
-    assert violations(src, tools, scripts) == ["src/ladder/run.py:a", "src/ladder/run.py:b"]
+    # ``fetch = __import__`` is itself a spelling now, so the module-level binding is a hit too
+    assert violations(src, tools, scripts) == [
+        "src/ladder/run.py:<module>",
+        "src/ladder/run.py:a",
+        "src/ladder/run.py:b",
+    ]
 
 
 def test_a_plain_attribute_access_is_not_a_call(tmp_path: Path) -> None:
@@ -217,5 +238,73 @@ def test_a_plain_attribute_access_is_not_a_call(tmp_path: Path) -> None:
         tools / "tool.py",
         "import importlib\nfrom importlib import metadata\nX = metadata.version('x')\n"
         "Y = importlib.util\n",
+    )
+    assert violations(src, tools, scripts) == []
+
+
+# --- the ban binds the spelling too, not only the call --------------------------------------
+
+
+def test_a_getattr_lookup_of_the_function_goes_red(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        src / "entropic_substrate" / "ladder" / "run.py",
+        "import importlib\n\n\ndef reach() -> object:\n"
+        "    return getattr(importlib, 'import_module')('os')\n",
+    )
+    assert violations(src, tools, scripts) == ["src/ladder/run.py:reach"]
+
+
+def test_a_dict_lookup_of_the_function_goes_red(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        tools / "tool.py",
+        "import importlib\n\n\ndef go() -> object:\n"
+        "    return importlib.__dict__['import_module']('os')\n",
+    )
+    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+
+
+def test_a_dunder_import_spelled_as_a_string_goes_red(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        tools / "tool.py",
+        "import builtins\n\n\ndef go() -> object:\n    return getattr(builtins, '__import__')('os')\n",
+    )
+    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+
+
+def test_a_bare_reference_that_is_never_called_goes_red(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        src / "entropic_substrate" / "ladder" / "run.py",
+        "from importlib import import_module\nHANDLE = import_module\n",
+    )
+    assert violations(src, tools, scripts) != []
+
+
+def test_a_string_spelling_inside_composition_stays_green(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        src / "entropic_substrate" / "composition" / "root.py",
+        "import importlib\nX = getattr(importlib, 'import_module')\n",
+    )
+    assert violations(src, tools, scripts) == []
+
+
+def test_an_extra_spelling_in_the_excluded_script_goes_red(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        scripts / "logger_smoke.py",
+        _SMOKE + "\n\ndef extra() -> object:\n    return getattr(importlib, 'import_module')\n",
+    )
+    assert violations(src, tools, scripts) != []
+
+
+def test_a_name_that_merely_contains_the_word_is_not_a_hit(tmp_path: Path) -> None:
+    src, tools, scripts = _fake(tmp_path)
+    _write(
+        tools / "tool.py",
+        "def import_module_names() -> str:\n    return 'the import_module family'\n",
     )
     assert violations(src, tools, scripts) == []

@@ -21,7 +21,11 @@ from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.artifacts import D1ArtifactSnapshotError
 from entropic_substrate.kernel.identity import reader_manifest as rm
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus, write_prepared_corpus
-from entropic_substrate.ladder.run.checkpoint import load_checkpoint, save_checkpoint
+from entropic_substrate.ladder.run.checkpoint import (
+    checkpoint_metadata,
+    load_checkpoint,
+    save_checkpoint,
+)
 
 _MANIFESTS = reader_root.MANIFESTS
 
@@ -191,7 +195,13 @@ def test_a_blank_regime_string_is_refused(field: str) -> None:
 
 @pytest.mark.parametrize(
     "function",
-    [save_checkpoint, load_checkpoint, write_prepared_corpus, read_prepared_corpus],
+    [
+        save_checkpoint,
+        load_checkpoint,
+        checkpoint_metadata,
+        write_prepared_corpus,
+        read_prepared_corpus,
+    ],
     ids=lambda function: function.__name__,
 )
 def test_each_reader_function_requires_the_identity_as_a_keyword_without_a_default(

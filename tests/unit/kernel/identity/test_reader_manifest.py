@@ -392,3 +392,32 @@ def test_a_reviewed_digest_is_absent_or_sixty_four_lowercase_hex() -> None:
     for bad in ("", "abc", good.upper(), good + "0"):
         with pytest.raises(ValueError, match="reviewed digest"):
             rm.ExclusionRow("x.py", "port", "a port", names=("A",), reviewed_digest=bad)
+
+
+def test_a_member_name_claimed_by_two_nested_layers_is_refused_by_the_composition() -> None:
+    # Reachable only through layer names that nest: each layer's own check (a name starts with
+    # its layer plus a dot, and is unique inside the layer) passes for both, so only the
+    # composition-level check in ``_checked`` can see that "outer.inner.x" is declared twice.
+    shared = "outer.inner.x"
+    outer = rm.LayerDigests("outer", (rm.MemberDigest(shared, _sha("a"), rm.BOTH_FAMILIES),))
+    inner = rm.LayerDigests("outer.inner", (rm.MemberDigest(shared, _sha("b"), rm.BOTH_FAMILIES),))
+    with pytest.raises(ValueError, match="member name appears twice"):
+        rm.manifest_digest((outer, inner))
+    with pytest.raises(ValueError, match="member name appears twice"):
+        rm.compose_identity((outer, inner), python="3", torch="2", pysbd="1")
+
+
+def test_importing_the_value_module_leaves_torch_and_pysbd_out_of_sys_modules() -> None:
+    # The sibling test blocks both packages and would stay green if an import were swallowed;
+    # this one asks the stronger question, whether either was ever loaded.
+    program = (
+        "import sys\n"
+        "import entropic_substrate.kernel.identity.reader_manifest\n"
+        "loaded = sorted(name for name in ('torch', 'pysbd') if name in sys.modules)\n"
+        "print(loaded)\n"
+        "raise SystemExit(1 if loaded else 0)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", program], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
