@@ -146,6 +146,28 @@ def _importable(parts: Sequence[str]) -> bool:
     return all(part.isidentifier() and not keyword.iskeyword(part) for part in parts)
 
 
+def source_paths(
+    pairs: Mapping[str, str], extra_roots: Sequence[str] = ()
+) -> dict[str, tuple[str, str]]:
+    """Each old dotted name with the one path pair that gives it, as ``(old path, new path)``.
+
+    The dotted mapping cannot say which FILES moved, and the tree a line is dated by is
+    found from them (``path_ref_clock``). ``pkg.py`` and ``pkg/__init__.py`` share a
+    dotted name; a name two pairs answer to is left out, so nothing is dated by a guess.
+    """
+    roots = source_roots(extra_roots)
+    found: dict[str, tuple[str, str]] = {}
+    shared: set[str] = set()
+    for old, new in pairs.items():
+        if not (old.endswith(".py") and new.endswith(".py")):
+            continue
+        name = module_name(old, roots)
+        if name in found:
+            shared.add(name)
+        found[name] = (old, new)
+    return {name: pair for name, pair in found.items() if name not in shared}
+
+
 def module_map(pairs: Mapping[str, str], extra_roots: Sequence[str] = ()) -> dict[str, str]:
     """Old dotted module name to new, for every mapped ``.py`` pair that renames one."""
     _check_package_pairs(pairs)

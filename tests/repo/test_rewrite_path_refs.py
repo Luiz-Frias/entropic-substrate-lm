@@ -21,6 +21,7 @@ import tokenize
 from pathlib import Path
 
 import path_ref_checks
+import path_ref_clock
 import path_ref_imports
 import pytest
 import rewrite_path_refs as tool
@@ -1610,6 +1611,1023 @@ def test_the_cli_reports_a_module_moved_beneath_its_own_name_and_leaves_the_impo
     assert tool.main(argv) == tool.UNRESOLVED_EXIT
     assert (tmp_path / "src/user.py").read_text() == "from pkg import new\nprint(new())\n"
     assert capsys.readouterr().err.count("needs a human") == 1
+
+
+# --- FOR-1815: the same shapes in strings, comments and other files ------------------
+#
+# `T = "pkg.new"` written before `pkg.py` moved to `pkg/new.py` is the module's attribute
+# and belongs at `pkg.new.new`; written after the move it is the destination and is right
+# as it stands. One tree and one mapping cannot say which. Only "before" can be shown from
+# a repository, and it is shown for a whole FILE: the tree the move started from is read
+# from git, the parent of the one commit that introduced the destination, or HEAD when no
+# commit ever held it. A file that is that tree's copy of it has every such name
+# rewritten; a file that is that copy swept is left, which keeps a second sweep a no-op;
+# in any other file each such name is reported and left. MEASURED at ea7de7d4, before
+# this section: every case below that expects a rewrite or a report left the file as it
+# was with exit 0 and no report, and the package-above-the-destination case rewrote on
+# both sides of the move.
+#
+# Two things this section does on purpose, each MEASURED 2026-12-02 on an earlier cut
+# and reproduced by an independent review before anything was published:
+# * nothing is left in silence because a commit after the move holds it. A line written
+#   before the move on another branch and rebased onto it is committed after it, and was
+#   left stale with exit 0;
+# * no line is judged apart from its file. Telling lines apart by text, by count or by
+#   alignment wrote `pkg.new.new` twice on a second sweep, took half of a name from a
+#   line written after the move, and left a rebased line as "the sweep's own output".
+
+NESTED_TEXT = 'T = "pkg.new"\n# see pkg.new for the helper\n'
+NESTED_SWEPT = 'T = "pkg.new.new"\n# see pkg.new.new for the helper\n'
+MODULE_MOVE: dict[str, str | None] = {
+    "src/pkg.py": None,
+    "src/pkg/__init__.py": "",
+    "src/pkg/new.py": MOVED_MODULE,
+}
+MOVE_BACK: dict[str, str | None] = {
+    "src/pkg/new.py": None,
+    "src/pkg/__init__.py": None,
+    "src/pkg.py": MOVED_MODULE,
+}
+
+
+def _commit(repo: Path, files: dict[str, str | None]) -> str:
+    """Write the files (None removes one), commit everything, return the commit."""
+    for name, text in files.items():
+        path = repo / name
+        if text is None:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "step")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _repo(tmp_path: Path, files: dict[str, str | None]) -> tuple[Path, str]:
+    """A repository beside its mapping file, with one commit holding the files."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    return repo, _commit(repo, files)
+
+
+def _module_repo(tmp_path: Path, caller: str = NESTED_TEXT) -> tuple[Path, str]:
+    return _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/caller.py": caller})
+
+
+def _nested(repo: Path, *flags: str, mapping: dict[str, str] | None = None) -> int:
+    """Sweep `src` with a mapping file through the command line; the exit code."""
+    table = repo.parent / "m.json"
+    table.write_text(json.dumps(mapping or MODULE_UNDER_ITSELF_MAP))
+    return tool.main(["--root", str(repo), "--mapping-json", str(table), "--dotted", *flags, "src"])
+
+
+def _needs_a_human(capsys: pytest.CaptureFixture[str]) -> int:
+    return capsys.readouterr().err.count("needs a human")
+
+
+def test_the_cli_rewrites_text_written_before_a_module_moved_beneath_its_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The measured reproduction of FOR-1815, through the command line: a string, a
+    comment and a file that is not Python."""
+    repo, base = _module_repo(tmp_path)
+    _commit(repo, {"src/conf.yaml": "handler: pkg.new\n"})
+    _commit(repo, MODULE_MOVE)
+    argv = ["--root", str(repo), "--git-renames", base, "HEAD", "--dotted", "--apply", "src"]
+    assert tool.main(argv) == 0
+    assert (repo / "src/caller.py").read_text() == NESTED_SWEPT
+    assert (repo / "src/conf.yaml").read_text() == "handler: pkg.new.new\n"
+    assert _needs_a_human(capsys) == 0
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_a_second_sweep_of_the_same_move_changes_and_reports_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], committed: bool
+) -> None:
+    """What FOR-1787 closed stays closed: the file is the pre-move copy, swept."""
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, MODULE_MOVE)
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == NESTED_SWEPT
+    if committed:
+        _commit(repo, {})
+    assert _nested(repo, "--check") == 0
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == NESTED_SWEPT
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_second_sweep_does_not_take_its_own_output_for_another_old_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first sweep turns `"pkg",` into `"pkg.new",`, byte for byte the line that stood
+    below it before the move. MEASURED 2026-12-02 on a first cut that told lines by their
+    text: the second sweep took it for that old line and wrote `"pkg.new.new",` twice."""
+    names = 'PATCHED = [\n    "pkg",\n    "pkg.new",\n]\n'
+    swept = 'PATCHED = [\n    "pkg.new",\n    "pkg.new.new",\n]\n'
+    repo, _ = _module_repo(tmp_path, names)
+    _commit(repo, MODULE_MOVE)
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == swept
+    _commit(repo, {})
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == swept
+    assert _needs_a_human(capsys) == 0
+
+
+@pytest.mark.parametrize("swept_first", [False, True])
+def test_in_a_file_changed_since_the_move_each_such_name_is_reported_and_the_rest_rewritten(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], swept_first: bool
+) -> None:
+    """`U` was committed after the move and is right as it stands; the lines above it are
+    from before. The file is no longer the copy the tree holds, nor that copy swept, so
+    which line is which is not told: all are reported, none is touched, and `W`, which
+    reads one way only, is rewritten. What the sweep writes there reads two ways from
+    then on, so it says so in one line; the second sweep reports `W` by name, writes
+    nothing and exits the same."""
+    start = NESTED_TEXT + 'W = "pkg.helper"\n'
+    repo, _ = _module_repo(tmp_path, start)
+    _commit(repo, MODULE_MOVE)
+    held = start
+    if swept_first:
+        assert _nested(repo, "--apply") == 0
+        held = NESTED_SWEPT + 'W = "pkg.new.helper"\n'
+        assert (repo / "src/caller.py").read_text() == held
+    # The later commit edits the destination too: the commit that INTRODUCED it is the
+    # move, not the newest one to touch it.
+    later = {"src/caller.py": held + 'U = "pkg.new"\n', "src/pkg/new.py": MOVED_MODULE + "X = 1\n"}
+    _commit(repo, later)
+    after = held.replace('"pkg.helper"', '"pkg.new.helper"') + 'U = "pkg.new"\n'
+    for _sweep_number in (1, 2):
+        reports = 4  # three names and the line for `W`, then four names
+        assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+        assert (repo / "src/caller.py").read_text() == after
+        assert _needs_a_human(capsys) == reports
+
+
+def test_a_line_written_before_the_move_and_rebased_onto_it_is_not_taken_for_a_new_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Commit order is not writing order. MEASURED 2026-12-02 on a first cut that left a
+    line in silence when a commit on top of the move held it: this line, the attribute,
+    was left stale with exit 0."""
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/notes.txt": "intro\n"})
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, {"src/notes.txt": "intro\nread the value from pkg.new\n"})
+    _git(repo, "checkout", "-q", "-")
+    _commit(repo, MODULE_MOVE)
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "rebase", "-q", "-")
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/notes.txt").read_text() == "intro\nread the value from pkg.new\n"
+    assert _needs_a_human(capsys) == 1
+
+
+def test_a_line_about_the_destination_committed_before_the_move_reads_as_the_attribute(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A known limit, pinned so it is not mistaken for a guarantee: the tree before the
+    move shows that a file was there, not what its author meant. Text that names the
+    destination ahead of the move is rewritten, as 7b578301 rewrote it."""
+    repo, _ = _module_repo(tmp_path, "# soon: the module moves to pkg.new\n")
+    _commit(repo, MODULE_MOVE)
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == "# soon: the module moves to pkg.new.new\n"
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_file_changed_back_to_its_old_copy_reads_as_from_before_the_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The same limit from the other side: a tree is compared, not a history. The line was
+    removed after the move and typed again byte for byte."""
+    repo, _ = _module_repo(tmp_path, 'T = "pkg.new"\n')
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": "A = 1\n"})
+    _commit(repo, {"src/caller.py": 'T = "pkg.new"\n'})
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == 'T = "pkg.new.new"\n'
+    assert _needs_a_human(capsys) == 0
+
+
+def test_with_no_tree_to_ask_each_name_is_reported_and_the_rest_rewritten(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Not a git checkout."""
+    _seed(tmp_path, {"src/caller.py": NESTED_TEXT + 'W = "pkg.helper"\n'})
+    mapping = tmp_path / "m.json"
+    mapping.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert (tmp_path / "src/caller.py").read_text() == NESTED_TEXT + 'W = "pkg.new.helper"\n'
+    assert _needs_a_human(capsys) == 3  # the two names, and the line for what was written
+
+
+def test_the_control_moved_elsewhere_is_rewritten_with_no_tree_to_ask(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The control: the same text and module, moved outside its own name. No git."""
+    _seed(tmp_path, {"src/caller.py": NESTED_TEXT})
+    mapping = tmp_path / "m.json"
+    mapping.write_text(json.dumps({"src/pkg.py": "src/other/new.py"}))
+    argv = ["--root", str(tmp_path), "--mapping-json", str(mapping), "--dotted", "--apply", "src"]
+    assert tool.main(argv) == 0
+    swept = 'T = "other.new.new"\n# see other.new.new for the helper\n'
+    assert (tmp_path / "src/caller.py").read_text() == swept
+    assert _needs_a_human(capsys) == 0
+
+
+@pytest.mark.parametrize("moved_on_disk", [False, True])
+def test_a_move_that_is_not_committed_has_no_tree_yet(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], moved_on_disk: bool
+) -> None:
+    """The sweep runs before a move as well as after it, and for this one shape it then
+    only reports. MEASURED 2026-12-02 on an earlier cut that took HEAD for the tree:
+    sweep, commit the references, commit the move, sweep again, and the tree before the
+    move held the first sweep's output: `"pkg.new"` ended as `"pkg.new.new.new"`, exit 0."""
+    repo, _ = _module_repo(tmp_path)
+    if moved_on_disk:
+        (repo / "src/pkg").mkdir()
+        _git(repo, "mv", "src/pkg.py", "src/pkg/new.py")
+    for _sweep_number in (1, 2):
+        assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+        assert (repo / "src/caller.py").read_text() == NESTED_TEXT
+        assert _needs_a_human(capsys) == 2
+
+
+def test_a_sweep_never_writes_what_a_second_sweep_would_change(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`X` was edited after the move and names the package. A plain rewrite of `pkg` makes
+    the file, byte for byte, its copy from before the move. MEASURED 2026-12-02 on an
+    earlier cut: the second sweep took it for that copy and wrote `"pkg.new.new"`, exit 0,
+    and with the file listed twice the dry run and `--apply` disagreed. The sweep now
+    runs once more over its own output before it writes, and refuses a file that moves."""
+    repo, _ = _module_repo(tmp_path, 'X = "pkg.new"\n')
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": 'X = "pkg"\n'})
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(repo), "--mapping-json", str(table), "--dotted"]
+    assert tool.main([*argv, "src", "src/caller.py"]) == tool.UNRESOLVED_EXIT
+    for _sweep_number in (1, 2):
+        assert tool.main([*argv, "--apply", "src", "src/caller.py"]) == tool.UNRESOLVED_EXIT
+        assert (repo / "src/caller.py").read_text() == 'X = "pkg"\n'
+    assert capsys.readouterr().err.count("a second sweep would change") == 6
+
+
+def test_a_file_committed_between_the_base_revision_and_the_move_is_from_before_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The tree asked is the move's own parent, not BASE: BASE holds this file without
+    `E`, and `E` was still written before the move."""
+    repo, base = _module_repo(tmp_path, "A = 1\n")
+    _commit(repo, {"src/caller.py": 'A = 1\nE = "pkg.new"\n'})
+    _commit(repo, MODULE_MOVE)
+    argv = ["--root", str(repo), "--git-renames", base, "HEAD", "--dotted", "--apply", "src"]
+    assert tool.main(argv) == 0
+    assert (repo / "src/caller.py").read_text() == 'A = 1\nE = "pkg.new.new"\n'
+    assert _needs_a_human(capsys) == 0
+
+
+def test_the_same_token_twice_on_one_line_is_rewritten_twice(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _ = _module_repo(tmp_path, 'T = ("pkg.new", "pkg.new.helper")\n')
+    _commit(repo, MODULE_MOVE)
+    assert _nested(repo) == 0
+    assert "would rewrite    2  src/caller.py  (dotted 2)" in capsys.readouterr().out
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == 'T = ("pkg.new.new", "pkg.new.new.helper")\n'
+
+
+@pytest.mark.parametrize(("grown", "code", "reports"), [("", 0, 0), ("A = 1\n", 3, 2)])
+def test_the_dry_run_decides_as_apply_does_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], grown: str, code: int, reports: int
+) -> None:
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": NESTED_TEXT + grown})
+    assert _nested(repo) == code
+    out = capsys.readouterr()
+    assert ("would rewrite    2  src/caller.py  (dotted 2)" in out.out) == (not reports)
+    assert out.err.count("needs a human") == reports
+    assert (repo / "src/caller.py").read_text() == NESTED_TEXT + grown
+    assert _nested(repo, "--check") == (code or 1)
+    assert _nested(repo, "--apply") == code
+    assert _needs_a_human(capsys) == 2 * reports
+
+
+def test_a_file_swept_twice_in_one_run_ends_as_the_dry_run_said(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Overlapping targets visit a file twice, and the second visit reads what the first
+    wrote. MEASURED 2026-12-02 on a first cut that asked whether a commit held each line:
+    the dry run exited 0 and `--apply` exited 3 over its own uncommitted output."""
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, MODULE_MOVE)
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(repo), "--mapping-json", str(table), "--dotted"]
+    assert tool.main([*argv, "src", "src/caller.py"]) == 0
+    assert tool.main([*argv, "--apply", "src", "src/caller.py"]) == 0
+    assert (repo / "src/caller.py").read_text() == NESTED_SWEPT
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_file_that_did_not_decode_before_the_move_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE})
+    (repo / "src/caller.py").write_bytes(b'# caf\xe9\nT = "pkg.new"\n')
+    _commit(repo, {})
+    """Read with its bad bytes replaced it would be reported all the same, as a file that
+    changed. The report says what is true: the copy could not be read."""
+    now = '# cafe\nT = "pkg.new"\n'
+    _commit(repo, {**MODULE_MOVE, "src/caller.py": now})
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == now
+    err = capsys.readouterr().err
+    assert err.count("needs a human") == 1
+    assert "does not decode as UTF-8" in err
+
+
+def test_an_old_copy_that_python_cannot_parse_at_all_does_not_end_the_sweep(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The copy in the tree is swept to see whether the file is that copy swept, and this
+    one overflows the parser. MEASURED 2026-12-02 on an earlier cut: MemoryError, exit 1,
+    with the file before it in the sweep already rewritten. ea7de7d4 never read old blobs."""
+    deep = 'T = "pkg.new"\nY = ' + "-" * 200_000 + "1\n"
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/z.py": deep})
+    _commit(repo, {"src/a.txt": "see pkg.new\n"})
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/z.py": 'T = "pkg.new"\nY = 1\n'})
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/a.txt").read_text() == "see pkg.new.new\n"
+    assert (repo / "src/z.py").read_text() == 'T = "pkg.new"\nY = 1\n'
+    assert _needs_a_human(capsys) == 1
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        # the first commit already holds the destination: no tree before the move
+        [{"src/pkg/new.py": MOVED_MODULE, "src/caller.py": 'T = "pkg.new"\n'}],
+        # the commit before the destination's never held the source the mapping names
+        [{"src/caller.py": 'T = "pkg.new"\n'}, {"src/pkg/new.py": MOVED_MODULE}],
+        # made, reverted, and made again
+        [
+            {"src/pkg.py": MOVED_MODULE, "src/caller.py": 'T = "pkg.new"\n'},
+            MODULE_MOVE,
+            MOVE_BACK,
+            MODULE_MOVE,
+        ],
+        # made and reverted, and now asked about before it is made again
+        [
+            {"src/pkg.py": MOVED_MODULE, "src/caller.py": 'T = "pkg.new"\n'},
+            MODULE_MOVE,
+            MOVE_BACK,
+        ],
+    ],
+)
+def test_a_history_with_no_one_tree_from_before_the_move_gives_no_clock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], history: list[dict[str, str | None]]
+) -> None:
+    """A revision is asked only if it holds the old path and not the new one, and only if
+    the new path was introduced once: a line written while an earlier move stood names
+    the destination, and the tree before the later move holds it."""
+    repo, _ = _repo(tmp_path, history[0])
+    for step in history[1:]:
+        _commit(repo, step)
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'T = "pkg.new"\n'
+    assert _needs_a_human(capsys) == 1
+
+
+def test_a_move_made_and_reverted_on_a_merged_branch_still_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Git's default history of a path follows one side of a merge that left the path as
+    that side had it, so the branch that made and reverted the move is never listed.
+    MEASURED 2026-12-02 on an earlier cut: `D`, written while the first move stood, was in
+    "the tree before the move" and became `pkg.new.new`, exit 0."""
+    repo, _ = _module_repo(tmp_path, "A = 1\n")
+    _git(repo, "checkout", "-q", "-b", "side")
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": 'A = 1\nD = "pkg.new"\n'})
+    _commit(repo, MOVE_BACK)
+    _git(repo, "checkout", "-q", "-")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "side")
+    _commit(repo, MODULE_MOVE)
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'A = 1\nD = "pkg.new"\n'
+    assert _needs_a_human(capsys) == 1
+
+
+def test_a_move_merged_from_its_branch_was_still_introduced_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The control for reading every side of a merge: the merge commit holds the new path
+    and so does one of its parents, so it introduces nothing. This is how a horizon's
+    move reaches the trunk."""
+    repo, _ = _module_repo(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "side")
+    _commit(repo, MODULE_MOVE)
+    _git(repo, "checkout", "-q", "-")
+    _commit(repo, {"src/other.txt": "x\n"})
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "side")
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == NESTED_SWEPT
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_sweep_fetches_nothing_into_a_partial_clone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A clone made without its blobs fetches each one the moment git is asked for it.
+    MEASURED 2026-12-02 on an earlier cut: a dry run ran `git fetch` and the clone's pack
+    files went from 8 to 16. A blob the clone does not hold is no copy, and is reported."""
+    origin, _ = _module_repo(tmp_path)
+    _git(origin, "config", "uploadpack.allowFilter", "true")
+    _git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    _commit(origin, MODULE_MOVE)
+    _commit(origin, {"src/caller.py": NESTED_TEXT + "A = 1\n"})
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--filter=blob:none", f"file://{origin}", str(clone))
+    packs = sorted(path.name for path in (clone / ".git/objects/pack").iterdir())
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(clone), "--mapping-json", str(table), "--dotted", "src"]
+    assert tool.main(argv) == tool.UNRESOLVED_EXIT
+    assert sorted(path.name for path in (clone / ".git/objects/pack").iterdir()) == packs
+    # Said as it is: read as an empty copy, the file would be reported as one that changed.
+    assert capsys.readouterr().err.count("is listed, and this clone does not hold it") == 2
+
+
+@pytest.mark.parametrize("stayed", ["a module", "a submodule link"])
+def test_what_a_tree_holds_is_read_from_the_tree_and_not_from_the_objects_at_hand(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stayed: str
+) -> None:
+    """`pkg/new.py` stood beside the initializer until the package moved to `pkg/new/`, so
+    `pkg.new` named a real module. MEASURED 2026-12-03 on an earlier cut that asked git
+    whether the OBJECT at that path exists: a clone made without its old blobs, and a
+    path that held a submodule link, both answered no, and `pkg.new` became `pkg.new.new`
+    with exit 0 where a full clone reports it."""
+    files = {"src/pkg/__init__.py": "new = None\n", "src/notes.txt": "see pkg.new here\n"}
+    origin, _ = _repo(tmp_path, files)
+    if stayed == "a module":
+        _commit(origin, {"src/pkg/new.py": "x = 1\n"})
+        _commit(
+            origin,
+            {
+                "src/pkg/new.py": None,
+                "src/pkg/__init__.py": None,
+                "src/pkg/new/__init__.py": "new = None\n",
+            },
+        )
+    else:
+        elsewhere = hashlib.sha1(b"a commit of another repository").hexdigest()
+        _git(origin, "update-index", "--add", "--cacheinfo", f"160000,{elsewhere},src/pkg/new")
+        _git(origin, "commit", "-q", "-m", "link")
+        _git(origin, "rm", "-q", "--cached", "src/pkg/new")
+        _commit(origin, {"src/pkg/__init__.py": None, "src/pkg/new/__init__.py": "new = None\n"})
+    _git(origin, "config", "uploadpack.allowFilter", "true")
+    _git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--filter=blob:none", f"file://{origin}", str(clone))
+    mapping = {"src/pkg/__init__.py": "src/pkg/new/__init__.py"}
+    for root in (origin, clone):
+        table = tmp_path / "m.json"
+        table.write_text(json.dumps(mapping))
+        argv = ["--root", str(root), "--mapping-json", str(table), "--dotted", "--apply", "src"]
+        assert tool.main(argv) == tool.UNRESOLVED_EXIT
+        assert (root / "src/notes.txt").read_text() == "see pkg.new here\n"
+        assert _needs_a_human(capsys) == 1
+
+
+def test_a_sweep_that_writes_a_name_the_next_one_reports_says_so_and_exits_the_same(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`use pkg here` was written after the move. Its rewrite, `pkg.new`, reads two ways to
+    the next sweep in a file that is no copy the tree knows. MEASURED 2026-12-03 on an
+    earlier cut: `--apply` exited 0 and the `--check` after it exited 3, and with the file
+    listed twice the dry run exited 0 and `--apply` exited 3."""
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/a.txt": "old line\n"})
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/a.txt": "old line\nuse pkg here\n"})
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    argv = ["--root", str(repo), "--mapping-json", str(table), "--dotted"]
+    assert tool.main([*argv, "src", "src/a.txt"]) == tool.UNRESOLVED_EXIT
+    assert tool.main([*argv, "--apply", "src", "src/a.txt"]) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/a.txt").read_text() == "old line\nuse pkg.new here\n"
+    for flag in ("--check", "--apply"):
+        assert tool.main([*argv, flag, "src"]) == tool.UNRESOLVED_EXIT
+        assert (repo / "src/a.txt").read_text() == "old line\nuse pkg.new here\n"
+    assert "needs a human" in capsys.readouterr().err
+
+
+def test_a_chain_in_the_same_mapping_is_written_as_it_was_before(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`a` to `b` and `b` to `c` is not the same twice over, and never was: a second sweep
+    turns the new `b` into `c`. The sweep's check of its own output asks only whether a
+    name that reads two ways would be rewritten again. MEASURED 2026-12-03 on an earlier
+    cut that compared the two texts: with a self-nested move in the mapping this file was
+    refused, where ea7de7d4 and the same mapping without that move write it."""
+    files = {"src/pkg.py": MOVED_MODULE, "src/a.py": "v = 1\n", "src/b.py": "w = 1\n"}
+    repo, _ = _repo(tmp_path, {**files, "src/x.txt": "see a and b\n"})
+    _commit(repo, {**MODULE_MOVE, "src/a.py": None, "src/b.py": "v = 1\n", "src/c.py": "w = 1\n"})
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "src/a.py": "src/b.py", "src/b.py": "src/c.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == 0
+    assert (repo / "src/x.txt").read_text() == "see b and c\n"
+    assert _needs_a_human(capsys) == 0
+
+
+def test_git_is_asked_a_bounded_number_of_times_however_many_files_are_swept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every file here holds a plain `pkg`, which the sweep rewrites and then checks
+    against its copy from before the move: each is that copy swept, so nothing is
+    reported. MEASURED 2026-12-03 on an earlier cut that started git twice for each such
+    file: 300 files took 28 s where ea7de7d4 takes 0.7 s."""
+    files = {f"src/app/m{number}.txt": f"module {number} uses pkg\n" for number in range(40)}
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, **files})
+    _commit(repo, MODULE_MOVE)
+    started: list[object] = []
+    real_run, real_popen = path_ref_clock.subprocess.run, path_ref_clock.subprocess.Popen
+
+    def run(*args: object, **kwargs: object) -> object:
+        started.append(args)
+        return real_run(*args, **kwargs)  # type: ignore[arg-type]  # a pass-through spy
+
+    def popen(*args: object, **kwargs: object) -> object:
+        started.append(args)
+        return real_popen(*args, **kwargs)  # type: ignore[arg-type]  # a pass-through spy
+
+    monkeypatch.setattr(path_ref_clock.subprocess, "run", run)
+    monkeypatch.setattr(path_ref_clock.subprocess, "Popen", popen)
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/app/m7.txt").read_text() == "module 7 uses pkg.new\n"
+    assert len(started) < 20
+
+
+def test_a_symbolic_link_where_the_initializer_was_is_not_read_as_python(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Git holds a link as its target's path, `impl.py`, which parses as an expression that
+    binds nothing. MEASURED 2026-12-03 on an earlier cut: `pkg.new` was left with exit 0."""
+    repo, _ = _repo(tmp_path, {"src/pkg/impl.py": "new = 1\n", "src/notes.txt": "see pkg.new\n"})
+    (repo / "src/pkg/__init__.py").symlink_to("impl.py")
+    _commit(repo, {})
+    (repo / "src/pkg/__init__.py").unlink()
+    _commit(repo, {"src/pkg/new/__init__.py": "new = 1\n"})
+    mapping = {"src/pkg/__init__.py": "src/pkg/new/__init__.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/notes.txt").read_text() == "see pkg.new\n"
+    assert _needs_a_human(capsys) == 1
+
+
+def test_a_mapped_path_no_program_can_be_given_does_not_end_the_sweep(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A NUL in a mapped path cannot be an argument to any program. MEASURED 2026-12-03 on
+    an earlier cut that asked git about each such path: ValueError, exit 1, with the file
+    before it already rewritten. The tree is listed once and paths are looked up in the
+    listing, so the path that cannot exist is simply not there, and `b.txt` is its own copy."""
+    files = {"src/pkg.py": MOVED_MODULE, "src/a.txt": "a pkg\n", "src/b.txt": "see pkg.new\n"}
+    repo, _ = _repo(tmp_path, files)
+    _commit(repo, MODULE_MOVE)
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "src/x\x00.txt": "src/b.txt"}
+    assert _nested(repo, "--apply", mapping=mapping) == 0
+    assert (repo / "src/a.txt").read_text() == "a pkg.new\n"
+    assert (repo / "src/b.txt").read_text() == "see pkg.new.new\n"
+    assert "needs a human" not in capsys.readouterr().err
+
+
+def test_an_initializer_too_deep_to_parse_is_reported_with_no_tree_to_ask(tmp_path: Path) -> None:
+    """With no tree the initializers on disk are read, and this one overflows the parser.
+    MEASURED 2026-12-03 on the report-only cut: RecursionError, exit 1, mid sweep."""
+    _seed(tmp_path, {"src/pkg/__init__.py": "x = 1" + "+1" * 200_000 + "\n"})
+    report, after = _sweep(tmp_path, {"src/notes.txt": "see pkg.new\n"}, UNDER_ITSELF_MAP)
+    assert after["src/notes.txt"] == "see pkg.new\n"
+    assert len(report.unresolved) == 1
+
+
+def test_a_swept_file_below_the_top_of_its_checkout_gets_no_clock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--root` is a folder inside a repository: its paths are not that repository's. The
+    top holds the same paths here and made the same move, and its copy of the file from
+    before the move is, byte for byte, what the inner file only became after it."""
+    top = {"src/pkg.py": MOVED_MODULE, "src/caller.py": NESTED_TEXT}
+    inner = {"inner/src/pkg.py": MOVED_MODULE, "inner/src/caller.py": "A = 1\n"}
+    repo, _ = _repo(tmp_path, {**top, **inner})
+    _commit(repo, {**MODULE_MOVE, **{f"inner/{path}": text for path, text in MODULE_MOVE.items()}})
+    _commit(repo, {"inner/src/caller.py": NESTED_TEXT})
+    assert _nested(repo / "inner", "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "inner/src/caller.py").read_text() == NESTED_TEXT
+    assert _needs_a_human(capsys) == 2
+
+
+@pytest.mark.parametrize("tracked", [False, True])
+def test_a_file_the_pre_move_tree_does_not_hold_is_not_from_before(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], tracked: bool
+) -> None:
+    """Never tracked, as an ignored `.env` is, or renamed since the move with no pair in
+    the mapping: its lines may be as old as any. MEASURED 2026-12-02 on a first cut that
+    took a committed file the tree lacks for a new one: the renamed file was left stale."""
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/a.txt": "see pkg.new\n"})
+    _commit(repo, MODULE_MOVE)
+    if tracked:
+        _git(repo, "mv", "src/a.txt", "src/b.txt")
+        _commit(repo, {})
+    else:
+        (repo / "src/a.txt").rename(repo / "src/b.txt")
+        _git(repo, "rm", "-q", "--cached", "src/a.txt")
+        _git(repo, "commit", "-q", "-m", "untrack")
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/b.txt").read_text() == "see pkg.new\n"
+    # Said as it is: rewritten here, the check of the sweep's own output would refuse it.
+    assert capsys.readouterr().err.count("the tree before the move, does not hold this file") == 1
+
+
+def test_a_source_root_git_also_reads_as_a_pattern_is_found_all_the_same(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`we[i]rd` as a pattern matches a folder named `weird`. MEASURED, git 2.56.0: a
+    pathspec is matched as written before it is read as a pattern, and with no option to
+    force that the destination's history was still found."""
+    root = "we[i]rd"
+    repo, _ = _repo(tmp_path, {f"{root}/pkg.py": MOVED_MODULE, f"{root}/caller.py": NESTED_TEXT})
+    _commit(repo, {f"{root}/pkg.py": None, f"{root}/pkg/new.py": MOVED_MODULE})
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps({f"{root}/pkg.py": f"{root}/pkg/new.py"}))
+    argv = ["--root", str(repo), "--mapping-json", str(table), "--dotted", "--source-root", root]
+    assert tool.main([*argv, "--apply", root]) == 0
+    assert (repo / root / "caller.py").read_text() == NESTED_SWEPT
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_swept_file_that_moved_too_is_compared_at_its_old_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, {**MODULE_MOVE, "src/caller.py": None, "src/app/caller.py": NESTED_TEXT})
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "src/caller.py": "src/app/caller.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == 0
+    assert (repo / "src/app/caller.py").read_text() == NESTED_SWEPT
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_swept_file_the_pre_move_tree_holds_at_two_paths_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The mapping says it came from one path and the tree also holds a file at its own:
+    which of the two it is compared with would be a guess."""
+    files = {"src/pkg.py": MOVED_MODULE, "src/was.py": NESTED_TEXT, "src/caller.py": "A = 1\n"}
+    repo, _ = _repo(tmp_path, files)
+    _commit(repo, {**MODULE_MOVE, "src/was.py": None, "src/caller.py": NESTED_TEXT})
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "src/was.py": "src/caller.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == NESTED_TEXT
+    assert _needs_a_human(capsys) == 2
+
+
+def test_a_dotted_name_two_mapped_files_answer_to_is_judged_by_neither(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`pkg.py` and `pkg/__init__.py` are both `pkg`: the tree is found from one file's
+    move, and here that would be a pick."""
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, MODULE_MOVE)
+    mapping = {"src/pkg/__init__.py": "src/other/__init__.py", **MODULE_UNDER_ITSELF_MAP}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == NESTED_TEXT
+    assert _needs_a_human(capsys) == 2
+
+
+def test_a_name_another_moved_file_lands_on_is_not_judged_by_one_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`pkg.py` leaves for `other/new.py` and `incoming.py` lands at `pkg/extra.py`:
+    `pkg.extra` was an attribute until the first move and is a module since the second.
+    MEASURED at ea7de7d4: left as it was, exit 0, no report."""
+    files = {"src/pkg.py": MOVED_MODULE, "src/incoming.py": "Y = 1\n"}
+    repo, _ = _repo(tmp_path, {**files, "src/caller.py": 'E = "pkg.extra"\n'})
+    moved = {"src/other/new.py": MOVED_MODULE, "src/pkg/extra.py": "Y = 1\n"}
+    _commit(repo, {"src/pkg.py": None, "src/incoming.py": None, **moved})
+    mapping = {"src/pkg.py": "src/other/new.py", "src/incoming.py": "src/pkg/extra.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'E = "pkg.extra"\n'
+    assert _needs_a_human(capsys) == 1
+
+
+SPLIT_MAP = {**MODULE_UNDER_ITSELF_MAP, "src/lib/a.py": "src/lib2/a.py"}
+
+
+def test_a_file_whose_imports_the_sweep_rewrites_and_splits_is_still_its_old_copy(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The file is compared as it is on disk, before any import in it is rewritten; a split
+    repeats the trailing comment on each statement it writes. The second sweep finds the
+    old copy swept and leaves it."""
+    source = "from lib import a, b  # beside pkg.new\nfrom pkg import other\nT = 'pkg.new'\n"
+    repo, _ = _module_repo(tmp_path, source)
+    _commit(repo, MODULE_MOVE)
+    swept = (
+        "from lib2 import a  # beside pkg.new.new\nfrom lib import b  # beside pkg.new.new\n"
+        "from pkg.new import other\nT = 'pkg.new.new'\n"
+    )
+    for _sweep_number in (1, 2):
+        assert _nested(repo, "--apply", mapping=SPLIT_MAP) == 0
+        assert (repo / "src/caller.py").read_text() == swept
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_report_names_the_line_the_file_has_the_name_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The split adds a line above, so the text the names are read from is one line longer
+    than the file. MEASURED without the line map: `T` was reported at line 3. The comment
+    the split repeats stands on two lines that were one, and `D` on a line the file holds
+    twice: each is reported with no line, since its text does not say which."""
+    source = 'from lib import a, b  # as pkg.new\nT = "pkg.new"\nD = "pkg.new"\nD = "pkg.new"\n'
+    repo, _ = _module_repo(tmp_path, "A = 1\n")
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": source})
+    assert _nested(repo, "--apply", mapping=SPLIT_MAP) == tool.UNRESOLVED_EXIT
+    swept = "from lib2 import a  # as pkg.new\nfrom lib import b  # as pkg.new\n" + source[35:]
+    assert (repo / "src/caller.py").read_text() == swept
+    err = capsys.readouterr().err
+    assert err.count("src/caller.py:2 `pkg.new`") == 1
+    assert err.count("src/caller.py `pkg.new`") == 4  # the comment twice, and the line held twice
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'T = ("pkg." "new.helper")\n',  # no one piece spells `pkg.new`
+        'T = ("pkg"\n     ".new.helper")\n',  # nor does any one line
+        'T = "pkg\\\n.new.helper"\n',  # one literal, continued
+    ],
+)
+@pytest.mark.parametrize("written", ["before", "after"])
+def test_a_name_spelled_across_the_pieces_of_a_literal_is_judged_by_its_value(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, written: str
+) -> None:
+    """The token rules see a plain `pkg` and rewrite it; ea7de7d4 then refused the file by
+    its value, either way. Written before the move, the value is right rewritten. MEASURED
+    2026-12-02 on two earlier cuts: written AFTER the move it became `pkg.new.new.helper`
+    with exit 0, first by taking either spelling in a value, then by asking only the
+    line that spells `pkg` when the `.new` under it was the new one."""
+    repo, _ = _module_repo(tmp_path, source if written == "before" else "A = 1\n")
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": source})
+    code = 0 if written == "before" else tool.UNRESOLVED_EXIT
+    assert _nested(repo, "--apply") == code
+    swept = source.replace("pkg", "pkg.new", 1) if written == "before" else source
+    assert (repo / "src/caller.py").read_text() == swept
+    assert ("would not leave them text" in capsys.readouterr().err) == (written == "after")
+
+
+def test_a_two_sided_name_does_not_excuse_a_value_the_rewrite_would_change(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FOR-1788 holds beside it. Here a mapped path writes an escape into the same
+    literal, so its value gains a line break."""
+    source = "R = 'docs/n.md and pkg.new'\n"
+    repo, _ = _module_repo(tmp_path, source)
+    _commit(repo, MODULE_MOVE)
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "docs/n.md": "docs/te\\nam.md"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == source
+    assert "would not leave them text" in capsys.readouterr().err
+
+
+def test_a_mapped_path_holding_a_line_break_gives_no_clock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Rewriting such a path moves every later name to another line number, and a report
+    would name the wrong line."""
+    repo, _ = _module_repo(tmp_path)
+    _commit(repo, MODULE_MOVE)
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "docs/a\nb.md": "docs/c.md"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == NESTED_TEXT
+    assert _needs_a_human(capsys) == 2
+
+
+def test_the_clock_is_a_port_any_reader_of_a_tree_fits(tmp_path: Path) -> None:
+    """No git here: the tree "before the move" is a stand-in that hands the file over."""
+
+    class Told:
+        def started(self, moved: tuple[str, str]) -> path_ref_clock.Started:
+            return path_ref_clock.Started("tree", MOVED_MODULE.encode())
+
+        def copy(self, revision: str, relative: str, former: object) -> str:
+            return NESTED_TEXT
+
+        def holds(self, revision: str, path: str) -> bool:
+            return False
+
+    _seed(tmp_path, {"src/caller.py": NESTED_TEXT})
+    rules = tool.compile_rules(MODULE_UNDER_ITSELF_MAP, dotted=True, root=tmp_path)
+    report = tool.run(
+        tmp_path, [Path("src/caller.py")], rules, excludes=(), apply=True, clock=Told()
+    )
+    assert report.unresolved == []
+    assert (tmp_path / "src/caller.py").read_text() == NESTED_SWEPT
+
+
+PACKAGE_MOVE: dict[str, str | None] = {"src/pkg/__init__.py": None, "src/pkg/api.py": None}
+
+
+@pytest.mark.parametrize(
+    ("init", "moved_init", "swept"),
+    [
+        ("new = 1\n", "new = 1\n", 'T = "pkg.new.new"\n'),  # `new` was its attribute
+        ("", "", 'T = "pkg.new"\n'),  # it bound none: only the new home (FOR-1787)
+        # the move itself edited the initializer: what it bound BEFORE is what the text meant
+        ("new = 1\n", "", 'T = "pkg.new.new"\n'),
+        ("", "new = 1\n", 'T = "pkg.new"\n'),
+    ],
+)
+def test_text_under_a_package_moved_under_itself_follows_what_its_initializer_bound(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], init: str, moved_init: str, swept: str
+) -> None:
+    """The destination is on disk here, so `kept_modules` holds `pkg.new`: the name is
+    judged all the same, by the initializer the tree before the move holds. MEASURED
+    2026-12-02 on an earlier cut that read the one on disk: the third row was left stale."""
+    files = {"src/pkg/__init__.py": init, "src/pkg/api.py": "X = 1\n"}
+    repo, _ = _repo(tmp_path, {**files, "src/caller.py": 'T = "pkg.new"\n'})
+    moved = {"src/pkg/new/__init__.py": moved_init, "src/pkg/new/api.py": "X = 1\n"}
+    _commit(repo, {**PACKAGE_MOVE, **moved})
+    assert _nested(repo, "--apply", mapping=UNDER_ITSELF_MAP) == 0
+    assert (repo / "src/caller.py").read_text() == swept
+    assert _needs_a_human(capsys) == 0
+
+
+@pytest.mark.parametrize(
+    ("init", "code", "reports"),
+    [
+        ("def __getattr__(name):\n    raise AttributeError(name)\n", 3, 3),  # may bind anything
+        ("core = 1\n", 3, 3),  # binds the name, over a subpackage of the same name
+        ("", 0, 0),  # binds nothing: the name is the subpackage, as at ea7de7d4
+    ],
+)
+def test_a_subpackage_that_stayed_is_never_taken_for_an_attribute(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], init: str, code: int, reports: int
+) -> None:
+    """`pkg/__init__.py` moves to `pkg/core/legacy/__init__.py` and `pkg/core/` stays where
+    it was: `pkg.core` named that subpackage before the move and names it now. MEASURED
+    2026-12-02 on an earlier cut that asked only what the initializer MAY bind: with a
+    module-level `__getattr__` all three names became `pkg.core.legacy.core`, exit 0,
+    while `import pkg.core` still found the subpackage."""
+    files = {"src/pkg/__init__.py": init, "src/pkg/core/__init__.py": "X = 1\n"}
+    text = {
+        "src/caller.py": 'T = "pkg.core"\n# docs: see pkg.core.X\n',
+        "src/c.yaml": "h: pkg.core.X\n",
+    }
+    repo, _ = _repo(tmp_path, {**files, **text})
+    _commit(repo, {"src/pkg/__init__.py": None, "src/pkg/core/legacy/__init__.py": init})
+    mapping = {"src/pkg/__init__.py": "src/pkg/core/legacy/__init__.py"}
+    assert _nested(repo, "--apply", mapping=mapping) == code
+    assert (repo / "src/caller.py").read_text() == text["src/caller.py"]
+    assert (repo / "src/c.yaml").read_text() == text["src/c.yaml"]
+    assert _needs_a_human(capsys) == reports
+
+
+TWO_MOVES = {**MODULE_UNDER_ITSELF_MAP, "src/lib.py": "src/lib/x.py"}
+
+
+@pytest.mark.parametrize("source", ['T = "pkg.new lib.x"\n', 'T = "pkg.new"\nU = "lib.x"\n'])
+def test_each_move_in_a_mapping_is_judged_by_its_own_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str
+) -> None:
+    """`pkg` moves in one commit and `lib` in a later one; the file is `pkg`'s old copy
+    and changed before `lib` moved. MEASURED 2026-12-02 on an earlier cut: with both
+    names in one literal the whole file was refused, and a second sweep reported the
+    first one's own `pkg.new.new`, because the old copy was swept for every move at once."""
+    files = {"src/pkg.py": MOVED_MODULE, "src/lib.py": "x = 1\n", "src/caller.py": "A = 1\n"}
+    repo, _ = _repo(tmp_path, files)
+    _commit(repo, {"src/caller.py": source})
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": source + "B = 1\n"})
+    _commit(repo, {"src/lib.py": None, "src/lib/x.py": "x = 1\n"})
+    _commit(repo, {"src/caller.py": source})
+    swept = source.replace("pkg.new", "pkg.new.new")
+    for _sweep_number in (1, 2):
+        assert _nested(repo, "--apply", mapping=TWO_MOVES) == tool.UNRESOLVED_EXIT
+        assert (repo / "src/caller.py").read_text() == swept
+        err = capsys.readouterr().err
+        assert err.count("needs a human") == 1
+        # The copy from before `lib` moved is swept to see whether the file is that; the
+        # sweep of it asks nothing further, where the two moves would ask about each
+        # other until the interpreter gave up and the copy read as one that cannot be read.
+        assert "holds this file otherwise than it is now" in err
+
+
+def test_two_moves_do_not_ask_about_each_other_for_ever(tmp_path: Path) -> None:
+    """The copy from before one move is swept to see whether the file is that copy swept,
+    and that sweep meets the other move's names. MEASURED 2026-12-02 without the stop:
+    each sweep of one copy swept the other's, until the interpreter's recursion limit
+    ended it and the answer came out the same, hundreds of reads later."""
+    source = 'T = "pkg.new"\nU = "lib.x"\n'
+
+    class Counting:
+        reads = 0
+
+        def started(self, moved: tuple[str, str]) -> path_ref_clock.Started:
+            return path_ref_clock.Started(moved[0], b"")
+
+        def copy(self, revision: str, relative: str, former: object) -> str:
+            self.reads += 1
+            return source if revision == "src/pkg.py" else source + "B = 1\n"
+
+        def holds(self, revision: str, path: str) -> bool:
+            return False
+
+    clock = Counting()
+    _seed(tmp_path, {"src/caller.py": source})
+    rules = tool.compile_rules(TWO_MOVES, dotted=True, root=tmp_path)
+    report = tool.run(
+        tmp_path, [Path("src/caller.py")], rules, excludes=(), apply=True, clock=clock
+    )
+    assert (tmp_path / "src/caller.py").read_text() == 'T = "pkg.new.new"\nU = "lib.x"\n'
+    assert len(report.unresolved) == 1
+    assert clock.reads < 20
+
+
+def test_an_initializer_that_did_not_parse_before_the_move_says_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = {"src/pkg/__init__.py": "def (:\n", "src/pkg/api.py": "X = 1\n"}
+    repo, _ = _repo(tmp_path, {**files, "src/caller.py": 'T = "pkg.new"\n'})
+    moved = {"src/pkg/new/__init__.py": "", "src/pkg/new/api.py": "X = 1\n"}
+    _commit(repo, {**PACKAGE_MOVE, **moved})
+    assert _nested(repo, "--apply", mapping=UNDER_ITSELF_MAP) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'T = "pkg.new"\n'
+    assert _needs_a_human(capsys) == 1
+
+
+def test_the_old_initializer_is_asked_even_when_the_swept_file_cannot_be_compared(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What the package bound is a fact about the move; whether this file can be compared
+    is a fact about the file. MEASURED 2026-12-02 on an earlier cut that folded the two:
+    a file the tree held at two paths fell back to the initializer on disk, which the move
+    had emptied, and `pkg.new` was left stale with exit 0."""
+    files = {"src/pkg/__init__.py": "new = 1\n", "src/pkg/api.py": "X = 1\n"}
+    repo, _ = _repo(tmp_path, {**files, "src/a.txt": "uses pkg.new\n", "src/b.txt": "old\n"})
+    moved = {"src/pkg/new/__init__.py": "", "src/pkg/new/api.py": "X = 1\n"}
+    _commit(repo, {**PACKAGE_MOVE, **moved, "src/a.txt": None, "src/b.txt": "uses pkg.new\n"})
+    mapping = {**UNDER_ITSELF_MAP, "src/a.txt": "src/b.txt"}
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/b.txt").read_text() == "uses pkg.new\n"
+    assert _needs_a_human(capsys) == 1
+
+
+def test_text_is_left_unreported_when_a_moved_initializer_is_at_neither_path(
+    tmp_path: Path,
+) -> None:
+    """A limit kept on purpose, not a guarantee: with no tree to ask, the two FOR-1787 pins
+    above sweep such a directory and expect no report. The import of the same name is
+    reported there (FOR-1783). A real sweep holds the initializer at one of the two paths."""
+    source = 'T = "pkg.new"\n'
+    report, after = _sweep(tmp_path, {"src/user.py": source}, UNDER_ITSELF_MAP)
+    assert after["src/user.py"] == source
+    assert report.unresolved == []
+    _, imported = _sweep(tmp_path, {"src/importer.py": "from pkg import new\n"}, UNDER_ITSELF_MAP)
+    assert imported["src/importer.py"] == "from pkg import new\n"
+
+
+def test_a_package_above_the_destination_is_judged_the_same_way(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`pkg.py` to `pkg/sub/new.py`: `pkg.sub` was an attribute and is a package now.
+    MEASURED at ea7de7d4: a line from before the move and one written after it both
+    became `pkg.sub.new.sub`, exit 0."""
+    mapping = {"src/pkg.py": "src/pkg/sub/new.py"}
+    repo, _ = _module_repo(tmp_path, 'A = "pkg.sub"\n')
+    _commit(repo, {"src/pkg.py": None, "src/pkg/sub/new.py": MOVED_MODULE})
+    assert _nested(repo, "--apply", mapping=mapping) == 0
+    assert (repo / "src/caller.py").read_text() == 'A = "pkg.sub.new.sub"\n'
+    _commit(repo, {"src/caller.py": 'A = "pkg.sub.new.sub"\nB = "pkg.sub"\n'})
+    assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'A = "pkg.sub.new.sub"\nB = "pkg.sub"\n'
+    assert _needs_a_human(capsys) == 2
+
+
+def test_a_package_above_the_destination_is_reported_with_no_tree_to_ask(tmp_path: Path) -> None:
+    source = 'A = "pkg.sub"\n'
+    mapping = {"src/pkg.py": "src/pkg/sub/new.py"}
+    report, after = _sweep(tmp_path, {"src/user.py": source}, mapping)
+    assert after["src/user.py"] == source
+    assert len(report.unresolved) == 1
 
 
 OLD_WORKER = "entropic_substrate.ladder.legacy.worker"
