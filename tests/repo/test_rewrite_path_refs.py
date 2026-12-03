@@ -3829,6 +3829,40 @@ def test_a_real_git_directory_kept_in_the_tree_under_another_name_is_git_metadat
     )
 
 
+# Each case: where a regular file named ``HEAD`` stands, and where the FIFO of that name does.
+# Git opens every ``HEAD`` and ``.git/HEAD`` it passes on its way up, so either order blocks it.
+BLOCKING_HEADS = [
+    ("a fifo nearer than a file of that name", "top/HEAD", "top/repo/docs/HEAD"),
+    ("a fifo above a file of that name", "top/repo/HEAD", "top/HEAD"),
+    ("a fifo in a folder named as git metadata on the way up", "top/repo/HEAD", "top/.git/HEAD"),
+]
+
+
+@pytest.mark.parametrize(
+    ("file", "fifo"),
+    [case[1:] for case in BLOCKING_HEADS],
+    ids=[case[0] for case in BLOCKING_HEADS],
+)
+def test_git_is_not_started_where_a_head_on_its_way_up_would_block_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, file: str, fifo: str
+) -> None:
+    """MEASURED 2026-12-03 at ``d0bbb416``, Codex on pull request 483: with a file named
+    ``HEAD`` above and a FIFO of that name in the folder swept, the sweep hung, since git
+    was started and opened the FIFO. No answer can be had, so it is read as metadata."""
+    root = _git_fixture(tmp_path / "top", {}, {})
+    (tmp_path / file).write_text("stray\n", encoding="utf-8")
+    (tmp_path / fifo).parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(tmp_path / fifo)
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError(f"git was started: {args}")
+
+    monkeypatch.setattr(path_ref_clock.subprocess, "run", refuse)
+    report = tool.run(root, [Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {}
+    assert (root / "docs" / "guide.md").read_text(encoding="utf-8") == GIT_STALE
+
+
 def test_a_folder_reached_through_a_link_is_put_to_git_where_it_really_is(tmp_path: Path) -> None:
     """MEASURED 2026-12-03 at ``c2511068``, CodeRabbit on pull request 483: the search for a
     ``HEAD`` climbed the folder's spelled ancestors, so a link into the depths of a bare

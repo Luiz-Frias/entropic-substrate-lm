@@ -327,13 +327,38 @@ def inside_git_directory(folder: Path) -> bool:
     climbed: under a link into the depths of a bare repository no ``HEAD`` was met, git
     was never asked, and a file there was rewritten.
     """
-    above = os.path.realpath(folder)
+    real = above = os.path.realpath(folder)
     while not _holds_head(above):
         parent = os.path.dirname(above)
         if parent == above:
             return False
         above = parent
+    if _would_block_git(real):  # no answer can be had: the safe side, as for a refusal
+        return True
     return GitClock(folder).inside_git_directory()
+
+
+def _would_block_git(folder: str) -> bool:
+    """True when git, started at ``folder``, would open something that never answers.
+
+    On its way up git opens the ``HEAD`` of every folder and of every ``.git`` in one, to
+    see whether a git directory stands there, and a FIFO or a device of that name blocks
+    the open for ever. MEASURED 2026-12-03 at ``d0bbb416``, Codex on pull request 483: a
+    file named ``HEAD`` above and a FIFO of that name in the folder swept hung the sweep,
+    with no repository anywhere. A link is only read as a link, and a folder fails at once.
+    """
+    while True:
+        for held in ("HEAD", os.path.join(".git", "HEAD")):
+            try:
+                mode = os.lstat(os.path.join(folder, held)).st_mode
+            except (OSError, ValueError):
+                continue
+            if stat.S_ISFIFO(mode) or stat.S_ISCHR(mode) or stat.S_ISBLK(mode):
+                return True
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return False
+        folder = parent
 
 
 def _holds_head(folder: str) -> bool:
