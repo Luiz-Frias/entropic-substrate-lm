@@ -885,7 +885,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         scope = unit_scope(_staged(repo), root=repo)
         stage = scoped_commit_stage(scope)
         if stage is None:
-            _say("pre-commit: no staged path maps to tests/unit; pre-push runs it in full")
+            _say(
+                "pre-commit: no staged path maps to a test folder; pre-push runs the tiers in full"
+            )
             return 0
         passed, summary = run_stage(stage, cwd=repo, sources=source_paths(repo))
         _say(f"pre-commit [{' '.join(scope)}]: {summary}")

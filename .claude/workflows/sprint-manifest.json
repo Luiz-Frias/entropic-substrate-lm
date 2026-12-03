@@ -371,7 +371,13 @@
         "src/entropic_substrate/kernel/identity/**",
         "tools/regime_rows.py",
         "scripts/h_probe_bootstrap.py",
-        "tests/unit/core/observation/test_identity_epoch.py",
+        "tests/identity/**",
+        "scripts/member_table.py",
+        "tests/repo/test_member_table.py",
+        "tests/repo/test_collected_floor.py",
+        "tests/architecture/test_mapping_coverage.py",
+        "tests/architecture/test_no_old_prefix.py",
+        ".secrets.baseline",
         "tests/unit/ladder/capture/test_regime_rows.py",
         "docs/identity/read-old-table.md",
         "docs/h1/preregistration-skeleton.md",
@@ -427,7 +433,7 @@
       ],
       "parallel_group": null,
       "status": "active",
-      "notes": "HOLDS. 54 members at checkpoint.py:78-133; none is __init__. Door per R18, not review:350. Hub owner: checkpoint.py, capture.py, regime_rows.py, h_probe_bootstrap.py. Umbrella issue FOR-1731 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. AMENDED 2026-12-02 by the M2 conductor: the touch set gains the files slice 1 (FOR-1817, attestation prefix table) changed and the launch string and entrypoints value that door ruling D31 moves. The door slice (FOR-1818) also reaches every module on the call chain to save_checkpoint, load_checkpoint, write_prepared_corpus and read_prepared_corpus; that chain is enumerated in .claude/workflows/briefs/m2-s2-identity-door.md, not here. AMENDED 2026-12-03 by the M2 conductor: the touch set gains the three layer manifests and the tests the door slice added, and scripts/suite_stages.py with tests/repo/test_suite_stages.py, PULLED FORWARD from the identity-tier contract: review round 2 of the door measured that the staged-scope commit stage never selected the door test on a member edit, so the commit-scope rule landed in the door's own slice (FOR-1818) and slice 3 (FOR-1819) keeps only the move to an identity tier and the mapping-coverage split."
+      "notes": "HOLDS. 54 members at checkpoint.py:78-133; none is __init__. Door per R18, not review:350. Hub owner: checkpoint.py, capture.py, regime_rows.py, h_probe_bootstrap.py. Umbrella issue FOR-1731 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. AMENDED 2026-12-02 by the M2 conductor: the touch set gains the files slice 1 (FOR-1817, attestation prefix table) changed and the launch string and entrypoints value that door ruling D31 moves. The door slice (FOR-1818) also reaches every module on the call chain to save_checkpoint, load_checkpoint, write_prepared_corpus and read_prepared_corpus; that chain is enumerated in .claude/workflows/briefs/m2-s2-identity-door.md, not here. AMENDED 2026-12-03 by the M2 conductor: the touch set gains the three layer manifests and the tests the door slice added, and scripts/suite_stages.py with tests/repo/test_suite_stages.py, PULLED FORWARD from the identity-tier contract: review round 2 of the door measured that the staged-scope commit stage never selected the door test on a member edit, so the commit-scope rule landed in the door's own slice (FOR-1818) and slice 3 (FOR-1819) keeps only the move to an identity tier and the mapping-coverage split. AMENDED 2026-12-03, slice 3 (FOR-1819) landed locally: the door test's path becomes the identity tier (tests/identity/**), and the touch set gains the member table and its test, the collected floor, the mapping-coverage file, the old-prefix scan's exclusion table and .secrets.baseline (re-keyed by the pinned detect-secrets binary, hashes unchanged)."
     },
     {
       "id": "M3",

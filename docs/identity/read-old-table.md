@@ -285,7 +285,7 @@ to D33 of that plan, with their words.
 |---|---|---|
 | checkpoint reader family | `h-checkpoint-reader-v2` | `reader-identity-checkpoint-v1` |
 | source reader family | `h-source-reader-v3` | `reader-identity-source-v1` |
-| pinned value | one composed digest per measured regime, in two tables of the door test | ONE regime-free digest, family `reader-manifest-v1`, in `tests/unit/core/observation/test_identity_epoch.py::_PINNED_MANIFEST_DIGEST` |
+| pinned value | one composed digest per measured regime, in two tables of the door test | ONE regime-free digest, family `reader-manifest-v1`, in `tests/identity/test_identity_epoch.py::_PINNED_MANIFEST_DIGEST` (the door test moved to the identity tier on 2026-12-03, FOR-1819) |
 | who declares membership | the reader files, as two tuples of dotted names resolved by string import | one manifest module per layer (`composition`, `core`, `kernel`, `ladder`), rows as paths relative to their own package, composed once at `composition/reader_root.py` |
 | checkpoint members | 54 | 57: the 54, plus `core.probe.predictive_probe`, `core.probe.predictive_score_gain` and `ladder.capture.custody.fineweb` (ruling D32, table approved by the operator 2026-12-02) |
 | source members | 7 | the same 7, in composed order |

@@ -322,7 +322,7 @@ logger-smoke-image:
 # Publish the Graphite stack as drafts. Two recipes since 2026-11-21:
 #
 #   ship-it        static checks, then `gt submit` (whose pre-push hook runs
-#                  tests/unit + tests/e2e in full and reads the post-commit
+#                  tests/unit + tests/e2e + tests/identity in full and reads the post-commit
 #                  record), then `post-ship`. NO containers.
 #   ship-it-full   `just check` + the live `container-test` gate + the logger
 #                  smoke inside the pinned image, then submit, then `post-ship`.
