@@ -149,6 +149,10 @@ class GitClock:
         listing = self._listing(revision)
         return path in listing or any(name.startswith(f"{path}/") for name in listing)
 
+    def inside_git_directory(self) -> bool:
+        """Git's own answer at the root, read with the variables a hook exports set aside."""
+        return self._out("rev-parse", "--is-inside-git-dir") == "true"
+
     def close(self) -> None:
         if self._reader is not None:
             self._reader.kill()
@@ -280,6 +284,28 @@ class GitClock:
             )
         except OSError:  # no git on PATH, or the root is not a directory: no clock
             return subprocess.CompletedProcess(["git", *args], 127, b"", b"")
+
+
+def inside_git_directory(root: Path) -> bool:
+    """True when git, asked at ``root``, places it inside a git directory (FOR-1837).
+
+    Git is asked, never imitated. MEASURED 2026-12-03 on a cut that read a git directory
+    from its ``HEAD``, ``objects`` and ``refs`` entries, by an independent review: the
+    folder a crashed ``git init`` leaves inside ``.git`` read as a work tree where git
+    reads metadata, a folder holding a ``HEAD`` that says ``hello`` read as a git
+    directory where git finds no repository, and a ``.git`` that cannot be searched raised
+    PermissionError where ``1adcfc7b`` swept the tree beside it. It is asked only when a
+    folder at or above ``root`` holds an entry named ``HEAD``, which every git directory
+    does, so a sweep of an ordinary tree starts no process for this. No answer (no git on
+    PATH, no repository, a refusal) is "no", which is what ``1adcfc7b`` did for every root.
+    """
+    folder = os.path.abspath(root)
+    while not os.path.lexists(os.path.join(folder, "HEAD")):
+        above = os.path.dirname(folder)
+        if above == folder:
+            return False
+        folder = above
+    return GitClock(root).inside_git_directory()
 
 
 def _pipes(reader: subprocess.Popen[bytes]) -> tuple[IO[bytes], IO[bytes]]:

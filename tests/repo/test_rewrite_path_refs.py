@@ -3566,28 +3566,123 @@ def test_a_target_named_inside_git_metadata_is_refused_in_one_line(
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.parametrize(
-    "below", [".git", ".git/wt"], ids=["its-git-directory", "a-worktree-in-it"]
-)
-def test_a_root_inside_a_git_directory_is_swept_as_git_metadata_is_not(
-    tmp_path: Path, below: str
-) -> None:
-    """Only what is below the root is judged, so a root inside ``.git`` is a tree to the sweep.
+# --- a root inside a git directory holds only git metadata (FOR-1837) ----------------
+#
+# Each case: its name, the root as a path below the checkout, how the root comes to be,
+# and whether git places it inside a git directory. MEASURED 2026-12-03 at ``1adcfc7b`` and
+# on the FOR-1834 fix alike: a root of ``.git`` swept ``config`` and ``logs/HEAD`` with exit
+# 0 and no line, and ``--root`` is the current folder when it is not given. Git is asked,
+# never imitated: a cut that read ``HEAD``, ``objects`` and ``refs`` by hand got the two
+# last shapes wrong, one in each direction.
+ROOTS_BY_GIT = [
+    ("the checkout", ".", "", True, False),
+    ("its git directory", ".git", "", True, True),
+    ("a folder of its git directory", ".git/logs", "", True, True),
+    ("a plain folder made inside its git directory", ".git/plain", "mkdir", True, True),
+    ("a linked worktree kept inside its git directory", ".git/wt", "worktree", True, False),
+    ("a plain folder that holds a file named HEAD", "docs", "head", True, False),
+    (
+        "a folder in its git directory that holds an empty folder named so",
+        ".git/odd",
+        "odd",
+        True,
+        True,
+    ),
+    ("the folder a crashed init leaves inside its git directory", ".git/y", "crashed", True, True),
+    (
+        "a folder that only looks like a git directory, in no repository",
+        "fake/plain",
+        "fake",
+        False,
+        False,
+    ),
+]
 
-    For a linked worktree kept at ``.git/wt`` that is right, and git agrees: it is a work
-    tree. For the git directory itself it is a known limit, pinned (FOR-1837): MEASURED
-    2026-12-03, a root of ``.git`` swept ``config`` with exit 0, at ``1adcfc7b`` as well.
-    """
-    repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
+
+@pytest.mark.parametrize(
+    ("below", "made", "repository", "inside"),
+    [case[1:] for case in ROOTS_BY_GIT],
+    ids=[case[0] for case in ROOTS_BY_GIT],
+)
+def test_a_root_inside_a_git_directory_is_git_metadata_as_git_itself_reads_it(
+    tmp_path: Path, below: str, made: str, repository: bool, inside: bool
+) -> None:
+    repo = tmp_path / "repo"
+    if repository:
+        repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
     root = repo / below
-    if below == ".git/wt":
+    if made == "mkdir":
+        root.mkdir()
+    if made == "worktree":
         _git(repo, "worktree", "add", "-q", str(root))
-    assert _git(root, "rev-parse", "--is-inside-git-dir") == (
-        "true" if below == ".git" else "false"
-    )
+    if made == "head":
+        (root / "HEAD").write_text("ref: refs/heads/none\n", encoding="utf-8")
+    if made == "odd":
+        (root / ".git").mkdir(parents=True)
+    if made == "crashed":  # an empty HEAD beside its two folders: no git directory, to git
+        for folder in ("objects", "refs"):
+            (root / ".git" / folder).mkdir(parents=True)
+        (root / ".git" / "HEAD").write_text("", encoding="utf-8")
+    if made == "fake":  # a HEAD that names no ref: git finds no repository at all
+        for folder in ("objects", "refs", "plain"):
+            (root.parent / folder).mkdir(parents=True)
+        (root.parent / "HEAD").write_text("hello\n", encoding="utf-8")
+    try:  # the oracle: git's own reading of the same folder
+        said = _git(root, "rev-parse", "--is-inside-git-dir")
+    except subprocess.CalledProcessError:
+        said = "no repository"
+    assert said == ("true" if inside else "false" if repository else "no repository")
     (root / "note.md").write_text(GIT_STALE, encoding="utf-8")
     report = tool.run(root, [Path("note.md")], tool.compile_rules(MAPPING), excludes=(), apply=True)
-    assert report.rewritten == {"note.md": 1}
+    assert report.rewritten == ({} if inside else {"note.md": 1})
+    assert (root / "note.md").read_text(encoding="utf-8") == (GIT_STALE if inside else GIT_SWEPT)
+
+
+def test_the_current_folder_inside_a_git_directory_is_refused_as_git_metadata(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
+    (repo / ".git" / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MAPPING))
+    monkeypatch.chdir(repo / ".git")
+    assert tool.main(["--mapping-json", str(table), "--apply", "."]) == 0
+    said = capsys.readouterr()
+    assert said.err == "rewrite_path_refs: .: git metadata is never swept\n"
+    assert "0 references in 0 files" in said.out
+    assert (repo / ".git" / "note.md").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_git_metadata_is_read_at_the_root_whatever_a_hook_exports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hook exports ``GIT_DIR``; the git directory asked about is the one at the root."""
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    repo, _ = _repo(tmp_path / "one", {"docs/guide.md": GIT_STALE})
+    other, _ = _repo(tmp_path / "two", {"docs/guide.md": GIT_STALE})
+    (repo / ".git" / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    report = tool.run(
+        repo / ".git", [Path(".")], tool.compile_rules(MAPPING), excludes=(), apply=True
+    )
+    assert report.rewritten == {}
+    assert (repo / ".git" / "note.md").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_an_ordinary_sweep_starts_no_git_process_to_look_for_git_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No folder at or above an ordinary root holds a ``HEAD``, so git is never asked."""
+    root = _git_fixture(tmp_path, {"repo/.git/config": GIT_STALE}, {})
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError(f"git was started: {args}")
+
+    monkeypatch.setattr(path_ref_clock.subprocess, "run", refuse)
+    report = tool.run(root, [Path(".")], tool.compile_rules(MAPPING), excludes=(), apply=False)
+    assert report.rewritten == {"docs/guide.md": 1}
 
 
 def test_a_root_past_the_kernels_link_limit_is_no_error_for_git_metadata(tmp_path: Path) -> None:
