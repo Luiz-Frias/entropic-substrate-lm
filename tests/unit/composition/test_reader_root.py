@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import inspect
 import platform
 from dataclasses import replace
 from importlib import metadata
@@ -19,6 +20,8 @@ import pytest
 from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.artifacts import D1ArtifactSnapshotError
 from entropic_substrate.kernel.identity import reader_manifest as rm
+from entropic_substrate.ladder.capture.capture import read_prepared_corpus, write_prepared_corpus
+from entropic_substrate.ladder.run.checkpoint import load_checkpoint, save_checkpoint
 
 _MANIFESTS = reader_root.MANIFESTS
 
@@ -149,6 +152,29 @@ def test_the_measured_regime_is_what_the_interpreter_and_the_distributions_repor
     )
 
 
+def test_each_regime_string_comes_from_its_own_source_unaltered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Distinct fake values per source: a value hardcoded to this host, a local-version
+    # suffix stripped, or the distribution metadata read in place of ``torch.__version__``
+    # each fail here, where the host-versus-host comparison above cannot tell them apart.
+    import torch
+
+    asked: list[str] = []
+
+    def fake_distribution_version(name: str) -> str:
+        asked.append(name)
+        return f"dist-{name}-9.9"
+
+    monkeypatch.setattr(platform, "python_version", lambda: "9.8.7")
+    monkeypatch.setattr(torch, "__version__", "9.9.9+cpu")
+    monkeypatch.setattr(metadata, "version", fake_distribution_version)
+    assert reader_root.measure_regime() == reader_root.Regime(
+        python="9.8.7", torch="9.9.9+cpu", pysbd="dist-pysbd-9.9"
+    )
+    assert asked == ["pysbd"]
+
+
 def test_the_live_identity_is_composed_from_the_measured_regime() -> None:
     regime = reader_root.measure_regime()
     assert reader_root.load_readers() == reader_root.compose_readers(
@@ -161,3 +187,20 @@ def test_a_blank_regime_string_is_refused(field: str) -> None:
     values = {"python": "3.12.1", "torch": "2.0.0", "pysbd": "0.3.4", field: " "}
     with pytest.raises(ValueError, match=field):
         reader_root.compose_readers(**values)
+
+
+@pytest.mark.parametrize(
+    "function",
+    [save_checkpoint, load_checkpoint, write_prepared_corpus, read_prepared_corpus],
+    ids=lambda function: function.__name__,
+)
+def test_each_reader_function_requires_the_identity_as_a_keyword_without_a_default(
+    function: object,
+) -> None:
+    # The static arm of "a call without the identity is a type error": a default (even
+    # ``None``) would type-check and fall through to the run-time refusal, so the
+    # signature itself is pinned, not only the run-time TypeError.
+    parameter = inspect.signature(function).parameters["readers"]  # pyright: ignore[reportArgumentType]
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameter.default is inspect.Parameter.empty
+    assert parameter.annotation in (rm.ReaderIdentity, "ReaderIdentity")

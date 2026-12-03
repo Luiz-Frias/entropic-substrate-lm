@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import subprocess
 import sys
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
@@ -28,7 +29,7 @@ def _sha(label: str) -> str:
     return hashlib.sha256(label.encode("utf-8")).hexdigest()
 
 
-def _h(text: str) -> str:
+def _text_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
@@ -64,7 +65,7 @@ def test_manifest_digest_golden_vector() -> None:
         f'["alpha.two","{_sha("alpha.two")}",{only}]]],'
         f'["beta",[["beta.three","{_sha("beta.three")}",{both}]]]]]'
     )
-    assert rm.manifest_digest(_layers()) == _h(template)
+    assert rm.manifest_digest(_layers()) == _text_sha256(template)
 
 
 def test_checkpoint_id_golden_vector() -> None:
@@ -73,7 +74,7 @@ def test_checkpoint_id_golden_vector() -> None:
         f'[["alpha.one","{_sha("alpha.one")}"],["alpha.two","{_sha("alpha.two")}"],'
         f'["beta.three","{_sha("beta.three")}"]]]'
     )
-    assert rm.checkpoint_id(_layers(), python="3.12.1", torch="2.0.0") == _h(template)
+    assert rm.checkpoint_id(_layers(), python="3.12.1", torch="2.0.0") == _text_sha256(template)
 
 
 def test_source_id_golden_vector() -> None:
@@ -81,7 +82,7 @@ def test_source_id_golden_vector() -> None:
         f'["{_SOURCE}","3.12.1","0.3.4",'
         f'[["alpha.one","{_sha("alpha.one")}"],["beta.three","{_sha("beta.three")}"]]]'
     )
-    assert rm.source_id(_layers(), python="3.12.1", pysbd="0.3.4") == _h(template)
+    assert rm.source_id(_layers(), python="3.12.1", pysbd="0.3.4") == _text_sha256(template)
 
 
 def test_encoding_is_compact_ascii_and_keeps_declared_order() -> None:
@@ -266,6 +267,11 @@ def test_an_empty_family_is_refused_not_hashed() -> None:
     )
     with pytest.raises(ValueError, match="source family has no members"):
         rm.source_id(only_checkpoint, python="3", pysbd="1")
+    only_source = (
+        rm.LayerDigests("alpha", (rm.MemberDigest("alpha.one", _sha("one"), (rm.SOURCE_FAMILY,)),)),
+    )
+    with pytest.raises(ValueError, match="checkpoint family has no members"):
+        rm.checkpoint_id(only_source, python="3", torch="2")
     with pytest.raises(ValueError, match="python string"):
         rm.checkpoint_id(_layers(), python="", torch="2")
     with pytest.raises(ValueError, match="torch string"):
@@ -289,6 +295,16 @@ def test_the_requirement_refuses_anything_but_the_value_and_names_the_parameter(
         rm.admit_readers(value, parameter="readers")
 
 
+def test_the_requirement_refuses_a_subclass_of_the_value() -> None:
+    class Lookalike(rm.ReaderIdentity):
+        pass
+
+    base = rm.compose_identity(_layers(), python="3", torch="2", pysbd="1")
+    lookalike = Lookalike(base.manifest_digest, base.checkpoint_id, base.source_id)
+    with pytest.raises(TypeError, match="readers must be a ReaderIdentity"):
+        rm.admit_readers(lookalike, parameter="readers")
+
+
 def _imports(path: Path) -> list[str]:
     found: list[str] = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -298,6 +314,21 @@ def _imports(path: Path) -> list[str]:
             assert node.level == 0, f"{path} uses a relative import"
             found.append(node.module or "")
     return found
+
+
+def test_the_value_module_imports_without_torch_or_pysbd_even_transitively() -> None:
+    # The AST check above sees direct imports only; this one blocks both packages in a
+    # fresh interpreter, so a kernel import that drags torch in is refused too.
+    program = (
+        "import sys\n"
+        "sys.modules['torch'] = None\n"
+        "sys.modules['pysbd'] = None\n"
+        "import entropic_substrate.kernel.identity.reader_manifest\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", program], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
 
 
 def test_the_identity_package_imports_only_the_standard_library_and_the_kernel() -> None:

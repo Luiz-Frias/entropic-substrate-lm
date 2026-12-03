@@ -35,33 +35,33 @@ def test_the_ckpt_lane_never_composes_the_identity(monkeypatch: pytest.MonkeyPat
     assert [item.command for item in seen] == ["eval"]
 
 
-def test_the_h_lane_fails_when_the_identity_cannot_be_composed(
+def test_the_reader_bound_lane_fails_when_the_identity_cannot_be_composed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     reached: list[object] = []
 
-    def fake_h(args: argparse.Namespace, emit: object, readers: object) -> int:
+    def fake_handler(args: argparse.Namespace, emit: object, readers: object) -> int:
         reached.append(readers)
         return 0
 
     monkeypatch.setattr(cli, "load_readers", _raising_load)
-    monkeypatch.setattr(cli, "cmd_eval_h", fake_h)
+    monkeypatch.setattr(cli, "cmd_eval_h", fake_handler)
     with pytest.raises(_ComposedOnTheWrongLane):
         cli.main(["eval", "h", "--run", "a", "b"])
     assert reached == []
 
 
-def test_the_h_lane_hands_the_composed_identity_to_the_analysis_handler(
+def test_the_reader_bound_lane_hands_the_composed_identity_to_the_analysis_handler(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sentinel = object()
     handed: list[object] = []
 
-    def fake_h(args: argparse.Namespace, emit: object, readers: object) -> int:
+    def fake_handler(args: argparse.Namespace, emit: object, readers: object) -> int:
         handed.append(readers)
         return 0
 
     monkeypatch.setattr(cli, "load_readers", lambda: sentinel)
-    monkeypatch.setattr(cli, "cmd_eval_h", fake_h)
+    monkeypatch.setattr(cli, "cmd_eval_h", fake_handler)
     assert cli.main(["eval", "h", "--run", "a", "b"]) == 0
     assert handed == [sentinel]

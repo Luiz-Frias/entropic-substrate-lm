@@ -1192,7 +1192,8 @@ class TestReaderIdentityDoorShape:
         assert not {name for name, _ in recorded} & set(_FROZEN_CHECKPOINT_MEMBERS)
 
     def test_no_manifest_module_and_not_the_value_module_is_a_member(self) -> None:
-        members = set(_FROZEN_CHECKPOINT_MEMBERS)
+        # Read the LIVE manifests: a frozen literal cannot fail when a manifest changes.
+        members = {name for manifest in reader_root.MANIFESTS for name in manifest.member_names}
         for layer in _FROZEN_LAYER_ORDER:
             assert f"{layer}.reader_members" not in members
         assert "kernel.identity.reader_manifest" not in members

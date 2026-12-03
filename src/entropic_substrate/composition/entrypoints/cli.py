@@ -935,14 +935,14 @@ def main(
 
         return run
 
-    eval_h_command = with_readers(
+    eval_reader_bound_command = with_readers(
         lambda namespace, readers: cmd_eval_h(namespace, _emit_h_document, readers)
     )
 
     def eval_command(namespace: argparse.Namespace) -> int:
         # Only the ``h`` lane reads reader-bound artifacts; the ``--ckpt`` lane never composes.
         if getattr(namespace, "eval_lane", None) == H_LANE:
-            return eval_h_command(namespace)
+            return eval_reader_bound_command(namespace)
         return cmd_eval(namespace)
 
     sentence_command = with_readers(cmd_sentence)
