@@ -376,10 +376,7 @@ def test_by_name_exclusions_and_wire_value_exclusions_suppress_their_sites() -> 
     assert not _self_excluded(
         "tests/unit/ladder/capture/custody/test_d1_capture_validation.py", _addr("telemetry")
     )
-    assert (
-        _self_excluded("tests/identity/test_identity_epoch.py", _addr("telemetry"))
-        is False
-    )
+    assert _self_excluded("tests/identity/test_identity_epoch.py", _addr("telemetry")) is False
 
 
 def test_injected_old_import_in_an_unexcluded_subject_is_detected_RED() -> None:
