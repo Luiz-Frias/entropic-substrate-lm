@@ -527,6 +527,29 @@ def test_a_module_that_is_not_a_reader_identity_input_does_not_select_the_door(
     assert not _selects_door(changed)
 
 
+# MEASURED 2026-12-03 (review round 3, real hook entry at a61cf37b): staging one byte of the
+# member kernel/lifecycle.py PLUS an edit of scripts/suite_stages.py that disabled the
+# identity rule selected no door folder and exited 0 on a tree whose pin was stale, because
+# the hook executes the edited script and scripts/ is a deferred root. A selector that runs
+# itself cannot fully guard itself (an edit that drops BOTH rules still passes); pre-push and
+# this file's own tests are the backstop. What this rule closes is the accidental regression:
+# an edit to the gate script now selects the door folder through a check that does not read
+# the identity set, so disabling the identity rule alone no longer hides a stale pin.
+_GATE_SCRIPTS = ("scripts/suite_stages.py", "scripts/member_table.py")
+
+
+@pytest.mark.parametrize("changed", _GATE_SCRIPTS)
+def test_an_edit_of_the_gate_script_selects_the_door_test_folder(changed: str) -> None:
+    assert _selects_door(changed), (
+        f"{changed} decides which tests the commit stage runs; its commit-stage scope "
+        f"{_scope(changed)} must reach {_DOOR}"
+    )
+
+
+def test_the_gate_script_rule_names_exactly_the_two_scripts_that_pick_the_scope() -> None:
+    assert stages.IDENTITY_GATE_SCRIPTS == _GATE_SCRIPTS
+
+
 def test_a_deferred_path_still_selects_nothing() -> None:
     assert _scope("scripts/x.py") == ()
     assert _scope("docs/architecture.md") == ()

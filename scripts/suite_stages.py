@@ -308,6 +308,14 @@ def _mirror(path: str, *, root: Path, members: Sequence[Member]) -> str | None:
 # The one place the door test's folder is named: the identity-tier slice that
 # moves the door test edits this line.
 IDENTITY_DOOR_TEST_FOLDER = "tests/unit/core/observation"
+# The two scripts that decide which folders the commit stage runs. The hook executes the
+# EDITED copy, so an edit that stopped the identity rule below from firing would hide a stale
+# pin. MEASURED 2026-12-03 (review round 3, real hook entry at a61cf37b): one byte of a member
+# plus such an edit selected no door folder and exited 0. An edit of either script therefore
+# selects the door folder through its own check, which does not read the identity set. A
+# selector that runs itself cannot fully guard itself: an edit that drops both checks still
+# passes here, and pre-push plus tests/repo/test_suite_stages.py remain the backstop.
+IDENTITY_GATE_SCRIPTS = ("scripts/suite_stages.py", "scripts/member_table.py")
 # The manifest module every layer that declares members names, beside its package root.
 READER_MANIFEST_MODULE = "reader_members.py"
 # The identity modules that are not a layer's manifest: the value module and the root.
@@ -379,7 +387,8 @@ def unit_scope(
 
     A path no mirror covers widens to the unit tier of EVERY member, not only
     its own: a member's package is imported by the members above it. A reader
-    identity input adds the identity door's folder to whatever the mirror chose.
+    identity input, and an edit of either gate script, adds the identity door's folder to
+    whatever the mirror chose.
     """
     prefixes = deferred_prefixes(members=members)
     chosen: set[str] = set()
@@ -388,6 +397,8 @@ def unit_scope(
         if identity is None:
             identity = frozenset(reader_identity_inputs(root=root, members=members))
         if path in identity and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
+            chosen.add(IDENTITY_DOOR_TEST_FOLDER)
+        if path in IDENTITY_GATE_SCRIPTS and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
             chosen.add(IDENTITY_DOOR_TEST_FOLDER)
         if _is_deferred(path, prefixes=prefixes):
             continue
