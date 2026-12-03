@@ -46,6 +46,7 @@ Standard library only.
 from __future__ import annotations
 
 import os
+import stat
 import subprocess  # nosec B404 -- fixed git argv, no shell
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -150,8 +151,28 @@ class GitClock:
         return path in listing or any(name.startswith(f"{path}/") for name in listing)
 
     def inside_git_directory(self) -> bool:
-        """Git's own answer at the root, read with the variables a hook exports set aside."""
-        return self._out("rev-parse", "--is-inside-git-dir") == "true"
+        """Git's own answer at the root, read with the variables a hook exports set aside.
+
+        Only a plain ``false``, or git finding no repository at all, is a "no". Anything
+        else is read on the safe side, as metadata: MEASURED 2026-12-03 at ``a35f3a89``,
+        where every non-answer was a "no", a root of ``.git`` was swept under
+        ``safe.bareRepository=explicit``, under a dubious-ownership refusal, and with a
+        trace printed on stdout above the ``true``. The refusal is told from "no
+        repository" by git's own English, hence ``LC_ALL``.
+        """
+        try:
+            done = subprocess.run(  # nosec B603 B607 -- git from PATH by design; argv, no shell
+                ["git", "rev-parse", "--is-inside-git-dir"],
+                cwd=self.root,
+                env={**self._env(), "LC_ALL": "C"},
+                check=False,
+                capture_output=True,
+            )
+        except OSError:  # no git on PATH: nobody to ask about a folder a HEAD stands over
+            return True
+        if done.returncode == 0:
+            return done.stdout.strip() != b"false"
+        return b"not a git repository" not in done.stderr
 
     def close(self) -> None:
         if self._reader is not None:
@@ -286,8 +307,8 @@ class GitClock:
             return subprocess.CompletedProcess(["git", *args], 127, b"", b"")
 
 
-def inside_git_directory(root: Path) -> bool:
-    """True when git, asked at ``root``, places it inside a git directory (FOR-1837).
+def inside_git_directory(folder: Path) -> bool:
+    """True when git, asked at ``folder``, places it inside a git directory (FOR-1837).
 
     Git is asked, never imitated. MEASURED 2026-12-03 on a cut that read a git directory
     from its ``HEAD``, ``objects`` and ``refs`` entries, by an independent review: the
@@ -295,17 +316,26 @@ def inside_git_directory(root: Path) -> bool:
     reads metadata, a folder holding a ``HEAD`` that says ``hello`` read as a git
     directory where git finds no repository, and a ``.git`` that cannot be searched raised
     PermissionError where ``1adcfc7b`` swept the tree beside it. It is asked only when a
-    folder at or above ``root`` holds an entry named ``HEAD``, which every git directory
-    does, so a sweep of an ordinary tree starts no process for this. No answer (no git on
-    PATH, no repository, a refusal) is "no", which is what ``1adcfc7b`` did for every root.
+    folder at or above ``folder`` holds a ``HEAD`` git would read one from, a file or a
+    link, which every git directory does, so a sweep of an ordinary tree starts no process
+    for this. MEASURED at ``a35f3a89``, where any entry of that name counted: a FIFO named
+    ``HEAD`` above an ordinary tree hung the sweep, since git opens what it finds.
     """
-    folder = os.path.abspath(root)
-    while not os.path.lexists(os.path.join(folder, "HEAD")):
-        above = os.path.dirname(folder)
-        if above == folder:
+    above = os.path.abspath(folder)
+    while not _holds_head(above):
+        parent = os.path.dirname(above)
+        if parent == above:
             return False
-        folder = above
-    return GitClock(root).inside_git_directory()
+        above = parent
+    return GitClock(folder).inside_git_directory()
+
+
+def _holds_head(folder: str) -> bool:
+    try:
+        mode = os.lstat(os.path.join(folder, "HEAD")).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 
 
 def _pipes(reader: subprocess.Popen[bytes]) -> tuple[IO[bytes], IO[bytes]]:

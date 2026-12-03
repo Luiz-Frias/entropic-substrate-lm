@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tokenize
+from collections.abc import Callable
 from pathlib import Path
 
 import path_ref_checks
@@ -3496,7 +3497,7 @@ def test_a_root_beneath_a_folder_named_as_git_metadata_is_still_swept(
 
 
 def test_a_git_directory_under_another_name_is_not_recognised(tmp_path: Path) -> None:
-    """Known limit, pinned (FOR-1836): a bare repository in the tree has no ``.git`` component."""
+    """A folder only NAMED like a bare repository is no git directory to git, and is swept."""
     root = _git_fixture(tmp_path, {"repo/fixtures/remote.git/config": GIT_STALE}, {})
     report = tool.run(
         root, [Path("fixtures")], tool.compile_rules(MAPPING), excludes=(), apply=False
@@ -3577,6 +3578,7 @@ def test_a_target_named_inside_git_metadata_is_refused_in_one_line(
 ROOTS_BY_GIT = [
     ("the checkout", ".", "", True, False),
     ("its git directory", ".git", "", True, True),
+    ("its git directory, with HEAD a link as old repositories hold it", ".git", "link", True, True),
     ("a folder of its git directory", ".git/logs", "", True, True),
     ("a plain folder made inside its git directory", ".git/plain", "mkdir", True, True),
     ("a linked worktree kept inside its git directory", ".git/wt", "worktree", True, False),
@@ -3613,6 +3615,10 @@ def test_a_root_inside_a_git_directory_is_git_metadata_as_git_itself_reads_it(
     root = repo / below
     if made == "mkdir":
         root.mkdir()
+    if made == "link":
+        branch = _git(repo, "branch", "--show-current")
+        (root / "HEAD").unlink()
+        (root / "HEAD").symlink_to(f"refs/heads/{branch}")
     if made == "worktree":
         _git(repo, "worktree", "add", "-q", str(root))
     if made == "head":
@@ -3683,6 +3689,144 @@ def test_an_ordinary_sweep_starts_no_git_process_to_look_for_git_metadata(
     monkeypatch.setattr(path_ref_clock.subprocess, "run", refuse)
     report = tool.run(root, [Path(".")], tool.compile_rules(MAPPING), excludes=(), apply=False)
     assert report.rewritten == {"docs/guide.md": 1}
+
+
+# MEASURED 2026-12-03 at ``a35f3a89``, by an independent review of a cut that asked git once,
+# for the root: a work tree kept inside a git directory was refused when named from it (a bare
+# clone with its worktrees inside, the likeliest), a target outside such a root was refused,
+# a FIFO named ``HEAD`` above an ordinary tree hung the sweep, and a refusal from git read as
+# "no". Git is now asked for each FOLDER swept, where a ``HEAD`` it would read stands above.
+def _bare_with_a_worktree(top: Path) -> tuple[Path, str]:
+    source, _ = _repo(top, {"docs/guide.md": GIT_STALE})
+    _git(top, "clone", "-q", "--bare", str(source), "proj.git")
+    _git(top / "proj.git", "worktree", "add", "-q", "--detach", "main")
+    return top / "proj.git", "main"
+
+
+def _checkout_with_a_worktree_in_its_git_directory(top: Path) -> tuple[Path, str]:
+    repo, _ = _repo(top, {"docs/guide.md": GIT_STALE})
+    _git(repo, "worktree", "add", "-q", "--detach", str(repo / ".git" / "wt"))
+    return repo / ".git", "wt"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [_bare_with_a_worktree, _checkout_with_a_worktree_in_its_git_directory],
+    ids=["a-bare-clone-with-its-worktree-inside", "a-worktree-in-a-checkouts-git-directory"],
+)
+def test_a_work_tree_kept_inside_a_git_directory_is_swept_when_named_from_it(
+    tmp_path: Path, layout: Callable[[Path], tuple[Path, str]]
+) -> None:
+    root, tree = layout(tmp_path)
+    (root / "description").write_text(GIT_STALE, encoding="utf-8")
+    report = tool.run(
+        root,
+        [Path(tree) / "docs", Path("description")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {f"{tree}/docs/guide.md": 1}
+    assert (root / "description").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_a_target_outside_a_root_inside_a_git_directory_is_swept_as_git_metadata_is_not(
+    tmp_path: Path,
+) -> None:
+    repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
+    (repo / ".git" / "description").write_text(GIT_STALE, encoding="utf-8")
+    report = tool.run(
+        repo / ".git",
+        [Path("../docs"), Path("description")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {"../docs/guide.md": 1}
+    assert (repo / ".git" / "description").read_text(encoding="utf-8") == GIT_STALE
+
+
+@pytest.mark.parametrize("kind", ["fifo", "folder"])
+def test_a_head_git_reads_nothing_from_starts_no_git_process_for_git_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """Git reads ``HEAD`` from a file or a link; opening a FIFO of that name blocks for ever."""
+    root = _git_fixture(tmp_path / "top", {}, {})
+    if kind == "fifo":
+        os.mkfifo(tmp_path / "top" / "HEAD")
+    else:
+        (tmp_path / "top" / "HEAD").mkdir()
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError(f"git was started: {args}")
+
+    monkeypatch.setattr(path_ref_clock.subprocess, "run", refuse)
+    report = tool.run(root, [Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=False)
+    assert report.rewritten == {"docs/guide.md": 1}
+
+
+REFUSALS = [
+    ("another owner's repository", False, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}),
+    (
+        "a bare repository where only named ones are allowed",
+        True,
+        {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "safe.bareRepository",
+            "GIT_CONFIG_VALUE_0": "explicit",
+        },
+    ),
+    ("a trace printed over the answer", False, {"GIT_TRACE": "/dev/stdout"}),
+    ("no git to ask", False, {"PATH": "/nonexistent"}),
+]
+
+
+@pytest.mark.parametrize(
+    ("bare", "exported"), [case[1:] for case in REFUSALS], ids=[case[0] for case in REFUSALS]
+)
+def test_no_answer_from_git_about_a_git_directory_is_read_as_git_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bare: bool, exported: dict[str, str]
+) -> None:
+    """A refusal is not a "no": where a ``HEAD`` stands and git will not say, nothing is swept."""
+    if bare:
+        _git(tmp_path, "init", "-q", "--bare", "bare.git")
+        root = tmp_path / "bare.git"
+    else:
+        repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
+        root = repo / ".git"
+    (root / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    for name, value in exported.items():
+        monkeypatch.setenv(name, value)
+    report = tool.run(root, [Path("note.md")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {}
+    assert (root / "note.md").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_a_real_git_directory_kept_in_the_tree_under_another_name_is_git_metadata(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _git_fixture(tmp_path, {"repo/fixtures/notes.md": GIT_STALE}, {})
+    _git(root / "fixtures", "init", "-q", "--bare", "remote.git")
+    kept = root / "fixtures" / "remote.git" / "description"
+    kept.write_text(GIT_STALE, encoding="utf-8")
+    (root / "docs" / "cfg").symlink_to("../fixtures/remote.git/description")
+    (root / "meta").symlink_to("fixtures/remote.git", target_is_directory=True)
+    report = tool.run(
+        root,
+        [Path("fixtures"), Path("docs"), Path("meta")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {"docs/guide.md": 1, "fixtures/notes.md": 1}
+    assert kept.read_text(encoding="utf-8") == GIT_STALE
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MAPPING))
+    assert tool.main(["--root", str(root), "--mapping-json", str(table), "meta", "docs/cfg"]) == 0
+    assert capsys.readouterr().err == (
+        "rewrite_path_refs: meta: git metadata is never swept\n"
+        "rewrite_path_refs: docs/cfg: git metadata is never swept\n"
+    )
 
 
 def test_a_root_past_the_kernels_link_limit_is_no_error_for_git_metadata(tmp_path: Path) -> None:
