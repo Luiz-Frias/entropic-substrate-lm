@@ -88,7 +88,7 @@ import subprocess  # nosec B404 -- fixed git argv, validated revisions, no shell
 import sys
 import tokenize
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -813,12 +813,51 @@ def _same_file(one: str, other: str) -> bool:
         return False
 
 
+_LINKS = 40  # no kernel follows more links than this in one path (32 on macOS, 40 on Linux)
+
+
+def _names_through_links(name: str) -> Iterator[str]:
+    """Each further name a path takes as the kernel follows one link after another.
+
+    A link is replaced by the text it holds, ``..`` steps back from where the links so
+    far have led, and nothing is folded ahead of its turn; a path with no link in it has
+    no further name. MEASURED 2026-12-03 at
+    ``8883c5eb``, CodeRabbit on pull request 482: with ``repo/.git`` a link to ``../store``
+    and ``docs/cfg`` a link to ``../.git/config``, a sweep of ``docs`` rewrote
+    ``store/config``. The name as spelled and the name fully resolved hold no ``.git``;
+    the one in between, ``repo/.git/config``, does.
+    """
+    pending = (name if os.path.isabs(name) else os.path.join(os.getcwd(), name)).split(os.sep)
+    done: list[str] = []
+    links = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", os.curdir):
+            continue
+        if part == os.pardir:
+            del done[-1:]
+            continue
+        try:
+            held = os.readlink(os.sep + os.sep.join([*done, part]))
+        except (OSError, ValueError):  # no link: a folder, a file, or nothing there
+            done.append(part)
+            continue
+        links += 1
+        if links > _LINKS:  # a loop, or a chain the kernel gives up on as well
+            return
+        if os.path.isabs(held):
+            done = []
+        pending = held.split(os.sep) + pending
+        yield os.path.normpath(os.sep + os.sep.join(each for each in (*done, *pending) if each))
+
+
 def _git_metadata(root: Path) -> Callable[[Path], bool]:
     """The test for git metadata under ``root``: a ``.git`` entry, or anything beneath one.
 
     A ``.git`` entry is a directory, or the one-line file a linked worktree and a submodule
-    hold. A path is judged under both names it has: as spelled, with ``..`` folded so
-    ``.git/../docs/a.md`` stays an ordinary file, and as resolved, since a link reaches
+    hold. A path is judged under every name it has: as spelled, with ``..`` folded so
+    ``.git/../docs/a.md`` stays an ordinary file, and under each name it takes as the kernel
+    follows one link after another, down to the real one, since every one of them reaches
     the same bytes. MEASURED 2026-12-03 at ``1adcfc7b`` (FOR-1834), each with ``--apply``:
     a sweep of ``.`` rewrote ``.git/config`` to ``[branch "pkg.new"]`` after ``pkg.py``
     moved to ``pkg/new.py`` on a branch named ``pkg``, and three more files beside it;
@@ -827,37 +866,35 @@ def _git_metadata(root: Path) -> Callable[[Path], bool]:
     resolved path keeps the case typed. Only what is below the root is judged: a root
     that is itself inside a git directory is swept as before (known limit, pinned, FOR-1837).
 
-    A folder is resolved once and a file in it costs one ``lstat``, unless the file is a
+    A folder is judged once and a file in it costs one ``lstat``, unless the file is a
     link (MEASURED on a first cut that resolved every file: 7.1 s for the walk of 20,000
-    files, 0.5 s before, 0.8 s as built). A path the kernel will not open is judged by its
-    spelling alone: nothing is read or written through it, and resolving a chain of 994
-    links raised RecursionError on that first cut. Known limit, pinned (FOR-1836): a git
+    files, 0.5 s before, 0.8 s as built). No more links are followed than a kernel follows:
+    nothing is read or written through a longer chain, and resolving one of 994 links
+    raised RecursionError on that first cut. Known limit, pinned (FOR-1836): a git
     directory under another name, a bare repository or the folder a ``.git`` file points
     to, is not recognised below the root, and neither is any other tool's metadata.
     """
     spelled = os.path.abspath(root)
     real = os.path.realpath(root) if os.path.exists(root) else spelled
-    folders: dict[str, str] = {}
+    folders: dict[str, bool] = {}
 
-    def resolved(name: str) -> str | None:
-        """Where the kernel finds ``name``, or None when it will not open it."""
-        try:
-            link = stat.S_ISLNK(os.lstat(name).st_mode)
-        except (OSError, ValueError):
-            return None
-        folder, leaf = os.path.split(name)
-        if link or leaf == os.pardir:
-            return os.path.realpath(name) if os.path.exists(name) else None
-        if folder not in folders:
-            folders[folder] = os.path.realpath(folder)
-        return os.path.join(folders[folder], leaf)
+    def reaches_git(name: str) -> bool:
+        return any(_names_git(each, real) for each in _names_through_links(name))
 
     def inside(path: Path) -> bool:
         name = os.fspath(path)
         if _names_git(os.path.abspath(name), spelled):
             return True
-        found = resolved(name)
-        return found is not None and _names_git(found, real)
+        try:
+            link = stat.S_ISLNK(os.lstat(name).st_mode)
+        except (OSError, ValueError):  # nothing the kernel will open
+            return False
+        folder, leaf = os.path.split(name)
+        if link or leaf == os.pardir:
+            return reaches_git(name)
+        if folder not in folders:
+            folders[folder] = reaches_git(folder)
+        return folders[folder]
 
     return inside
 

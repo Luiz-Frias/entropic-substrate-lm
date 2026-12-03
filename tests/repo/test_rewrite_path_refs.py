@@ -3391,6 +3391,20 @@ GIT_METADATA: list[tuple[str, dict[str, str], dict[str, str], str, str]] = [
         "repo/.git/config",
     ),
     (
+        "a link through one that is itself a link to a folder of another name",
+        {"store/config": GIT_STALE},
+        {"repo/.git": "../store", "repo/docs/cfg": "../.git/config"},
+        "docs",
+        "store/config",
+    ),
+    (
+        "a link named through another folder and back",
+        {"repo/.git/config": GIT_STALE, "repo/docs/sub/keep.md": "nothing here\n"},
+        {"repo/docs/cfg": "../.git/config"},
+        "docs/sub/../cfg",
+        "repo/.git/config",
+    ),
+    (
         "one that is itself a link to a folder of another name",
         {"store/config": GIT_STALE},
         {"repo/.git": "../store"},
@@ -3651,14 +3665,22 @@ def test_the_walk_resolves_a_folder_once_and_not_every_file_for_git_metadata(
     }
     root = _git_fixture(tmp_path, files, {})
     resolved: list[str] = []
-    real = os.path.realpath
+    read = os.readlink
 
-    def counted(path: str | os.PathLike[str], **kwargs: bool) -> str:
+    def counted(path: str | os.PathLike[str]) -> str:
         resolved.append(os.fspath(path))
-        return real(path, **kwargs)
+        return read(path)
 
-    monkeypatch.setattr(os.path, "realpath", counted)
+    monkeypatch.setattr(os, "readlink", counted)
     report = tool.run(root, [Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=False)
     monkeypatch.undo()
     assert len(report.rewritten) == 91
-    assert len([each for each in resolved if each.startswith(str(root))]) <= 6
+    below = [each for each in resolved if each.startswith(str(root) + os.sep)]
+    assert len(below) == 1 + 3 * 2  # `docs` once for itself, then with each of its three folders
+
+
+def test_a_loop_of_links_ends_the_reading_of_names_for_git_metadata(tmp_path: Path) -> None:
+    """The kernel gives up on a loop; so does the walk, at the kernel's own limit."""
+    (tmp_path / "a").symlink_to("b")
+    (tmp_path / "b").symlink_to("a")
+    assert len(list(tool._names_through_links(str(tmp_path / "a")))) == 40
