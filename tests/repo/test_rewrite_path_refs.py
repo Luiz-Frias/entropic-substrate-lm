@@ -3292,3 +3292,373 @@ def test_a_five_name_submodule_import_splits_where_only_some_names_move(tmp_path
         "from entropic_substrate.ladder.run import worker_command, worker_completion, worker_execution\n"
     ) in text
     ast.parse(text)
+
+
+# --- git metadata is never swept (FOR-1834) ----------------------------------------
+#
+# MEASURED 2026-12-03 at ``1adcfc7b``, Python 3.12.15, git 2.56.0: after ``src/pkg.py`` moved
+# to ``src/pkg/new.py`` on a branch named ``pkg``, ``--dotted --apply .`` rewrote
+# ``.git/COMMIT_EDITMSG``, ``.git/config``, ``.git/logs/HEAD`` and ``.git/logs/refs/heads/pkg``,
+# listed all four and left ``[branch "pkg.new"]`` in the config; the same sweep of ``src docs``
+# left ``.git`` alone. A path is git metadata under either name it has, as spelled or as
+# resolved: ``docs/cfg`` linked to ``../.git/config`` wrote the config as well, and so did
+# the target ``.GIT/config`` on a filesystem that ignores case.
+
+GIT_STALE = "run tests/test_a.py\n"
+GIT_SWEPT = "run tests/unit/core/test_a.py\n"
+# Each case: its name, the files beside the control, links as name to target, the extra
+# sweep target, and the file that must stay as it was. Paths start at the folder above the
+# root swept, which is ``repo``.
+GIT_METADATA: list[tuple[str, dict[str, str], dict[str, str], str, str]] = [
+    (
+        "the top one, swept from the root",
+        {"repo/.git/config": GIT_STALE},
+        {},
+        ".",
+        "repo/.git/config",
+    ),
+    (
+        "a nested one at depth",
+        {"repo/vendor/lib/.git/logs/HEAD": GIT_STALE},
+        {},
+        "vendor",
+        "repo/vendor/lib/.git/logs/HEAD",
+    ),
+    # MEASURED at ``1adcfc7b``: a real linked worktree's pointer was not rewritten, since
+    # the name in it follows a slash; a pointer the rules do match was (``gitdir: pkg``).
+    (
+        "a file, as a linked worktree and a submodule hold",
+        {"repo/sub/.git": GIT_STALE},
+        {},
+        "sub",
+        "repo/sub/.git",
+    ),
+    (
+        "a file inside it, named as the target",
+        {"repo/.git/config": GIT_STALE},
+        {},
+        ".git/config",
+        "repo/.git/config",
+    ),
+    (
+        "the directory, named as the target",
+        {"repo/.git/config": GIT_STALE},
+        {},
+        ".git",
+        "repo/.git/config",
+    ),
+    (
+        "a folder inside it, named as the target",
+        {"repo/.git/logs/HEAD": GIT_STALE},
+        {},
+        ".git/logs",
+        "repo/.git/logs/HEAD",
+    ),
+    (
+        "a target spelled around another folder",
+        {"repo/.git/config": GIT_STALE},
+        {},
+        "docs/../.git/config",
+        "repo/.git/config",
+    ),
+    ("spelled in another case", {"repo/.GIT/config": GIT_STALE}, {}, ".", "repo/.GIT/config"),
+    (
+        "a link to a file inside it",
+        {"repo/.git/config": GIT_STALE},
+        {"repo/docs/cfg": "../.git/config"},
+        "docs",
+        "repo/.git/config",
+    ),
+    (
+        "a link to the directory, named as the target",
+        {"repo/.git/config": GIT_STALE},
+        {"repo/meta": ".git"},
+        "meta",
+        "repo/.git/config",
+    ),
+    (
+        "a link out of the root into another checkout's",
+        {"other/.git/config": GIT_STALE},
+        {"repo/docs/cfg": "../../other/.git/config"},
+        "docs",
+        "other/.git/config",
+    ),
+    (
+        "a link to the directory, inside a swept folder",
+        {"repo/.git/config": GIT_STALE},
+        {"repo/docs/meta": "../.git"},
+        "docs",
+        "repo/.git/config",
+    ),
+    (
+        "one that is itself a link to a folder of another name",
+        {"store/config": GIT_STALE},
+        {"repo/.git": "../store"},
+        ".git/config",
+        "store/config",
+    ),
+]
+
+
+def _git_fixture(top: Path, files: dict[str, str], links: dict[str, str]) -> Path:
+    """Write the files and links under ``top``; the root swept is ``top/repo``, with a control."""
+    for name, text in {"repo/docs/guide.md": GIT_STALE, **files}.items():
+        path = top / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    for name, target in links.items():
+        (top / name).parent.mkdir(parents=True, exist_ok=True)
+        (top / name).symlink_to(target)
+    return top / "repo"
+
+
+@pytest.mark.parametrize("apply", [True, False], ids=["apply", "dry-run"])
+@pytest.mark.parametrize(
+    ("files", "links", "target", "protected"),
+    [case[1:] for case in GIT_METADATA],
+    ids=[case[0] for case in GIT_METADATA],
+)
+def test_git_metadata_is_neither_listed_nor_written(
+    tmp_path: Path,
+    files: dict[str, str],
+    links: dict[str, str],
+    target: str,
+    protected: str,
+    apply: bool,
+) -> None:
+    root = _git_fixture(tmp_path, files, links)
+    report = tool.run(
+        root, [Path(target), Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=apply
+    )
+    assert report.rewritten == {"docs/guide.md": 1}  # the control: the sweep ran, and saw only it
+    assert (tmp_path / protected).read_text(encoding="utf-8") == GIT_STALE
+    assert (root / "docs" / "guide.md").read_text(encoding="utf-8") == (
+        GIT_SWEPT if apply else GIT_STALE
+    )
+
+
+# A name that only holds the letters is an ordinary file; so is one reached through ``.git``
+# and back out. Each case: the file, then the sweep target that reaches it.
+NOT_GIT_METADATA = [
+    ("docs/.gitignore-notes.md", "docs"),
+    ("src/git/mod.py", "src"),
+    (".gitignore", ".gitignore"),
+    (".gitmodules", ".gitmodules"),
+    (".gitattributes", ".gitattributes"),
+    (".github/workflows/ci.yml", ".github"),
+    ("docs/remote.git/readme.md", "docs"),
+    ("docs/git/notes.md", "docs"),
+    ("docs/a.md", ".git/../docs/a.md"),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "target"), NOT_GIT_METADATA, ids=[name for name, _ in NOT_GIT_METADATA]
+)
+def test_a_name_that_only_looks_like_git_metadata_is_still_swept(
+    tmp_path: Path, name: str, target: str
+) -> None:
+    lead = "# " if name.endswith(".py") else ""  # prose is no Python; a comment is
+    root = _git_fixture(
+        tmp_path, {f"repo/{name}": lead + GIT_STALE, "repo/.git/config": GIT_STALE}, {}
+    )
+    tool.run(root, [Path(target)], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert (root / name).read_text(encoding="utf-8") == lead + GIT_SWEPT
+    assert (root / ".git" / "config").read_text(encoding="utf-8") == GIT_STALE
+
+
+@pytest.mark.parametrize("through_a_link", [False, True], ids=["spelled", "through-a-link"])
+def test_a_root_beneath_a_folder_named_as_git_metadata_is_still_swept(
+    tmp_path: Path, through_a_link: bool
+) -> None:
+    """A worktree kept under ``.git/`` is a tree like any other: only what is below the root counts."""
+    kept = _git_fixture(tmp_path / ".git" / "wt", {}, {})
+    root = tmp_path / "link" if through_a_link else kept
+    if through_a_link:
+        root.symlink_to(kept, target_is_directory=True)
+    report = tool.run(root, [Path(".")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {"docs/guide.md": 1}
+    assert (kept / "docs" / "guide.md").read_text(encoding="utf-8") == GIT_SWEPT
+
+
+def test_a_git_directory_under_another_name_is_not_recognised(tmp_path: Path) -> None:
+    """Known limit, pinned (FOR-1836): a bare repository in the tree has no ``.git`` component."""
+    root = _git_fixture(tmp_path, {"repo/fixtures/remote.git/config": GIT_STALE}, {})
+    report = tool.run(
+        root, [Path("fixtures")], tool.compile_rules(MAPPING), excludes=(), apply=False
+    )
+    assert report.rewritten == {"fixtures/remote.git/config": 1}
+
+
+def _branch_named_as_the_module(top: Path) -> Path:
+    """The fixture of FOR-1834: ``src/pkg.py`` moved to ``src/pkg/new.py`` on a branch ``pkg``.
+
+    The branch tracks the one it was cut from, which is how a ``[branch "pkg"]`` section
+    comes to stand in ``.git/config``; the reflog names the branch as well.
+    """
+    top.mkdir()
+    repo, _ = _repo(top, {"src/pkg.py": MOVED_MODULE, "docs/guide.md": "see src/pkg.py and pkg\n"})
+    _git(repo, "checkout", "-q", "--track", "-b", "pkg", _git(repo, "branch", "--show-current"))
+    _commit(repo, MODULE_MOVE)
+    return repo
+
+
+def _bytes_under(top: Path) -> dict[str, bytes]:
+    return {p.relative_to(top).as_posix(): p.read_bytes() for p in top.rglob("*") if p.is_file()}
+
+
+def _swept_from(repo: Path, *argv: str) -> int:
+    table = repo.parent / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    return tool.main(["--root", str(repo), "--mapping-json", str(table), "--dotted", *argv])
+
+
+@pytest.mark.parametrize("flags", [("--apply",), ()], ids=["apply", "dry-run"])
+def test_a_sweep_of_the_root_treats_git_metadata_as_a_sweep_of_the_named_trees_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flags: tuple[str, ...]
+) -> None:
+    whole = _branch_named_as_the_module(tmp_path / "whole")
+    trees = _branch_named_as_the_module(tmp_path / "trees")
+    before = _bytes_under(whole / ".git")
+    assert b'[branch "pkg"]' in before["config"]  # the fixture names the module in its metadata
+    assert b"to pkg" in before["logs/HEAD"]
+    code = _swept_from(whole, *flags, ".")
+    said = capsys.readouterr()
+    assert _swept_from(trees, *flags, "src", "docs") == code == 0
+    assert capsys.readouterr() == said
+    assert ".git" not in said.out + said.err
+    assert "docs/guide.md" in said.out  # the control: the root sweep did reach the trees
+    assert _bytes_under(whole / ".git") == before
+    assert (whole / "docs" / "guide.md").read_text() == (trees / "docs" / "guide.md").read_text()
+
+
+def test_a_target_named_inside_git_metadata_is_refused_in_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _git_fixture(tmp_path, {"repo/.git/config": GIT_STALE}, {})
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MAPPING))
+    argv = ["--root", str(root), "--mapping-json", str(table), "--apply"]
+    assert tool.main([*argv, ".git/config", "docs"]) == 0  # the exit code says nothing new
+    said = capsys.readouterr()
+    assert said.err == "rewrite_path_refs: .git/config: git metadata is never swept\n"
+    assert "rewrote    1  docs/guide.md" in said.out
+    assert (root / ".git" / "config").read_text(encoding="utf-8") == GIT_STALE
+    (root / "docs" / "guide.md").write_text(GIT_STALE, encoding="utf-8")
+    assert tool.main([*argv, "."]) == 0
+    assert capsys.readouterr().err == ""  # a walk that passes over one says nothing
+    (root / "meta").symlink_to(".git", target_is_directory=True)
+    assert tool.main([*argv, "meta/.."]) == 0  # the root itself, reached through the link
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    "below", [".git", ".git/wt"], ids=["its-git-directory", "a-worktree-in-it"]
+)
+def test_a_root_inside_a_git_directory_is_swept_as_git_metadata_is_not(
+    tmp_path: Path, below: str
+) -> None:
+    """Only what is below the root is judged, so a root inside ``.git`` is a tree to the sweep.
+
+    For a linked worktree kept at ``.git/wt`` that is right, and git agrees: it is a work
+    tree. For the git directory itself it is a known limit, pinned (FOR-1837): MEASURED
+    2026-12-03, a root of ``.git`` swept ``config`` with exit 0, at ``1adcfc7b`` as well.
+    """
+    repo, _ = _repo(tmp_path, {"docs/guide.md": GIT_STALE})
+    root = repo / below
+    if below == ".git/wt":
+        _git(repo, "worktree", "add", "-q", str(root))
+    assert _git(root, "rev-parse", "--is-inside-git-dir") == (
+        "true" if below == ".git" else "false"
+    )
+    (root / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    report = tool.run(root, [Path("note.md")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {"note.md": 1}
+
+
+def test_a_root_past_the_kernels_link_limit_is_no_error_for_git_metadata(tmp_path: Path) -> None:
+    """MEASURED 2026-12-03 on a cut that resolved it: RecursionError, where ``1adcfc7b`` found no file."""
+    _git_fixture(tmp_path, {}, {"l0": "repo"})
+    for index in range(1, 1100):
+        (tmp_path / f"l{index}").symlink_to(f"l{index - 1}")
+    report = tool.run(
+        tmp_path / "l1099", [Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=True
+    )
+    assert report.rewritten == {}
+
+
+def test_a_relative_root_keeps_git_metadata_out_of_the_sweep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _git_fixture(tmp_path, {"repo/.git/config": GIT_STALE}, {})
+    monkeypatch.chdir(root)
+    report = tool.run(
+        Path("."),
+        [Path("."), Path(".git/config")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {"docs/guide.md": 1}
+    assert (root / ".git" / "config").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_a_named_link_chain_past_the_kernels_limit_is_no_error_for_git_metadata(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """MEASURED 2026-12-03 on the first cut: 994 links in a row raised RecursionError in ``main``."""
+    root = _git_fixture(tmp_path, {}, {"repo/chain/l0": "../docs/guide.md"})
+    for index in range(1, 1100):
+        (root / "chain" / f"l{index}").symlink_to(f"l{index - 1}")
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MAPPING))
+    argv = ["--root", str(root), "--mapping-json", str(table), "--apply"]
+    assert tool.main([*argv, "docs", "chain/l1099"]) == 0
+    assert capsys.readouterr().err == ""
+    assert (root / "docs" / "guide.md").read_text(encoding="utf-8") == GIT_SWEPT
+
+
+def test_a_root_beneath_git_metadata_is_swept_under_another_spelling_of_itself(
+    tmp_path: Path,
+) -> None:
+    """Where the filesystem ignores letter case, ``.git/WT`` is the root ``.git/wt`` again.
+
+    MEASURED 2026-12-03 on the first cut, on a volume that ignores case: a link spelled
+    through ``.git/WT`` was dropped from the sweep and the target ``../WT/docs`` was refused
+    as git metadata, where ``1adcfc7b`` swept both. Where case matters the other spelling
+    names nothing, and the pin holds only that the tree itself is swept.
+    """
+    kept = tmp_path / ".git" / "wt"
+    root = _git_fixture(kept, {"repo/docs/b.md": GIT_STALE}, {})
+    other = tmp_path / ".git" / "WT" / "repo"
+    aliased = other.exists()
+    (root / "docs" / "a.md").symlink_to(other / "docs" / "b.md")
+    rules = tool.compile_rules(MAPPING)
+    seen = tool.run(root, [Path("docs")], rules, excludes=(), apply=False)
+    assert set(seen.rewritten) == {"docs/b.md", "docs/guide.md"} | (
+        {"docs/a.md"} if aliased else set()
+    )
+    around = tool.run(root, [Path("../../WT/repo/docs")], rules, excludes=(), apply=False)
+    assert len(around.rewritten) == (3 if aliased else 0)
+
+
+def test_the_walk_resolves_a_folder_once_and_not_every_file_for_git_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MEASURED 2026-12-03 on the first cut: resolving each of 20,000 files took 3.0 s, 0.2 s before."""
+    files = {
+        f"repo/docs/d{folder}/f{index}.md": GIT_STALE for folder in range(3) for index in range(30)
+    }
+    root = _git_fixture(tmp_path, files, {})
+    resolved: list[str] = []
+    real = os.path.realpath
+
+    def counted(path: str | os.PathLike[str], **kwargs: bool) -> str:
+        resolved.append(os.fspath(path))
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", counted)
+    report = tool.run(root, [Path("docs")], tool.compile_rules(MAPPING), excludes=(), apply=False)
+    monkeypatch.undo()
+    assert len(report.rewritten) == 91
+    assert len([each for each in resolved if each.startswith(str(root))]) <= 6
