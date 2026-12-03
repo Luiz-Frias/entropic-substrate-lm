@@ -1,0 +1,2622 @@
+{
+  "schema": "wire-family-catalog-v1",
+  "pattern": "[a-z][a-z0-9]*(-[a-z0-9]+)*-v[0-9]+",
+  "roots": [
+    "scripts",
+    "src",
+    "tools"
+  ],
+  "totals": {
+    "occurrences": 346,
+    "names": 227,
+    "written_more_than_once": 78,
+    "written_in_more_than_one_file": 48,
+    "family_names": 207,
+    "exclusion_names": 20,
+    "template_sites": 3
+  },
+  "families": [
+    {
+      "name": "d-ladder-analysis-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-blind-packet-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/ladder_filing.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-campaign-design-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/gate/ladder_campaign.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-construction-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/ladder.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-cuda-resource-factory-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/resource_registration.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-execution-defect-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-filed-verdict-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/ladder_filing.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-local-capture-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_artifacts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-local-reader-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-local-smoke-v1",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_artifacts.py",
+          "count": 3
+        },
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-pod-bootstrap-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_worker_command.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-predecessor-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/gate/ladder_predecessor.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-profile-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/ladder_profile.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-remote-complete-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_remote.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-remote-request-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_remote_request.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-review-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/ladder_filing.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-run-authorization-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/gate/ladder_campaign.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-scientific-capture-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_execution.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-scientific-checkpoint-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-scientific-run-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_artifacts.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_request.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-scientific-step-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_analysis.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-seed-proposal-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_registration.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-source-offsets-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/corpus/ladder_source_order.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-statistical-design-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_registration.py",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "name": "d-ladder-successor-policy-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/ladder_filing.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-predictive-score-probe-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/ladder_probe.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d-score-gain-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d_ladder_probe_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-aggregation-v3",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-alias-commitment-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_receipts.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_blind_aliases.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_control.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-alias-reveal-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_receipts.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_blind_aliases.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_control.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-aliased-machine-analysis-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_machine_analysis.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_machine_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-aliased-machine-analysis-v3",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_machine_analysis.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_machine_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-analysis-composition-request-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_analysis_api.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-analysis-execution-receipt-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_analysis_receipt_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-analysis-policy-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_clause_policy.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-authoritative-capture-bundle-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_bundle.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-authoritative-event-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/records/d1_journal_values.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-authoritative-journal-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/records/d1_journal_values.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-baseline-calibration-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/records/d1_calibration_records.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-blind-review-packet-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_edges.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_packet.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-campaign-capture-identity-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_campaign_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-campaign-checkpoint-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_campaign_checkpoint.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-campaign-command-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_campaign_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-campaign-run-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d1_campaign_cli_service.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-capture-finalize-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/ckptsync/d1_capture_finalize_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-capture-finalize-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d1_capture_cli_services.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-capture-preparation-custody-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_preparation_custody.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-capture-prepare-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d1_capture_cli_services.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-capture-receipt-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_service.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-checkpoint-dvc-sync-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/ckptsync/d1_checkpoint_dvc_sync.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-cli-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d1_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-cloud-review-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-confirmatory-matrix-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_confirmatory_matrix.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-construction-v4",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-cosine-gap-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/verdict/d1_evaluation_values.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-decision-contract-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_registered_design.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_registration_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-diagnostic-policy-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_diagnostics.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-dvc-capture-handoff-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_bundle.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-encoder-initialization-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-endpoint-gap-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/verdict/d1_statistical_gaps.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-estimate-gap-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/verdict/d1_statistical_gaps.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-evaluation-wire-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/d1_evaluation_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-evaluation-wire-v3",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/d1_evaluation_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-excluded-capture-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/closure/d1_excluded_capture.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-execution-protocol-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_execution.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-execution-v3",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-external-analysis-input-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_control.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-external-analysis-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-external-analysis-request-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-external-analysis-response-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-external-analysis-response-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-family-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-finalized-cell-custody-v4",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/closure/d1_finalized_cell_custody.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-finalized-cell-evidence-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/closure/d1_billing_finalization_values.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/closure/d1_finalized_cell_custody.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-heterogeneous-capture-aggregate-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_aggregate.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_aggregate_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-heterogeneous-capture-receipt-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_service.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_control.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-inspect-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_inspect_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-inspect-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/d1_inspect_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-launch-attempt-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_launch_attempts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-launch-ledger-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_launch_attempts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-launch-roster-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_declaration_codec.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/d1_capture_roster.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-operator-custody-event-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_operator_custody_adapter.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-operator-finalization-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/closure/d1_billing_finalizer.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-operator-launch-intent-v2",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_operator_intent_codec.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_operator_values.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-optimizer-ownership-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/d1_optimizer.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-predecessor-bundle-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/d1_predecessor_loader.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-predecessor-lifecycle-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/d1_predecessor_loader.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-preregistration-control-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_control.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-recomputed-integrity-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_graph.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-registered-design-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_registered_design.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_registration_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-review-adjudication-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_decision_validation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_adjudication.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-review-execution-receipt-v2",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_receipts.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_adjudication.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-run-plan-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/d1_plan.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-score-gain-command-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d_ladder_probe_cli.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-terminal-numerical-defect-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/reader/d1_numerical_defect.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-cli-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/d1_trainer_cli_services.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-command-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_request_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-export-marker-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_output_publication.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-export-receipt-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/campaign/d1_operator_evidence.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-handoff-wire-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_handoff_codec.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-lifecycle-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/checkpoint_validation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/d1_resume_runtime.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trainer/d1_segment_engine.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-mailbox-command-result-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/entrypoints/d1_trainer_mailbox_command.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-mailbox-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_mailbox_contracts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-mailbox-error-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_mailbox_contracts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-runtime-report-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_process_contracts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-start-report-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_process_contracts.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-termination-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/transport/d1_trainer_handoff.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "d1-trainer-worker-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/entrypoints/d1_trainer_worker_command.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-verified-filing-edges-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_edges.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "d1-verified-filing-graph-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/file/d1_filing_graph.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-aggregate-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_aggregate.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-bootstrap-source-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "scripts/h_probe_bootstrap.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-checkpoint-seal-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/seals.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-codec-handoff-seal-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/seals.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-codec-handoff-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/seals.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-custody-inspect-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/capture_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-evaluation-attempt-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-generation-failure-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/generation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-generation-receipt-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/generation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-generation-receipt-v2",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_final_probe_checks.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/generation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-generation-receipt-v3",
+      "count": 5,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_final_probe_checks.py",
+          "count": 2
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/generation.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-generation-state-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/generation.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-host-probe-completion-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_completion.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-host-probe-completion-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_completion.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-inspect-source-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/source_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-journal-shard-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/journal.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-journal-shard-v2",
+      "count": 5,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/journal.py",
+          "count": 3
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/seals.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-ladder-statistical-design-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/ladder_registration.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-mechanism-evidence-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/mechanism_evidence.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-mechanism-evidence-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/mechanism_evidence.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-model-capture-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/capture_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-model-capture-command-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/capture_cli.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-model-custody-inspection-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-model-inspect-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/capture_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-model-trace-capture-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-model-trace-capture-v2",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "name": "h-native-verification-failure-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/native_verification.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-native-verification-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/native_verification.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-predictive-evaluation-v1",
+      "count": 7,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_aggregate.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_final_probe_checks.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/evaluation_records.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/execution.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/h_metric_extractor.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/runner.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-prepare-source-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/source_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-allocation-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_watchdog.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-allocation-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_watchdog.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/h_probe_allocation.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-control-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_control.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-probe-controller-result-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_final_probe_checks.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/h_probe_controller.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-create-intent-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_process.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-generate-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-inspect-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-inspect-generation-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-launch-v4",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_launch.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-launch-v5",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_launch.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-pair-identity-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-pod-observation-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/h_probe_controller.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-stop-marker-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-stop-marker-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-stop-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/h_probe_controller.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-terminal-collection-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_collection.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-terminal-collection-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_collection.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-train-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-training-failure-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-training-failure-v2",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/runner.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_execution.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-training-progress-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/runner.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-training-progress-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/runner.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-watchdog-ready-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_process.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_watchdog.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-watchdog-result-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_process.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_watchdog.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/h_probe_controller.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-worker-request-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-worker-request-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-worker-request-v3",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-worker-result-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_execution.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-probe-worker-result-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_request.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-report-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_report.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-rollout-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/recovery_state.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-run-authority-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/run_authority.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-run-lifecycle-v1",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_aggregate.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_final_probe_checks.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/capture/reader/h_telemetry.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-run-profile-v3",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/profile.py",
+          "count": 2
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-solver-preflight-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "tools/h_solver_preflight.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-source-capture-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-source-capture-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/h_tiny_tracer.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/capture/capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-source-cursor-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/sampling.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-span-diagnostics-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/span_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-span-diagnostics-failure-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_diagnostics.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-span-diagnostics-v1",
+      "count": 3,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_diagnostics.py",
+          "count": 2
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/trace_capture.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-span-inspect-command-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/span_cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-span-probes-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_probe_artifacts.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-tiny-trace-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/wiring/h_tiny_tracer.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-torch-rng-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/recovery_state.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-train-probe-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/composition/cli.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-training-checkpoint-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/checkpoint.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-training-checkpoint-v2",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/checkpoint.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-training-step-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/journal.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-training-step-v2",
+      "count": 6,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h1_observations.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/analyze/h_aggregate.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/capture/reader/h_telemetry.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/execution.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/h_metric_extractor.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/journal.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-worker-event-v1",
+      "count": 4,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_events.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_completion.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "h-worker-failure-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_collection.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-worker-snapshot-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_snapshot.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-worker-snapshot-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_snapshot.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-worker-stage-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/adapters/composite.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/worker_log_events.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h-worker-start-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/object_worker.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h0-probe-launch-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_launch.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h0-probe-launch-v3",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_launch.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "h1-preservation-block-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/register/h_preservation.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "predictive-score-probe-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/probe/predictive_probe.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "reader-identity-checkpoint-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/reader_manifest.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "reader-identity-source-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/reader_manifest.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "reader-manifest-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/reader_manifest.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "span-predictive-probe-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_probe.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "span-predictive-score-gain-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/probe/score_gain.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "suite-stage-table-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "scripts/suite_stages.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "wire-family-catalog-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "scripts/wire_family_catalog.py",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "exclusions": [
+    {
+      "name": "d1-seeded-normal-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/identity/d1_primitives.py",
+          "count": 1
+        }
+      ],
+      "reason": "method label carried as a value inside a record: the encoder initialization name"
+    },
+    {
+      "name": "docker-fixed-argv-read-only-network-none-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_external_analysis_adapter.py",
+          "count": 1
+        }
+      ],
+      "reason": "method label carried as a value inside a record: the isolation mechanism of the external analysis adapter"
+    },
+    {
+      "name": "enwik8-page-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/capture/custody/enwik8_documents.py",
+          "count": 1
+        }
+      ],
+      "reason": "construction label carried as a value inside a record: the page construction version bound into the capture revision"
+    },
+    {
+      "name": "h-uniform-target-length-buckets-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/sampling.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "identity-byte-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/observation/byte_codec.py",
+          "count": 1
+        }
+      ],
+      "reason": "construction label carried as a value inside a record: construction_label of the identity byte codec"
+    },
+    {
+      "name": "permuted-byte-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/observation/permuted_byte_codec.py",
+          "count": 2
+        }
+      ],
+      "reason": "construction label carried as a value inside a record: construction_label of the permuted byte codec"
+    },
+    {
+      "name": "prepared-sentence-corpus-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/corpus.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-byte-codec-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/boundary.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-law-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/law.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-preparation-v2",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/corpus.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-segmentation-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/segmentation.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-source-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/records.py",
+          "count": 1
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sentence-split-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/core/sentence/corpus.py",
+          "count": 2
+        }
+      ],
+      "reason": "hashed into an identity value; a rename moves the derived digest, not a reader's admission"
+    },
+    {
+      "name": "sha256-registered-seed-alias-sort-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/review/d1_review_packet.py",
+          "count": 1
+        }
+      ],
+      "reason": "method label carried as a value inside a record: the roster algorithm of the blind review packet"
+    },
+    {
+      "name": "state-plus-log1p-horizon-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_probe.py",
+          "count": 2
+        }
+      ],
+      "reason": "method label carried as a value inside a record: feature_map of the span probe manifest"
+    },
+    {
+      "name": "stratified-reservoir-by-lag-v1",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_probe.py",
+          "count": 1
+        },
+        {
+          "path": "src/entropic_substrate/ladder/run/span_states.py",
+          "count": 1
+        }
+      ],
+      "reason": "policy label carried as a value inside a record: selection_policy of the span probe state"
+    },
+    {
+      "name": "synthetic-local-smoke-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_execution.py",
+          "count": 1
+        }
+      ],
+      "reason": "construction label carried as a value inside a record: the dataset of the local smoke manifest"
+    },
+    {
+      "name": "torch-cuda-events-and-peak-memory-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/worker/resource_registration.py",
+          "count": 1
+        }
+      ],
+      "reason": "method label carried as a value inside a record: the resource provider of the resource registration"
+    },
+    {
+      "name": "trapezoidal-monotonic-ns-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/kernel/evidence_class/resource_provenance.py",
+          "count": 1
+        }
+      ],
+      "reason": "method label carried as a value inside a record: the power integration method"
+    },
+    {
+      "name": "uniform-canonical-byte-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/span_probe.py",
+          "count": 1
+        }
+      ],
+      "reason": "construction label carried as a value inside a record: the identity of the uniform control binding"
+    }
+  ],
+  "templates": [
+    {
+      "skeleton": "d-ladder-remote-{}-v{}",
+      "count": 2,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/historical/d_ladder/d_ladder_remote.py",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "skeleton": "h-probe-{}-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "src/entropic_substrate/ladder/run/h_probe_watchdog.py",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
