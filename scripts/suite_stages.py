@@ -6,7 +6,7 @@ a set of folders plus an optional marker filter:
 
     pre-commit   tests/unit, fast, SCOPED to the        blocks the commit
                  folders the staged paths mirror,
-                 plus tests/identity on an identity input
+                 plus the identity tier on an identity input
     post-commit  repo integration architecture e2e      cannot block (git ignores
                  fault, fast                            its exit), so it writes a
                                                         RECORD keyed by tree
@@ -314,10 +314,11 @@ def identity_door_folder(*, members: Sequence[Member] = member_table.MEMBERS) ->
     """The folder the door test lives in: the one member's ``identity`` tier, derived.
 
     Named nowhere else. Exactly one member must declare the kind; a table that declares it on
-    none or on several is refused here, when the folder is needed, by name. It never picks one
-    of several (a second member that copied the residue kinds would silently own the door) and
-    it never raises at import, so every script and test that imports this module still loads
-    for any table.
+    none or on several is refused here by name. ``unit_scope`` asks for the folder for every
+    non-empty change set, so such a table stops the commit stage on ANY staged path: a hook
+    that cannot find the door must not pass quietly. It never picks one of several (a second
+    member that copied the residue kinds would silently own the door) and it never raises at
+    import, so every script and test that imports this module still loads for any table.
     """
     folders = member_table.tier_paths("identity", members=members)
     if len(folders) != 1:
@@ -336,14 +337,15 @@ def door_import_sources(
 ) -> tuple[str, ...]:
     """The first-party source files the door folder imports directly, sorted.
 
-    Read as data, never imported: each test file of the door folder is parsed, and every import
-    statement is resolved through the member table to the module or package file that exists
+    Read as data, never imported: every Python file under the door folder is parsed, nested
+    folders and a ``conftest.py`` included, and every import statement is resolved through
+    the member table to the module or package file that exists
     under ``root``. A name that is no file (a class, a constant, a name under no import root)
     adds nothing. The door pins what these files build, so an edit of one selects the door.
     """
     door = identity_door_folder(members=members)
     found: set[str] = set()
-    for test in sorted((root / door).glob("test_*.py")):
+    for test in sorted((root / door).rglob("*.py")):
         tree = ast.parse(test.read_text(encoding="utf-8"), filename=str(test))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

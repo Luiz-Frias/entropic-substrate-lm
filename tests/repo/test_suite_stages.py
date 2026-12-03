@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import member_table
@@ -69,7 +70,7 @@ def test_the_commit_stage_is_the_fast_unit_folder_only() -> None:
     assert stage.marker == "not slow"
 
 
-def test_the_push_stage_runs_unit_and_e2e_including_slow() -> None:
+def test_the_push_stage_runs_unit_e2e_and_identity_including_slow() -> None:
     stage = stages.STAGES["pre-push"]
     assert stage.paths == ("tests/unit", "tests/e2e", "tests/identity")
     assert stage.marker is None
@@ -610,9 +611,9 @@ def test_the_unmirrored_widening_is_unchanged() -> None:
         ("scripts/suite_stages.py", "scripts/member_table.py", ".secrets.baseline"),
     ):
         scope = _scope(*paths)
-        assert _DOOR in scope, paths
-        assert set(stages.FULL_UNIT) <= set(scope), paths
-        assert list(scope) == sorted(scope), paths
+        # The documented order, not a sort: the door folder first, then the unit tier of every
+        # member in member order. A sort only agrees with it while there is one member.
+        assert scope == (_DOOR, *stages.FULL_UNIT), paths
 
 
 def _manifest_tree(root: Path, *, members: tuple[str, ...], exclusions: tuple[str, ...]) -> None:
@@ -705,3 +706,79 @@ def test_a_door_import_keeps_its_mirror_folder_beside_the_door(tmp_path: Path) -
         "tests/identity",
         "tests/unit/core/observation",
     )
+
+
+def test_a_door_import_written_as_from_package_import_module_resolves_to_the_module(
+    tmp_path: Path,
+) -> None:
+    # ``from package import module`` names the module in the alias, not in the dotted prefix.
+    source = "src/entropic_substrate/core/observation/byte_codec.py"
+    (tmp_path / source).parent.mkdir(parents=True)
+    (tmp_path / source).write_text("x = 1\n", encoding="utf-8")
+    door = tmp_path / "tests" / "identity"
+    door.mkdir(parents=True)
+    (door / "test_pin.py").write_text(
+        "from entropic_substrate.core.observation import byte_codec\n", encoding="utf-8"
+    )
+    assert stages.door_import_sources(root=tmp_path) == (source,)
+
+
+def test_the_door_imports_are_read_from_every_python_file_under_the_door_folder(
+    tmp_path: Path,
+) -> None:
+    # A conftest or a nested test file pins what it imports just as a top-level test does.
+    shared = "src/entropic_substrate/core/observation/contracts.py"
+    nested = "src/entropic_substrate/core/observation/byte_codec.py"
+    for source in (shared, nested):
+        (tmp_path / source).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / source).write_text("x = 1\n", encoding="utf-8")
+    door = tmp_path / "tests" / "identity"
+    (door / "deeper").mkdir(parents=True)
+    (door / "conftest.py").write_text(
+        "import entropic_substrate.core.observation.contracts\n", encoding="utf-8"
+    )
+    (door / "deeper" / "test_nested.py").write_text(
+        "from entropic_substrate.core.observation.byte_codec import x\n", encoding="utf-8"
+    )
+    assert stages.door_import_sources(root=tmp_path) == (nested, shared)
+
+
+def test_an_identity_input_selects_no_door_folder_in_a_tree_that_has_none(
+    tmp_path: Path,
+) -> None:
+    # An exported commit older than the door has manifests but no door folder; naming a folder
+    # that is not there would make pytest fail on the path instead of running the mirror.
+    _manifest_tree(tmp_path, members=("a.py",), exclusions=())
+    member = "src/entropic_substrate/kernel/a.py"
+    assert _DOOR in stages.unit_scope([member], root=tmp_path)
+    (tmp_path / _DOOR).rmdir()
+    assert stages.unit_scope([member], root=tmp_path) == ("tests/unit/kernel",)
+
+
+def test_a_table_without_exactly_one_identity_tier_stops_the_commit_scope() -> None:
+    residue = member_table.MEMBERS[0]
+    none_declared = replace(residue, kinds=tuple(k for k in residue.kinds if k != "identity"))
+    with pytest.raises(ValueError, match="no member declares the identity tier"):
+        stages.unit_scope(["uv.lock"], root=repo_paths.REPO_ROOT, members=(none_declared,))
+    second = replace(
+        residue,
+        name="second",
+        source_root="packages/second/src",
+        import_roots=("second_package",),
+        tests_root="packages/second/tests",
+    )
+    with pytest.raises(ValueError, match="more than one member declares the identity tier"):
+        stages.unit_scope(["uv.lock"], root=repo_paths.REPO_ROOT, members=(residue, second))
+
+
+def test_no_script_names_the_identity_folder_by_a_literal() -> None:
+    # The folder is derived from the member table in one function. A second spelling in a
+    # script would keep working after the tier moved and select a folder that is gone.
+    scripts = sorted((repo_paths.REPO_ROOT / "scripts").glob("*.py"))
+    assert len(scripts) > 10, "the glob found too few scripts to mean anything"
+    naming = [
+        script.name
+        for script in scripts
+        if "/".join(("tests", "identity")) in script.read_text(encoding="utf-8")
+    ]
+    assert naming == []

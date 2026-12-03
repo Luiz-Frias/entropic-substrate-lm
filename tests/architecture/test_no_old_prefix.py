@@ -379,6 +379,13 @@ def test_by_name_exclusions_and_wire_value_exclusions_suppress_their_sites() -> 
     assert _self_excluded("tests/identity/test_identity_epoch.py", _addr("telemetry")) is False
 
 
+def test_every_by_name_exclusion_names_a_file_that_exists() -> None:
+    # A key left behind when its file moves excludes nothing and hides nothing today, and
+    # stops excluding the day the moved file carries an old address again.
+    missing = [path for path in NAMESPACE_EXCLUSIONS if not (REPO_ROOT / path).is_file()]
+    assert missing == []
+
+
 def test_injected_old_import_in_an_unexcluded_subject_is_detected_RED() -> None:
     """Guard-teeth (house rule 5): a real old import anywhere must be
     detected -- this is the mutation the ACCEPTANCE table's first row
