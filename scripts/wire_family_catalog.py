@@ -13,8 +13,8 @@ The catalog is a pure function of the ``*.py`` files under the roots. It reads
 neither its own previous output nor git, so it means the same thing in a
 checkout, in the throwaway export a stage runs in, and in CI.
 
-A name is counted only as a WHOLE string constant: a family quoted inside a
-longer message is prose, not a spelling. A name built by an f-string has no
+A name is counted only as a WHOLE string or bytes constant (bytes must decode as
+ASCII): a family quoted inside a longer message is prose, not a spelling. A name built by an f-string has no
 literal to count, so each f-string whose text forms a versioned name with a
 field in it is catalogued as a TEMPLATE, never expanded.
 
@@ -148,6 +148,20 @@ def _skeleton(node: ast.JoinedStr) -> str:
     return "".join(parts)
 
 
+def _whole_name(value: object) -> str | None:
+    """The wire name a constant spells, if it is one: a str, or a bytes that decodes as ASCII."""
+    if isinstance(value, bytes):
+        try:
+            text = value.decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    elif isinstance(value, str):
+        text = value
+    else:
+        return None
+    return text if _NAME.fullmatch(text) else None
+
+
 def _scan_file(text: str, relative: str) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
     tree = ast.parse(text, filename=relative)
     skipped = _skipped(tree, relative)
@@ -162,8 +176,9 @@ def _scan_file(text: str, relative: str) -> tuple[list[tuple[str, int]], list[tu
         if id(node) in skipped:
             continue
         if isinstance(node, ast.Constant):
-            if isinstance(node.value, str) and _NAME.fullmatch(node.value):
-                names.append((node.value, node.lineno))
+            name = _whole_name(node.value)
+            if name is not None:
+                names.append((name, node.lineno))
         elif isinstance(node, ast.JoinedStr) and id(node) not in format_specs:
             skeleton = _skeleton(node)
             if "{}" in skeleton and _TEMPLATE.fullmatch(skeleton):

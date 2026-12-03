@@ -432,7 +432,9 @@ def test_a_removed_exclusion_moves_a_row_so_the_drift_test_would_fail(tmp_path: 
 # ---------------------------------------------------------------------------- counting method
 
 
-def test_only_whole_string_constants_count_not_a_name_inside_a_message(tmp_path: Path) -> None:
+def test_only_whole_string_and_bytes_constants_count_not_a_name_inside_a_message(
+    tmp_path: Path,
+) -> None:
     make_tree(
         tmp_path,
         {
@@ -443,10 +445,41 @@ def test_only_whole_string_constants_count_not_a_name_inside_a_message(tmp_path:
                 'UPPER = "Gamma-v1"\n'
                 'NOVERSION = "delta"\n'
                 'FIELD = "epsilon-v"\n'
+                'NONASCII = b"\\xff-v1"\n'
             )
         },
     )
-    assert set(catalog.scan_tree(tmp_path).literals) == {"alpha-v1"}
+    assert set(catalog.scan_tree(tmp_path).literals) == {"alpha-v1", "beta-v1"}
+
+
+def test_a_bytes_spelling_of_a_reset_family_is_a_second_site_and_red(tmp_path: Path) -> None:
+    home = "src/entropic_substrate/home.py"
+    second = "tools/second.py"
+    make_tree(
+        tmp_path,
+        {
+            home: literal_file("reader-manifest-v1"),
+            second: 'DIGEST = hashlib.sha256(b"reader-manifest-v1")\n',
+        },
+    )
+    live = catalog.scan_tree(tmp_path).literals
+    found = reset_violations(live, {"reader-manifest-v1"})
+    assert len(found) == 1 and f"{second}:1" in found[0]
+
+
+def test_a_str_encode_spelling_of_a_reset_family_is_a_second_site_and_red(tmp_path: Path) -> None:
+    home = "src/entropic_substrate/home.py"
+    second = "tools/second.py"
+    make_tree(
+        tmp_path,
+        {
+            home: literal_file("reader-manifest-v1"),
+            second: 'DIGEST = "reader-manifest-v1".encode()\n',
+        },
+    )
+    live = catalog.scan_tree(tmp_path).literals
+    found = reset_violations(live, {"reader-manifest-v1"})
+    assert len(found) == 1 and f"{second}:1" in found[0]
 
 
 def test_a_docstring_and_an_fstring_part_are_counted_as_the_walk_yields_them(
