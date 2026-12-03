@@ -326,22 +326,37 @@ def _rewrite_tokens(
     text: str, rules: Sequence[Rule], judge: Judge | None = None
 ) -> tuple[str, Counter[str]]:
     """Apply each rule in turn. A name that may be a destination is left unless ``judge`` says
-    it is not one; with no judge every such name is left."""
+    it is not one; with no judge every such name is left.
+
+    So is one an earlier rule wrote: a mapped path may spell such a name (a file moved
+    to ``pkg.new`` at the top), and what the mapping itself wrote is its destination,
+    whatever the file's age. ``written`` marks those characters, kept only while a rule
+    can ask. MEASURED 2026-12-03 on a cut without it: in a file from before the move the
+    path rule wrote ``pkg.new`` and the dotted rule made it ``pkg.new.new``, exit 0.
+    """
     counts: Counter[str] = Counter()
+    written = bytearray(len(text)) if any(rule.nested for rule in rules) else None
     for rule in rules:
-        done = 0
-
-        def replace(match: re.Match[str], rule: Rule = rule) -> str:
-            nonlocal done
+        pieces: list[str] = []
+        marks = bytearray()
+        position = 0
+        for match in rule.in_text.finditer(text):
             head = _two_sided(rule, match)
-            if head is not None and not (judge is not None and judge(rule, match, head)):
-                return match.group(0)
-            done += 1
-            return rule.replacements[match.group(0)]
-
-        text = rule.in_text.sub(replace, text)
-        if done:
-            counts[rule.form] += done
+            if head is not None and (
+                (written is not None and any(written[match.start() : match.end()]))
+                or not (judge is not None and judge(rule, match, head))
+            ):
+                continue
+            new = rule.replacements[match.group(0)]
+            pieces += [text[position : match.start()], new]
+            if written is not None:
+                marks += written[position : match.start()] + b"\x01" * len(new)
+            position = match.end()
+        if pieces:
+            if written is not None:
+                written = marks + written[position:]
+            text = "".join([*pieces, text[position:]])
+            counts[rule.form] += len(pieces) // 2
     return text, counts
 
 
@@ -409,7 +424,10 @@ class _Dater:
         such a tree: the one on disk may have been edited by the move itself. Where that
         tree also holds a module or a package of the name under the old one, the name was
         a real submodule that stayed, whatever the initializer may bind: not told, and
-        never rewritten. With no tree the initializers on disk are read, and one the
+        never rewritten. That is asked of a plain module too: a folder of its name may
+        stand beside it (MEASURED 2026-12-03: another file landed at ``pkg/sub/extra.py``
+        one commit before ``pkg.py`` moved to ``pkg/sub/new.py``, and ``pkg.sub.extra``
+        became ``pkg.sub.new.sub.extra`` with exit 0). With no tree the initializers on disk are read, and one the
         mapping moves that neither path holds says nothing: the text is left as FOR-1787
         pinned it, where the import of the same name is reported.
         """
@@ -423,19 +441,21 @@ class _Dater:
         started = self._started(rule, key)
         if layout is None:
             return False
-        if key in layout.plain_sources:
-            return True
+        plain = key in layout.plain_sources
         if not isinstance(started, Started) or asked is None:
+            if plain:
+                return True
             try:
                 return ambiguous_export(layout, key, head, modules) and not unread_initializer(
                     layout, key, modules
                 )
             except (RecursionError, MemoryError):  # an initializer the parser cannot take
                 return None
-        binds = source_binds(started.source, key, head)
+        binds = True if plain else source_binds(started.source, key, head)
         if not binds:
             return binds
-        folder = rule.moved[key][0].rpartition("/")[0]
+        old = rule.moved[key][0]
+        folder = old.removesuffix(".py") if plain else old.rpartition("/")[0]
         stayed = any(
             asked.clock.holds(started.revision, path)
             for path in (f"{folder}/{head}.py", f"{folder}/{head}")

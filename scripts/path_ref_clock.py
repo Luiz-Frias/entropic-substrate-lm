@@ -25,8 +25,10 @@ answers that the object is missing where the tree lists the path (MEASURED
 2026-12-03: a module that stood there was then taken for absent and a name rewritten).
 A file the tree lists and the clone cannot produce is a ``NoClock``, and so is a
 symbolic link: git holds a link as its target's path, which is not the file's text.
-The tree is listed once and its files are read through one git process, so a sweep
-starts git a bounded number of times however many files it reads.
+The tree is listed once and its files are read through one git process, so the files a
+sweep reads start git no more often. Finding the tree is another matter: git is started
+three times for every commit that touched the destination (MEASURED 2026-12-03: 610
+processes for 200 such commits; FOR-1833).
 
 Nothing here says a line was written AFTER the move, and nothing can: commit order
 is not writing order. MEASURED 2026-12-02 on a first cut that trusted it: a line
@@ -34,8 +36,9 @@ written before the move on another branch and rebased or squashed onto it is
 committed after it, and was left stale with exit 0.
 
 Every doubt is a ``NoClock`` with its reason: no checkout, a root below the top of
-one, no one tree from before the move, a tree that holds the swept file at two
-paths or in bytes that do not decode.
+one, a shallow clone (its history may end before an earlier introduction), no one
+tree from before the move, a tree that holds the swept file at two paths or in bytes
+that do not decode.
 
 Standard library only.
 """
@@ -67,8 +70,11 @@ _ELSEWHERE = frozenset(
 )
 # A partial clone fetches a blob it lacks the moment it is asked for (MEASURED 2026-12-02:
 # a dry run in a `--filter=blob:none` clone ran `git fetch` and doubled its pack files).
-# A sweep reads; what the clone does not hold is no tree.
-_READ_ONLY = {"GIT_NO_LAZY_FETCH": "1"}
+# A sweep reads; what the clone does not hold is no tree. And it reads each object as the
+# commit holds it: `git replace` makes this checkout answer for one object with another
+# (MEASURED 2026-12-03: an old copy replaced by today's file read as "unchanged since
+# before the move", and `pkg.new` written after it was rewritten).
+_READ_ONLY = {"GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1"}
 SHORT = 12  # characters of a revision shown in a report
 
 
@@ -152,6 +158,14 @@ class GitClock:
     def _start(self, old: str, new: str) -> Started | NoClock:
         if self._out("rev-parse", "--show-prefix") != "":
             return NoClock("the root swept is not the top of a git checkout")
+        if self._out("rev-parse", "--is-shallow-repository") != "false":
+            # Its history ends at a boundary, and an earlier introduction may lie beyond
+            # it (MEASURED 2026-12-03: a move made, reverted and made again read as
+            # introduced once at `--depth 2`, and a name written between was rewritten).
+            return NoClock(
+                "the checkout is shallow: its history may end before an earlier "
+                f"introduction of {new}"
+            )
         head = self._out("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
         if not head:
             return NoClock("the checkout has no commit")
@@ -174,7 +188,12 @@ class GitClock:
         return source if isinstance(source, NoClock) else Started(tree, source)
 
     def _before_each_introduction(self, head: str, new: str) -> list[str] | NoClock:
-        """The parent of every commit that touched ``new`` while none of its parents held it.
+        """The parent of every commit that put a file at ``new`` where no parent held one.
+
+        A file: a folder or a link that stood at the path is not the destination, and
+        the commit that put it there is not the move (MEASURED 2026-12-03 on a cut that
+        took any entry: a folder named ``new.py`` made its own commit "the move", and
+        the tree before it was two commits too old).
 
         ``--full-history``: by default git follows one side of a merge that left the
         path as that side had it, and a move made and reverted on the other side is
@@ -185,7 +204,7 @@ class GitClock:
         trees: list[str] = []
         for commit in (self._out("rev-list", "--full-history", head, "--", new) or "").split():
             parents = (self._out("rev-list", "--parents", "-n", "1", commit) or "").split()[1:]
-            if any(self._lists(parent, new) for parent in parents):
+            if not self._lists(commit, new) or any(self._lists(p, new) for p in parents):
                 continue
             if len(parents) != 1:
                 return NoClock(
@@ -196,10 +215,13 @@ class GitClock:
         return trees
 
     def _lists(self, revision: str, path: str) -> bool:
-        """Whether one revision's tree has an entry at ``path``: asked of many revisions,
-        so it lists the one path and not the tree."""
+        """Whether one revision's tree holds a regular file at ``path``: asked of many
+        revisions, so it lists the one path and not the tree."""
         done = self._git("ls-tree", "-z", revision, "--", path)
-        return not done.returncode and bool(done.stdout)
+        entries = done.stdout.decode("utf-8", "surrogateescape").split("\0")
+        return not done.returncode and any(
+            entry.split(" ", 1)[0] in FILE_MODES for entry in entries
+        )
 
     def _listing(self, revision: str) -> dict[str, tuple[str, str]]:
         """Every path one tree lists, with its mode and object: listed once, asked of often."""

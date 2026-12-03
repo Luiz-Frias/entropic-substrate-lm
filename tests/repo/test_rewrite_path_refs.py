@@ -2108,6 +2108,137 @@ def test_what_a_tree_holds_is_read_from_the_tree_and_not_from_the_objects_at_han
         assert _needs_a_human(capsys) == 1
 
 
+@pytest.mark.parametrize("both_moves", [True, False])
+def test_a_folder_beside_a_plain_module_before_its_move_held_real_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], both_moves: bool
+) -> None:
+    """`src/other.py` landed at `src/pkg/sub/extra.py` one commit before `src/pkg.py` moved
+    to `src/pkg/sub/new.py`. In the tree before that move `pkg.sub` named a real folder and
+    `pkg.sub.extra` the file in it: a plain module holds nothing else under its name only
+    while no folder of that name stands beside it. MEASURED 2026-12-03 at 00e360de (the
+    fifth independent review): `pkg.sub.extra` became `pkg.sub.new.sub.extra` with exit 0
+    and no report, where ea7de7d4 with both moves in the mapping left it right."""
+    repo, _ = _repo(tmp_path, {"src/pkg.py": MOVED_MODULE, "src/other.py": "v = 1\n"})
+    _commit(
+        repo,
+        {
+            "src/other.py": None,
+            "src/pkg/sub/extra.py": "v = 1\n",
+            "src/n.txt": "call pkg.sub.extra and pkg.helper\n",
+            "src/c.py": 'T = "pkg.sub.extra"\n',
+        },
+    )
+    _commit(repo, {"src/pkg.py": None, "src/pkg/sub/new.py": MOVED_MODULE})
+    mapping = {"src/pkg.py": "src/pkg/sub/new.py"}
+    if both_moves:
+        mapping["src/other.py"] = "src/pkg/sub/extra.py"
+    for _ in range(2):
+        assert _nested(repo, "--apply", mapping=mapping) == tool.UNRESOLVED_EXIT
+        assert (repo / "src/n.txt").read_text() == "call pkg.sub.extra and pkg.sub.new.helper\n"
+        assert (repo / "src/c.py").read_text() == 'T = "pkg.sub.extra"\n'
+    assert "whether pkg.sub was an attribute of pkg" in capsys.readouterr().err
+
+
+def test_a_shallow_clone_has_no_tree_before_a_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A shallow clone's history ends at its boundary, and an earlier introduction of the
+    destination may lie beyond it. MEASURED 2026-12-03 at 00e360de (CodeRabbit on pull
+    request 478): a move made, reverted and made again read as introduced once in a
+    `--depth 2` clone, and `pkg.new`, written while the first move stood, became
+    `pkg.new.new` with exit 0 where the full clone reports it."""
+    origin, _ = _module_repo(tmp_path, "A = 1\n")
+    _commit(origin, MODULE_MOVE)
+    _commit(origin, {"src/caller.py": 'D = "pkg.new"\n'})
+    _commit(origin, MOVE_BACK)
+    _commit(origin, {"src/other.txt": "x\n"})
+    _commit(origin, MODULE_MOVE)
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--depth", "2", f"file://{origin}", str(clone))
+    table = tmp_path / "m.json"
+    table.write_text(json.dumps(MODULE_UNDER_ITSELF_MAP))
+    for root in (origin, clone):
+        argv = ["--root", str(root), "--mapping-json", str(table), "--dotted", "--apply", "src"]
+        assert tool.main(argv) == tool.UNRESOLVED_EXIT
+        assert (root / "src/caller.py").read_text() == 'D = "pkg.new"\n'
+        err = capsys.readouterr().err
+        assert err.count("needs a human") == 1
+        assert ("the checkout is shallow" in err) == (root == clone)
+        assert ("introduced 2 times" in err) == (root == origin)
+
+
+def test_a_folder_that_stood_at_the_destination_is_not_the_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A folder named `new.py` stood at `src/pkg/new.py` before the module moved there. Only
+    a commit that puts a regular FILE at the destination, where no parent holds one,
+    introduces it. MEASURED 2026-12-03 at 00e360de (CodeRabbit on pull request 478): the
+    folder's commit was taken for the move, the tree before it was two commits too old,
+    and `pkg.new`, written after the move in a file that read as it did back then, became
+    `pkg.new.new` with exit 0."""
+    repo, _ = _repo(
+        tmp_path,
+        {"src/pkg.py": MOVED_MODULE, "src/caller.py": 'T = "pkg.new"\n', "src/a.txt": "pkg.new\n"},
+    )
+    _commit(repo, {"src/pkg/new.py/keep.txt": "k\n"})
+    _commit(repo, {"src/caller.py": "T = 0\n"})
+    (repo / "src/pkg/new.py/keep.txt").unlink()
+    (repo / "src/pkg/new.py").rmdir()
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": 'T = "pkg.new"\n'})
+    assert _nested(repo, "--apply") == tool.UNRESOLVED_EXIT
+    assert (repo / "src/caller.py").read_text() == 'T = "pkg.new"\n'
+    # The true move was found, once: the tree before it holds a folder under `pkg`, so
+    # what `pkg.new` named there is not told, and the name is reported in both files.
+    assert (repo / "src/a.txt").read_text() == "pkg.new\n"
+    err = capsys.readouterr().err
+    assert err.count("whether pkg.new was an attribute of pkg before the move") == 2
+    assert "introduced" not in err
+
+
+def test_the_tree_is_read_without_replacement_refs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`git replace` makes git answer for one object with another, in this checkout only.
+    The tree before the move is what the commit holds, not what a local ref says of it.
+    MEASURED 2026-12-03 at 00e360de (CodeRabbit on pull request 478): with the old copy of
+    a file replaced by today's, `pkg.new` written after the move became `pkg.new.new`."""
+    repo, _ = _module_repo(tmp_path, 'T = "pkg"\n')
+    old = _git(repo, "rev-parse", "HEAD:src/caller.py")
+    _commit(repo, MODULE_MOVE)
+    _commit(repo, {"src/caller.py": 'T = "pkg.new"\n'})
+    _git(repo, "replace", old, _git(repo, "rev-parse", "HEAD:src/caller.py"))
+    assert _nested(repo, "--apply") == 0
+    assert (repo / "src/caller.py").read_text() == 'T = "pkg.new"\n'
+    assert _needs_a_human(capsys) == 0
+
+
+def test_a_name_a_mapped_path_wrote_is_not_judged_as_text_from_before_the_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`docs/old.txt` moves to a file named `pkg.new` at the top, so the path rule writes
+    `pkg.new` into a file that is the pre-move copy. That name is the mapping's own
+    destination whatever the file's age; the `pkg.new` that stood there before is the
+    module's attribute. MEASURED 2026-12-03 at 00e360de (CodeRabbit on pull request 478):
+    both became `pkg.new.new` with exit 0, where ea7de7d4 left the written one alone."""
+    repo, _ = _repo(
+        tmp_path,
+        {
+            "src/pkg.py": MOVED_MODULE,
+            "docs/old.txt": "x\n",
+            "src/notes.md": "see docs/old.txt and pkg.new here\n",
+            "src/use.py": 'P = "docs/old.txt"\nT = "pkg.new"\n',
+        },
+    )
+    _commit(repo, {**MODULE_MOVE, "docs/old.txt": None, "pkg.new": "x\n"})
+    mapping = {**MODULE_UNDER_ITSELF_MAP, "docs/old.txt": "pkg.new"}
+    for _ in range(2):
+        assert _nested(repo, "--apply", mapping=mapping) == 0
+        assert (repo / "src/notes.md").read_text() == "see pkg.new and pkg.new.new here\n"
+        assert (repo / "src/use.py").read_text() == 'P = "pkg.new"\nT = "pkg.new.new"\n'
+    assert _needs_a_human(capsys) == 0
+
+
 def test_a_sweep_that_writes_a_name_the_next_one_reports_says_so_and_exits_the_same(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
