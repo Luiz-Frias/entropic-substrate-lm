@@ -38,6 +38,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal, cast
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.core.sentence.corpus import (
     PreparationSpec,
     SplitPolicy,
@@ -48,6 +49,9 @@ from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.records import SourceDocument
 from entropic_substrate.core.sentence.segmentation import SegmentationPolicy
 from entropic_substrate.kernel.artifacts import normalize_d1_artifact_root
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.kernel.runtime.logging import configure_logging, logger
 from entropic_substrate.ladder.capture.adapters.composite import build_sink_for_run
@@ -93,7 +97,9 @@ def _canonical(value: object) -> bytes:
     ).encode("utf-8")
 
 
-def reseal_foreign_corpus(capture: Path, output_root: Path, *, max_bytes: int) -> ArtifactIdentity:
+def reseal_foreign_corpus(
+    capture: Path, output_root: Path, *, max_bytes: int, readers: ReaderIdentity
+) -> ArtifactIdentity:
     """Replay another regime's source capture here; publish only an exact replay."""
     encoded = capture.read_bytes()
     if len(encoded) > max_bytes:
@@ -129,12 +135,12 @@ def reseal_foreign_corpus(capture: Path, output_root: Path, *, max_bytes: int) -
     staging = output_root.parent / f".{output_root.name}.reseal"
     staging.mkdir()
     try:
-        staged = write_prepared_corpus(staging, replayed, max_bytes=max_bytes)
+        staged = write_prepared_corpus(staging, replayed, max_bytes=max_bytes, readers=readers)
         local = json.loads((staging / _CAPTURE_FILE).read_bytes())
         if _canonical(local["summary"]) != _canonical(raw["summary"]):
             raise ValueError("local replay does not reproduce the foreign summary")
-        read_prepared_corpus(staging, staged.content_hash, max_bytes=max_bytes)
-        return write_prepared_corpus(output_root, replayed, max_bytes=max_bytes)
+        read_prepared_corpus(staging, staged.content_hash, max_bytes=max_bytes, readers=readers)
+        return write_prepared_corpus(output_root, replayed, max_bytes=max_bytes, readers=readers)
     finally:
         for path in staging.iterdir():
             path.unlink()
@@ -148,6 +154,7 @@ def run_tiny_trace(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     sink_builder: SinkBuilder = build_sink_for_run,
 ) -> TrainingProgress:
     """Train with the worker-shaped sink; this function owns the sink's lifecycle."""
@@ -192,6 +199,7 @@ def run_tiny_trace(
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_artifact_bytes,
             sink=sink,
+            readers=readers,
         )
         terminal_status = "FINISHED"
     finally:
@@ -220,6 +228,7 @@ def _emit(root: Path, value: dict[str, object]) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
+    readers = load_readers()
     args = _parser().parse_args(argv)
     out = cast(Path, args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -231,11 +240,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     source = root / "source"
     source.mkdir()
     corpus_bytes = cast(Path, args.corpus).read_bytes()
-    artifact = reseal_foreign_corpus(args.corpus, source, max_bytes=args.max_source_bytes)
+    artifact = reseal_foreign_corpus(
+        args.corpus, source, max_bytes=args.max_source_bytes, readers=readers
+    )
     local = localize_profile(
         remote, source_digest=artifact.content_hash.digest, precision=args.precision
     )
-    corpus = read_prepared_corpus(source, artifact.content_hash, max_bytes=args.max_source_bytes)
+    corpus = read_prepared_corpus(
+        source, artifact.content_hash, max_bytes=args.max_source_bytes, readers=readers
+    )
     (root / "trace.json").write_text(
         json.dumps(
             {
@@ -260,6 +273,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             root,
             max_source_bytes=args.max_source_bytes,
             max_artifact_bytes=args.max_artifact_bytes,
+            readers=readers,
         )
     except Exception as error:  # the runner already filed its failure record
         failures = sorted((root / "run").glob("*-failure.json"))

@@ -17,6 +17,10 @@ from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.core.sentence.sampling import SamplingSpec, SentenceSampler, VerifiedCorpus
 from entropic_substrate.kernel.artifacts import D1ArtifactSnapshotError, artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
@@ -165,6 +169,19 @@ class SealMemo:
     evaluations_memo_hits: int = 0
     admission_seconds: float = 0.0
     _depth: int = field(default=0, init=False, repr=False)
+    _readers: ReaderIdentity | None = field(default=None, init=False, repr=False)
+
+    def bind(self, readers: ReaderIdentity) -> None:
+        """Bind the ONE reader identity this memo's entries were admitted under.
+
+        A hit does no filesystem access, so a hit served under another identity would skip the
+        reader's own mismatch refusal. The first admission binds; any other identity is refused.
+        """
+        readers = admit_readers(readers, parameter="readers")
+        if self._readers is None:
+            self._readers = readers
+        elif self._readers != readers:
+            raise ValueError("a seal memo serves exactly one reader identity")
 
     @property
     def populated(self) -> bool:
@@ -224,12 +241,20 @@ class CorpusMemo:
 
     def __init__(self) -> None:
         self._root: Path | None = None
+        self._readers: ReaderIdentity | None = None
         self._entries: dict[str, tuple[VerifiedCorpus, int]] = {}
         self.read_replays = 0  # read_prepared_corpus calls this memo made
         self.proof_replays = 0  # prepare_documents replays minted into proofs (separate row)
         self.hits = 0
 
-    def read(self, root: Path, expected: ContentHash, *, max_bytes: int) -> VerifiedCorpus:
+    def read(
+        self, root: Path, expected: ContentHash, *, max_bytes: int, readers: ReaderIdentity
+    ) -> VerifiedCorpus:
+        readers = admit_readers(readers, parameter="readers")
+        if self._readers is None:
+            self._readers = readers
+        elif self._readers != readers:
+            raise ValueError("a corpus memo serves exactly one reader identity")
         if type(expected) is not ContentHash or expected.algorithm != "sha256":
             raise ValueError("source capture requires an expected SHA-256 digest")
         if type(max_bytes) is not int or max_bytes < 1:
@@ -246,7 +271,7 @@ class CorpusMemo:
                 raise D1ArtifactSnapshotError("H prepared source artifact exceeds its byte limit")
             self.hits += 1
             return proof
-        corpus = read_prepared_corpus(root, expected, max_bytes=max_bytes)
+        corpus = read_prepared_corpus(root, expected, max_bytes=max_bytes, readers=readers)
         self.read_replays += 1
         size = (resolved / "prepared-corpus.json").stat().st_size
         proof = VerifiedCorpus(corpus)
@@ -372,6 +397,7 @@ def read_seal(
     *,
     max_bytes: int,
     max_source_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> SealedStep:
@@ -396,6 +422,9 @@ def read_seal(
     remembered. The source corpus is verified against ``profile.source_digest``
     on EVERY call, memo or not.
     """
+    readers = admit_readers(readers, parameter="readers")
+    if memo is not None:
+        memo.bind(readers)
     if memo is None:
         return _walk_seal(
             root,
@@ -404,6 +433,7 @@ def read_seal(
             source_root,
             max_bytes=max_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
             memo=None,
             corpora=corpora,
         )
@@ -415,6 +445,7 @@ def read_seal(
             source_root,
             max_bytes=max_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -428,16 +459,23 @@ def _walk_seal(
     *,
     max_bytes: int,
     max_source_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     corpora: CorpusMemo | None,
 ) -> SealedStep:
     corpus = (
         read_prepared_corpus(
-            source_root, ContentHash("sha256", profile.source_digest), max_bytes=max_source_bytes
+            source_root,
+            ContentHash("sha256", profile.source_digest),
+            max_bytes=max_source_bytes,
+            readers=readers,
         )
         if corpora is None
         else corpora.read(
-            source_root, ContentHash("sha256", profile.source_digest), max_bytes=max_source_bytes
+            source_root,
+            ContentHash("sha256", profile.source_digest),
+            max_bytes=max_source_bytes,
+            readers=readers,
         )
     )
     nodes: list[tuple[SealedStep, int, ArtifactIdentity, bool]] = []
@@ -488,6 +526,7 @@ def _walk_seal(
                 source_root,
                 max_bytes=max_bytes,
                 max_source_bytes=max_source_bytes,
+                readers=readers,
                 corpora=corpora,
             )
             if memo is not None:
@@ -504,6 +543,7 @@ def _walk_seal(
             artifact_reference(root, checkpoint)["path"],
             checkpoint.content_hash,
             max_bytes=max_bytes,
+            readers=readers,
         )
         if meta["measurement"] != journal.content_hash.digest:
             raise ValueError("checkpoint measurement does not belong to this journal")
@@ -607,6 +647,7 @@ def seal_step(
             engine.source_root,
             max_bytes=max_bytes,
             max_source_bytes=engine.max_source_bytes,
+            readers=engine.readers,
             memo=memo,
             corpora=engine.corpora,
         )
@@ -635,6 +676,7 @@ def seal_step(
         measurement=journal.content_hash,
         rollout=engine.rollout,
         max_bytes=max_bytes,
+        readers=engine.readers,
     )
     return write_json(
         root,
@@ -673,6 +715,7 @@ def resume_seal(
         engine.source_root,
         max_bytes=max_bytes,
         max_source_bytes=engine.max_source_bytes,
+        readers=engine.readers,
         memo=memo,
         corpora=engine.corpora,
     )

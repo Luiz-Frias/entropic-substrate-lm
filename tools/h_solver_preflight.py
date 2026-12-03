@@ -53,6 +53,7 @@ from typing import Any, cast
 
 from h_solver_trace import CapturedSolve, capture_solves, checked_replay, operator_spectrum
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.composition.wiring.h_tiny_tracer import (
     localize_profile,
     reseal_foreign_corpus,
@@ -60,6 +61,7 @@ from entropic_substrate.composition.wiring.h_tiny_tracer import (
 from entropic_substrate.core.latent.metric import FisherNumericalError
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.kernel.artifacts import normalize_d1_artifact_root
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.runtime.logging import configure_logging, logger
 from entropic_substrate.ladder.run.execution import SentenceExecution
 
@@ -155,10 +157,12 @@ def assess(solves: Sequence[CapturedSolve]) -> dict[str, Any]:
 
 
 def step_one_solves(
-    profile: HProfile, source_root: Path, *, max_source_bytes: int
+    profile: HProfile, source_root: Path, *, max_source_bytes: int, readers: ReaderIdentity
 ) -> tuple[list[CapturedSolve], str, object, int]:
     """Warm up as declared, then capture every Fisher solve of prediction step 1."""
-    engine = SentenceExecution(profile, source_root, max_source_bytes=max_source_bytes)
+    engine = SentenceExecution(
+        profile, source_root, max_source_bytes=max_source_bytes, readers=readers
+    )
     warmup = profile.schedule.warmup_steps
     completed = 0
     for step in range(1, warmup + 1):
@@ -178,7 +182,7 @@ def step_one_solves(
 
 
 def run_preflight(
-    profile_path: Path, corpus_path: Path, *, max_source_bytes: int
+    profile_path: Path, corpus_path: Path, *, max_source_bytes: int, readers: ReaderIdentity
 ) -> dict[str, Any]:
     profile_bytes = profile_path.read_bytes()
     remote = HProfile.from_manifest(json.loads(profile_bytes))
@@ -189,10 +193,12 @@ def run_preflight(
         # The D1 readers refuse symlinked roots; macOS temp paths sit under one.
         source = normalize_d1_artifact_root(Path(work).resolve()) / "source"
         source.mkdir()
-        artifact = reseal_foreign_corpus(corpus_path, source, max_bytes=max_source_bytes)
+        artifact = reseal_foreign_corpus(
+            corpus_path, source, max_bytes=max_source_bytes, readers=readers
+        )
         local = localize_profile(remote, source_digest=artifact.content_hash.digest)
         solves, status, batch, completed = step_one_solves(
-            local, source, max_source_bytes=max_source_bytes
+            local, source, max_source_bytes=max_source_bytes, readers=readers
         )
     if any(solve.config != remote.solver for solve in solves):
         raise RuntimeError("a captured solve ran with a solver other than the profile's")
@@ -242,7 +248,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     profile_path = cast(Path, args.profile)
     verdict_path = cast(Path | None, args.verdict) or profile_path.parent / "preflight.json"
-    verdict = run_preflight(profile_path, args.corpus, max_source_bytes=args.max_source_bytes)
+    readers = load_readers()
+    verdict = run_preflight(
+        profile_path, args.corpus, max_source_bytes=args.max_source_bytes, readers=readers
+    )
     verdict_path.write_text(json.dumps(verdict, indent=1, allow_nan=False) + "\n")
     print(
         f"{verdict['verdict']} {verdict['profile_name']} budget={verdict['budget']}"

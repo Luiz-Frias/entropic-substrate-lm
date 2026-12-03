@@ -15,6 +15,9 @@ from entropic_substrate.kernel.artifacts import (
     normalize_d1_artifact_root,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.adapters.composite import build_sink_for_run
 from entropic_substrate.ladder.capture.ports.run_descriptor import TrackingRunDescriptor
@@ -50,7 +53,7 @@ def _positive(value: object) -> int:
     return value
 
 
-def cmd_sentence(args: argparse.Namespace) -> int:
+def cmd_sentence(args: argparse.Namespace, readers: ReaderIdentity) -> int:
     stage = "validation"
     try:
         root = normalize_d1_artifact_root(args.root)
@@ -100,6 +103,7 @@ def cmd_sentence(args: argparse.Namespace) -> int:
                     source,
                     max_source_bytes=source_limit,
                     max_artifact_bytes=artifact_limit,
+                    readers=readers,
                 )
             else:
                 count = None if row["pause_after"] is None else _positive(row["pause_after"])
@@ -114,6 +118,7 @@ def cmd_sentence(args: argparse.Namespace) -> int:
                     max_artifact_bytes=artifact_limit,
                     resume=resume,
                     pause_after=count,
+                    readers=readers,
                 )
                 result = {
                     "status": generated.status,
@@ -128,6 +133,7 @@ def cmd_sentence(args: argparse.Namespace) -> int:
                 source,
                 max_source_bytes=source_limit,
                 max_artifact_bytes=artifact_limit,
+                readers=readers,
             )
         else:
             pause = None
@@ -204,6 +210,7 @@ def cmd_sentence(args: argparse.Namespace) -> int:
                     if pause is None
                     else lambda phase, step: (phase, step) == pause,
                     sink=sink,
+                    readers=readers,
                 )
                 terminal_status = "FINISHED"
             finally:

@@ -16,6 +16,10 @@ from entropic_substrate.core.sentence.numerics import UndefinedDirection
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.capture.resource.resource_meter_models import ResourcePhase
@@ -49,6 +53,7 @@ def _trained(
     source: Path,
     source_limit: int,
     artifact_limit: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> tuple[dict[str, object], SealedStep]:
@@ -59,6 +64,7 @@ def _trained(
         source,
         max_source_bytes=source_limit,
         max_artifact_bytes=artifact_limit,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -71,6 +77,7 @@ def _trained(
         source,
         max_bytes=artifact_limit,
         max_source_bytes=source_limit,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -148,6 +155,7 @@ def read_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> dict[str, object]: ...
 
 
@@ -161,6 +169,7 @@ def read_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]: ...
@@ -175,6 +184,7 @@ def read_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]:
@@ -186,8 +196,17 @@ def read_span_diagnostics(
     ``corpora`` (FOR-1693, DH-41) is the process's corpus memo of ``source_root``: the memo
     ARGUMENT only.
     """
+    readers = admit_readers(readers, parameter="readers")
     _, seal = _trained(
-        root, training, profile, source_root, max_source_bytes, max_artifact_bytes, memo, corpora
+        root,
+        training,
+        profile,
+        source_root,
+        max_source_bytes,
+        max_artifact_bytes,
+        readers,
+        memo,
+        corpora,
     )
     row = recovery_record(
         read_json(root, artifact, max_bytes=max_artifact_bytes),
@@ -216,9 +235,13 @@ def read_span_diagnostics(
         raise ValueError("diagnostic producer split protocol mismatch")
     expected_source = ContentHash("sha256", profile.source_digest)
     corpus = (
-        read_prepared_corpus(source_root, expected_source, max_bytes=max_source_bytes)
+        read_prepared_corpus(
+            source_root, expected_source, max_bytes=max_source_bytes, readers=readers
+        )
         if corpora is None
-        else corpora.read(source_root, expected_source, max_bytes=max_source_bytes).corpus
+        else corpora.read(
+            source_root, expected_source, max_bytes=max_source_bytes, readers=readers
+        ).corpus
     )
     collection = recovery_record(row["collection"], "train validation")
     for states in (bundle.train, bundle.heldout):
@@ -247,6 +270,7 @@ def run_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> ArtifactIdentity: ...
 
 
@@ -260,6 +284,7 @@ def run_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     corpora: CorpusMemo | None = None,
 ) -> ArtifactIdentity: ...
@@ -274,6 +299,7 @@ def run_span_diagnostics(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> ArtifactIdentity:
@@ -283,8 +309,17 @@ def run_span_diagnostics(
     ARGUMENT only.
     """
     config.__post_init__()
+    readers = admit_readers(readers, parameter="readers")
     row, seal = _trained(
-        root, training, profile, source_root, max_source_bytes, max_artifact_bytes, memo, corpora
+        root,
+        training,
+        profile,
+        source_root,
+        max_source_bytes,
+        max_artifact_bytes,
+        readers,
+        memo,
+        corpora,
     )
     prefix = uuid4().hex
     stage = "restore"
@@ -292,7 +327,11 @@ def run_span_diagnostics(
     try:
         with torch.random.fork_rng(devices=[0] if profile.device == "cuda" else []):
             execution = SentenceExecution(
-                profile, source_root, max_source_bytes=max_source_bytes, corpora=corpora
+                profile,
+                source_root,
+                max_source_bytes=max_source_bytes,
+                readers=readers,
+                corpora=corpora,
             )
             resume_seal(
                 root,
@@ -378,6 +417,7 @@ def run_span_diagnostics(
             source_root,
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_artifact_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )

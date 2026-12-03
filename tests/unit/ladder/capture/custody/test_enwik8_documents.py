@@ -35,6 +35,7 @@ from entropic_substrate.ladder.capture.custody.enwik8_documents import (
     partition_enwik8,
     verify_enwik8_raw,
 )
+from reader_helpers import live_readers
 
 SCRIPT = repo_paths.REPO_ROOT / "scripts" / "prepare_enwik8_source.py"
 
@@ -383,7 +384,9 @@ def test_a_ten_megabyte_synthetic_bound_cuts_mid_page_without_a_segmenter() -> N
 # ----------------------------------------------------------- capture round trip
 def test_write_then_read_round_trips_through_read_prepared_corpus(tmp_path: Path) -> None:
     script = _script()
-    report = script.prepare_capture(RAW, output=tmp_path, max_artifact_bytes=1_000_000)
+    report = script.prepare_capture(
+        RAW, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+    )
     assert report["stopped_by"] == "source_exhausted"
     assert report["examined_documents"] == len(PAGES)
     assert report["admitted_documents"] == len(PAGES)
@@ -392,7 +395,7 @@ def test_write_then_read_round_trips_through_read_prepared_corpus(tmp_path: Path
     assert report["capture_json_bytes"] == (tmp_path / "prepared-corpus.json").stat().st_size
 
     digest = ContentHash("sha256", str(report["capture_sha256"]))
-    replay = read_prepared_corpus(tmp_path, digest, max_bytes=1_000_000)
+    replay = read_prepared_corpus(tmp_path, digest, max_bytes=1_000_000, readers=live_readers())
     assert [d.source for d in replay.candidates] == list(PAGES)
     assert replay.spec.dataset_name == "enwik8"
     assert replay.spec.revision == ENWIK8_REVISION
@@ -404,7 +407,9 @@ def test_a_bounded_prefix_capture_is_a_prefix_of_the_whole(tmp_path: Path) -> No
     bound = RAW.index(b"</page>", RAW.index(b"Beta")) + len(b"</page>")
     prefix = tmp_path / "prefix"
     prefix.mkdir()
-    report = script.prepare_capture(RAW[:bound], output=prefix, max_artifact_bytes=1_000_000)
+    report = script.prepare_capture(
+        RAW[:bound], output=prefix, max_artifact_bytes=1_000_000, readers=live_readers()
+    )
     assert report["examined_documents"] == 2
     assert report["stopped_by"] == "source_exhausted"
     whole = list(iter_enwik8_documents(RAW, len(RAW)))
@@ -416,7 +421,9 @@ def test_prepare_refuses_a_nonempty_output_directory(tmp_path: Path) -> None:
     script = _script()
     (tmp_path / "squatter").write_text("x", encoding="utf-8")
     with pytest.raises(ValueError, match="empty"):
-        script.prepare_capture(RAW, output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            RAW, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     assert [p.name for p in tmp_path.iterdir()] == ["squatter"]
 
 
@@ -429,7 +436,11 @@ def test_prepare_refuses_a_sentence_limit_that_differs_from_the_codec_default(
     other = SegmentationPolicy(CodecSpec().max_sentence_bytes - 1)
     with pytest.raises(ValueError, match="max_sentence_bytes"):
         script.prepare_capture(
-            RAW, output=tmp_path, max_artifact_bytes=1_000_000, segmentation=other
+            RAW,
+            output=tmp_path,
+            max_artifact_bytes=1_000_000,
+            segmentation=other,
+            readers=live_readers(),
         )
     assert list(tmp_path.iterdir()) == []
 
@@ -437,9 +448,13 @@ def test_prepare_refuses_a_sentence_limit_that_differs_from_the_codec_default(
 def test_prepare_refuses_an_empty_bound(tmp_path: Path) -> None:
     script = _script()
     with pytest.raises(ValueError):
-        script.prepare_capture(b"", output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            b"", output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     with pytest.raises(ValueError, match="no pages"):
-        script.prepare_capture(HEADER, output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            HEADER, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     assert list(tmp_path.iterdir()) == []
 
 
@@ -457,7 +472,9 @@ def test_a_segmenter_defect_exits_nonzero_naming_the_page_and_writes_no_capture(
 
     monkeypatch.setattr(corpus_module, "segment_document", flawed)
     with pytest.raises(script.SegmenterDefect) as caught:
-        script.prepare_capture(RAW, output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            RAW, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     message = str(caught.value)
     assert "enwik8-page-2" in message
     assert "Beta" in message
@@ -491,7 +508,9 @@ def test_an_engine_version_mismatch_is_not_relabelled_as_a_segmenter_defect(
     script = _script()
     monkeypatch.setattr(script.metadata, "version", lambda name: "0.0.0")
     with pytest.raises(RuntimeError, match="version") as caught:
-        script.prepare_capture(RAW, output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            RAW, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     assert not isinstance(caught.value, script.SegmenterDefect)
     assert list(tmp_path.iterdir()) == []
 
@@ -508,7 +527,9 @@ def test_an_error_before_the_first_page_is_reraised_unchanged_and_never_a_defect
 
     monkeypatch.setattr(script, "iter_enwik8_pages", broken)
     with pytest.raises(RuntimeError) as caught:
-        script.prepare_capture(RAW, output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            RAW, output=tmp_path, max_artifact_bytes=1_000_000, readers=live_readers()
+        )
     assert caught.value is raised
     assert not isinstance(caught.value, script.SegmenterDefect)
     assert caught.value.__cause__ is None
@@ -521,7 +542,12 @@ def test_a_nonsegmenter_error_during_preparation_is_not_annotated(
     script = _script()
     twin = page(5, "Same", "one")
     with pytest.raises(ValueError, match="source id"):
-        script.prepare_capture(raw_of(twin, twin), output=tmp_path, max_artifact_bytes=1_000_000)
+        script.prepare_capture(
+            raw_of(twin, twin),
+            output=tmp_path,
+            max_artifact_bytes=1_000_000,
+            readers=live_readers(),
+        )
 
 
 def test_main_refuses_a_raw_that_is_not_the_pinned_enwik8(tmp_path: Path) -> None:

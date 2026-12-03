@@ -8,6 +8,7 @@ from tests.unit.ladder.run.test_sentence_custody import LIMITS, build_capture
 from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.run import native_verification
 from entropic_substrate.ladder.run.journal import read_json, write_json
+from reader_helpers import live_readers
 
 REQUEST = ContentHash("sha256", "1" * 64)
 
@@ -20,7 +21,7 @@ def test_native_receipt_is_bound_and_can_be_checked_without_native_rerun(
     output = tmp_path / "verification"
     output.mkdir()
     receipt = native_verification.verify_native_capture(
-        capture_root, capture, output, request_id=REQUEST, **LIMITS
+        capture_root, capture, output, request_id=REQUEST, **LIMITS, readers=live_readers()
     )
 
     def forbidden(*args: object, **kwargs: object) -> None:
@@ -28,7 +29,7 @@ def test_native_receipt_is_bound_and_can_be_checked_without_native_rerun(
 
     monkeypatch.setattr(native_verification, "read_model_trace", forbidden)
     recovered = native_verification.verify_native_capture(
-        capture_root, capture, output, request_id=REQUEST, **LIMITS
+        capture_root, capture, output, request_id=REQUEST, **LIMITS, readers=live_readers()
     )
     assert recovered.content_hash == receipt.content_hash
     value = native_verification.read_native_verification(
@@ -83,7 +84,12 @@ def test_native_receipt_is_bound_and_can_be_checked_without_native_rerun(
             )
     with pytest.raises(ValueError, match="outside"):
         native_verification.verify_native_capture(
-            capture_root, capture, capture_root, request_id=REQUEST, **LIMITS
+            capture_root,
+            capture,
+            capture_root,
+            request_id=REQUEST,
+            **LIMITS,
+            readers=live_readers(),
         )
     tensor_file = next(capture_root.glob("*.pt"))
     with tensor_file.open("r+b") as stream:
@@ -111,7 +117,7 @@ def test_native_failure_cannot_emit_a_pass_receipt(
     for _ in range(2):
         with pytest.raises(RuntimeError, match="rejected model"):
             native_verification.verify_native_capture(
-                capture_root, capture, output, request_id=REQUEST, **LIMITS
+                capture_root, capture, output, request_id=REQUEST, **LIMITS, readers=live_readers()
             )
     assert not list(output.glob("*-native-verification.json"))
     assert len(list(output.glob("*-native-failure.json"))) == 2
@@ -132,12 +138,12 @@ def test_rejected_receipt_never_becomes_a_reusable_success_marker(
     monkeypatch.setattr(native_verification, "read_model_trace", inconsistent)
     with pytest.raises(ValueError, match="run identity"):
         native_verification.verify_native_capture(
-            capture_root, capture, output, request_id=REQUEST, **LIMITS
+            capture_root, capture, output, request_id=REQUEST, **LIMITS, readers=live_readers()
         )
     assert not list(output.glob("*-native-verification.json"))
     monkeypatch.setattr(native_verification, "read_model_trace", original)
     receipt = native_verification.verify_native_capture(
-        capture_root, capture, output, request_id=REQUEST, **LIMITS
+        capture_root, capture, output, request_id=REQUEST, **LIMITS, readers=live_readers()
     )
     assert (
         read_json(output, receipt, max_bytes=LIMITS["max_bytes"])["status"]

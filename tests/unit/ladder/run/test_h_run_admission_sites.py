@@ -38,6 +38,7 @@ from entropic_substrate.ladder.run import (
 )
 from entropic_substrate.ladder.run.run_authority import RunAuthority
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
+from reader_helpers import live_readers
 
 CLASSES = ("local_tiny", "remote_tiny", "pilot", "confirmatory", "unknown_class")
 # The six stages a validated profile can carry. MEASURED 2026-10-27: an unvalidated
@@ -242,6 +243,7 @@ def test_runner_receipt_gate_is_class_only(
             max_source_bytes=1,
             max_artifact_bytes=1,
             memo=None,
+            readers=live_readers(),
         ),
     )
     assert observed == (ADMITTED if run_class != "unknown_class" else NO_RECEIPT)
@@ -260,6 +262,7 @@ def test_runner_driver_gate(
             max_source_bytes=1,
             max_artifact_bytes=1,
             authority=_authority(kind, run_class, stage),
+            readers=live_readers(),
         )
     )
     assert observed == _expected_driver(run_class, stage, kind)

@@ -13,6 +13,10 @@ from entropic_substrate.core.sentence.numerics import UndefinedDirection
 from entropic_substrate.core.sentence.profile import HProfile, RunSchedule
 from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.capture.ports.metric_sink import MetricSink
@@ -470,7 +474,10 @@ def _admit_result(
     value: object,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
+    *,
+    readers: ReaderIdentity,
 ) -> dict[str, object]:
+    readers = admit_readers(readers, parameter="readers")
     if type(value) is dict and value.get("schema") == RESULT_SCHEMA_V2:
         # FOR-1693: result v2 belongs to a pair; a single-profile request admits v1 only.
         refuse_pair_result_for_single()
@@ -505,6 +512,7 @@ def _admit_result(
             root / "source",
             max_source_bytes=maximum,
             max_artifact_bytes=maximum,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -587,6 +595,8 @@ def _admit_pair_result(
     value: object,
     memos: Mapping[str, SealMemo],
     corpora: CorpusMemo | None = None,
+    *,
+    readers: ReaderIdentity,
 ) -> dict[str, object]:
     """Re-derive every cell outcome and the pair verdict FROM DISK (FOR-1693, P5-16).
 
@@ -597,6 +607,7 @@ def _admit_pair_result(
     confirmed against the training failure record the runner wrote. The verdict the result
     claims must equal the one those facts derive, so it cannot drift from the evidence.
     """
+    readers = admit_readers(readers, parameter="readers")
     row = parse_pair_result(value, request)
     maximum = request.limits.max_object_bytes
     entries = cast(list[dict[str, object]], row["cells"])
@@ -620,6 +631,7 @@ def _admit_pair_result(
                     root / "source",
                     max_source_bytes=maximum,
                     max_artifact_bytes=maximum,
+                    readers=readers,
                     memo=memo,
                     expected=expected,
                     corpora=corpora,
@@ -682,6 +694,7 @@ def _admit_pair_result(
                     root / "source",
                     max_bytes=maximum,
                     max_source_bytes=maximum,
+                    readers=readers,
                     corpora=corpora,
                 ).warmup_final
             )
@@ -886,6 +899,7 @@ def run_object_worker(
     root: Path,
     *,
     max_request_bytes: int,
+    readers: ReaderIdentity,
     repo_root: Path | None = None,
     sink: MetricSink | None = None,
     cell_sinks: CellSinks | None = None,
@@ -911,6 +925,7 @@ def run_object_worker(
     failure record in the failure snapshot; a post-training stage failure of either cell raises
     through the v1 failure arm exactly as a single profile's does, with no result v2.
     """
+    readers = admit_readers(readers, parameter="readers")
     request = read_published_probe_request(objects, marker, max_request_bytes=max_request_bytes)
     pair = request if isinstance(request, PairProbeRequest) else None
     if pair is not None and sink is not None:
@@ -1011,6 +1026,7 @@ def run_object_worker(
             result = execute_probe_request(
                 request,
                 root,
+                readers=readers,
                 repo_root=repo_root,
                 on_start=start,
                 publication_timing=publication_timing,
@@ -1022,6 +1038,7 @@ def run_object_worker(
             result = execute_probe_request(
                 request,
                 root,
+                readers=readers,
                 repo_root=repo_root,
                 on_checkpoint=_checkpoint_callback(
                     objects,
@@ -1044,7 +1061,12 @@ def run_object_worker(
         with narrated_stage("result_admission"):
             if pair is not None:
                 result = _admit_pair_result(
-                    root, pair, result, admission_memos, corpus_memos.get("source")
+                    root,
+                    pair,
+                    result,
+                    admission_memos,
+                    corpus_memos.get("source"),
+                    readers=readers,
                 )
             else:
                 if not isinstance(request, ProbeRequest):
@@ -1055,6 +1077,7 @@ def run_object_worker(
                     result,
                     admission_memos.get("run"),
                     corpus_memos.get("source"),
+                    readers=readers,
                 )
         result_artifact = write_json(root, "worker/result.json", result, max_bytes=maximum)
         stage = "final_snapshot"
@@ -1147,6 +1170,7 @@ def run_object_worker(
                         json.loads((root / "worker" / "result.json").read_bytes()),
                         admission_memos,
                         corpus_memos.get("source"),
+                        readers=readers,
                     )
                 snapshot = publish_worker_snapshot(
                     objects,

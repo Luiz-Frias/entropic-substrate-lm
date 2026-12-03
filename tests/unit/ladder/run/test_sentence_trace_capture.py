@@ -16,6 +16,7 @@ from entropic_substrate.ladder.run.trace_capture import (
     capture_model_trace,
     read_model_trace,
 )
+from reader_helpers import live_readers
 
 
 @pytest.mark.slow
@@ -32,6 +33,7 @@ def test_portable_capture_rehydrates_a_complete_model_trace(
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     destination = tmp_path / "capture"
     destination.mkdir()
@@ -46,6 +48,7 @@ def test_portable_capture_rehydrates_a_complete_model_trace(
         max_source_bytes=1_000_000,
         max_total_bytes=50_000_000,
         max_artifacts=100,
+        readers=live_readers(),
     )
     if version == 1:
         # Test-only v1 wire fixture: no diagnostic roots existed in that format.
@@ -63,6 +66,7 @@ def test_portable_capture_rehydrates_a_complete_model_trace(
         max_source_bytes=1_000_000,
         max_total_bytes=50_000_000,
         max_artifacts=100,
+        readers=live_readers(),
     )
     assert captured["kind"] == "model_trace"
     assert captured["scientific_authority"] == "none"
@@ -79,6 +83,7 @@ def test_portable_capture_rehydrates_a_complete_model_trace(
             max_source_bytes=1_000_000,
             max_total_bytes=50_000_000,
             max_artifacts=100,
+            readers=live_readers(),
         )
 
 
@@ -95,6 +100,7 @@ def test_capture_refuses_budgets_and_occupied_destinations(
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     for name, limit in (("too-small", 1), ("too-few", 50_000_000)):
         destination = tmp_path / name
@@ -111,6 +117,7 @@ def test_capture_refuses_budgets_and_occupied_destinations(
                 max_source_bytes=1_000_000,
                 max_total_bytes=limit,
                 max_artifacts=1 if name == "too-few" else 100,
+                readers=live_readers(),
             )
         assert not list(destination.iterdir())
     with pytest.raises(ValueError, match="empty"):
@@ -125,6 +132,7 @@ def test_capture_refuses_budgets_and_occupied_destinations(
             max_source_bytes=1_000_000,
             max_total_bytes=50_000_000,
             max_artifacts=100,
+            readers=live_readers(),
         )
 
 
@@ -141,6 +149,7 @@ def test_capture_reader_detects_a_missing_referenced_checkpoint(
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     destination = tmp_path / "capture"
     destination.mkdir()
@@ -155,6 +164,7 @@ def test_capture_reader_detects_a_missing_referenced_checkpoint(
         max_source_bytes=1_000_000,
         max_total_bytes=50_000_000,
         max_artifacts=100,
+        readers=live_readers(),
     )
     next(destination.glob("*-prediction-*.pt")).unlink()
     with pytest.raises(ValueError):
@@ -165,6 +175,7 @@ def test_capture_reader_detects_a_missing_referenced_checkpoint(
             max_source_bytes=1_000_000,
             max_total_bytes=50_000_000,
             max_artifacts=100,
+            readers=live_readers(),
         )
 
 
@@ -184,6 +195,7 @@ def test_capture_includes_the_paused_generation_history(
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
         pause_after=1,
+        readers=live_readers(),
     )
     completed = run_probe_generation(
         output,
@@ -193,6 +205,7 @@ def test_capture_includes_the_paused_generation_history(
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
         resume=paused.receipt,
+        readers=live_readers(),
     )
     destination = tmp_path / "capture"
     destination.mkdir()
@@ -207,6 +220,7 @@ def test_capture_includes_the_paused_generation_history(
         max_source_bytes=1_000_000,
         max_total_bytes=50_000_000,
         max_artifacts=100,
+        readers=live_readers(),
     )
     manifest = read_json(destination, capture, max_bytes=10_000_000)
     assert paused.receipt.path in {item["path"] for item in manifest["artifacts"]}
@@ -235,6 +249,7 @@ def test_an_old_receipt_bound_to_the_run_is_refused_by_name_never_admitted_unrea
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     receipt = read_json(output, generation.receipt, max_bytes=10_000_000)
     receipt["schema"] = old
@@ -254,5 +269,8 @@ def test_an_old_receipt_bound_to_the_run_is_refused_by_name_never_admitted_unrea
             max_total_bytes=50_000_000,
             forensic_roots=(stale,),
             **limits,
+            readers=live_readers(),
         )
-        read_model_trace(destination, artifact, max_total_bytes=50_000_000, **limits)
+        read_model_trace(
+            destination, artifact, max_total_bytes=50_000_000, **limits, readers=live_readers()
+        )

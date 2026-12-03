@@ -14,6 +14,10 @@ from typing import Literal, TextIO, cast
 
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.kernel.artifacts import read_d1_artifact_bytes
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.runtime.logging import configure_logging, logger
 from entropic_substrate.ladder.capture.adapters.composite import build_sink_for_run
 from entropic_substrate.ladder.capture.ports.metric_sink import MetricSink
@@ -238,11 +242,13 @@ def run_worker_command(
     argv: Sequence[str],
     *,
     environ: Mapping[str, str],
+    readers: ReaderIdentity,
     objects: D1TrainerMailboxObjectPort | None = None,
     stdout: TextIO = sys.stdout,
     stderr: TextIO = sys.stderr,
 ) -> int:
     """Run one operation; report structured errors without credential/provider details."""
+    readers = admit_readers(readers, parameter="readers")
     stage = "arguments"
     # FOR-1637: set once `worker.start` has been logged (i.e. after the request is
     # admitted and the structured sink points at worker-log.jsonl); `worker.end`
@@ -306,6 +312,7 @@ def run_worker_command(
                         max_request_bytes=args.max_object_bytes,
                         repo_root=args.repo_root,
                         cell_sinks=provider,
+                        readers=readers,
                     )
                 finally:
                     provider.finish_open()
@@ -390,6 +397,7 @@ def run_worker_command(
                         max_request_bytes=args.max_object_bytes,
                         repo_root=args.repo_root,
                         sink=sink,
+                        readers=readers,
                     )
                     terminal_status = "FINISHED"
                 finally:
@@ -481,11 +489,22 @@ def run_worker_command(
         return 2
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Configure logging, then parse ``argv`` and dispatch. Returns a process exit code."""
+def main(argv: Sequence[str] | None = None, *, readers: ReaderIdentity) -> int:
+    """Configure logging, then parse ``argv`` and dispatch. Returns a process exit code.
+
+    The composition root hands the reader identity in; this module never composes it.
+    """
     configure_logging()
-    return run_worker_command(sys.argv[1:] if argv is None else argv, environ=os.environ)
+    return run_worker_command(
+        sys.argv[1:] if argv is None else argv, environ=os.environ, readers=readers
+    )
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Run directly, this module has no reader identity to hand its readers, so it refuses by
+    # name instead of starting a worker or exiting 0 having done nothing.
+    sys.stderr.write(
+        "this module does not start a worker; run "
+        "entropic_substrate.composition.entrypoints.pod_worker\n"
+    )
+    raise SystemExit(2)

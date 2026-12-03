@@ -1,7 +1,8 @@
 """The two DH-50 lifecycle run tags of a pair's MLflow runs and their closed vocabularies.
 
 A LEAF module: standard library only, names only. It is deliberately NOT a member of
-``checkpoint._READER_MODULES`` (precedent: ``worker_log_events``): the writers
+a reader member (precedent: ``worker_log_events``; both are recorded exclusions in
+``ladder/reader_members.py``): the writers
 (``worker_command._PairCellSinks``, driven by ``object_worker._PairObserver`` and
 ``worker_execution._execute_pair``) are members and the reader (``h_wave_monitor``) is not, so
 the one vocabulary both sides import lives outside the reader identity.

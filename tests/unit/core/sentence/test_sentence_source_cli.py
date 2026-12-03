@@ -11,10 +11,12 @@ from entropic_substrate.composition import source_cli
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.core.sentence.corpus import PreparedCorpus
 from entropic_substrate.core.sentence.records import SourceDocument
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.capture.custody.fineweb import FINEWEB_REVISION
 from entropic_substrate.ladder.run.journal import write_json
+from reader_helpers import live_readers
 
 
 def manifest() -> dict[str, object]:
@@ -56,7 +58,10 @@ def test_prepare_and_inspect_source_use_the_same_captured_documents(
     assert result["admitted_documents"] == 1 and result["rejected_documents"] == 2
     assert result["stopped_by"] == "source_exhausted"
     captured = read_prepared_corpus(
-        tmp_path / "source", ContentHash("sha256", result["source"]["sha256"]), max_bytes=1_000_000
+        tmp_path / "source",
+        ContentHash("sha256", result["source"]["sha256"]),
+        max_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert captured.candidates == documents
     assert b"".join(s.source for s in captured.records[0].segmentation.spans) == documents[0].source
@@ -223,9 +228,11 @@ def test_source_command_closes_owned_stream_before_publication_or_error_return(
     )
     original_write = source_cli.write_prepared_corpus
 
-    def checked_write(root: Path, corpus: PreparedCorpus, *, max_bytes: int) -> ArtifactIdentity:
+    def checked_write(
+        root: Path, corpus: PreparedCorpus, *, max_bytes: int, readers: ReaderIdentity
+    ) -> ArtifactIdentity:
         assert closed == [True], "source published before closing its owned stream"
-        return original_write(root, corpus, max_bytes=max_bytes)
+        return original_write(root, corpus, max_bytes=max_bytes, readers=readers)
 
     monkeypatch.setattr(source_cli, "write_prepared_corpus", checked_write)
     (tmp_path / "source").mkdir()

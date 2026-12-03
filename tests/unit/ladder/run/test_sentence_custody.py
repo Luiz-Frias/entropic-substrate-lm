@@ -12,6 +12,7 @@ from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.ladder.run import trace_capture
 from entropic_substrate.ladder.run.generation import run_probe_generation
 from entropic_substrate.ladder.run.journal import artifact_reference, write_json
+from reader_helpers import live_readers
 
 LIMITS = {
     "max_bytes": 10_000_000,
@@ -31,11 +32,19 @@ def build_capture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     root = tmp_path / "capture"
     root.mkdir()
     artifact = trace_capture.capture_model_trace(
-        output, training, generated.receipt, template.profile, template.source_root, root, **LIMITS
+        output,
+        training,
+        generated.receipt,
+        template.profile,
+        template.source_root,
+        root,
+        **LIMITS,
+        readers=live_readers(),
     )
     return root, artifact
 
@@ -60,7 +69,7 @@ def test_custody_does_not_call_native_admission_or_weaken_it(
     assert result["native_validation"] == "not_performed"
     assert result["scientific_authority"] == "none"
     with pytest.raises(RuntimeError, match="native admission required"):
-        trace_capture.read_model_trace(root, artifact, **LIMITS)
+        trace_capture.read_model_trace(root, artifact, **LIMITS, readers=live_readers())
     tensor_file = next(root.glob("*.pt"))
     with tensor_file.open("r+b") as stream:
         first = stream.read(1)

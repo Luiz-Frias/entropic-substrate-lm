@@ -1,9 +1,7 @@
 """Immutable local source capture and replay; not a scientific filing receipt."""
 
 import json
-from importlib import import_module, metadata
 from pathlib import Path
-from platform import python_version
 from typing import cast
 
 from entropic_substrate.core.sentence.corpus import (
@@ -12,44 +10,20 @@ from entropic_substrate.core.sentence.corpus import (
     SplitPolicy,
     prepare_documents,
 )
-from entropic_substrate.core.sentence.records import SourceDocument, content_identity
+from entropic_substrate.core.sentence.records import SourceDocument
 from entropic_substrate.core.sentence.segmentation import SegmentationPolicy
 from entropic_substrate.kernel.artifacts import (
     publish_d1_atomic_bytes,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 
 _VERSION = "h-source-capture-v2"
 _FILENAME = "prepared-corpus.json"
-# Faithful restatement (ruling E-2) of the pre-move member set at their
-# landed dotted names: the package member resolves to core.sentence (its
-# own __init__.py) per the p4 design-gate package-member constraint, not
-# the pre-move bare "sentence_prediction" name.
-_READER_MODULES = (
-    "core.sentence",
-    "core.sentence.records",
-    "core.sentence.segmentation",
-    "core.sentence.corpus",
-    "ladder.capture.capture",
-    "kernel.artifacts",
-    "kernel.lifecycle",
-)
-
-
-def _reader_identity() -> str:
-    """Pin the full interpreter version; widening compatibility needs validation."""
-    digests = []
-    for name in _READER_MODULES:
-        module = import_module(f"entropic_substrate.{name}")
-        if module.__file__ is None:
-            raise RuntimeError(f"source reader cannot bind module {name}")
-        source = Path(module.__file__)
-        _, _, digest = read_d1_artifact_bytes(source.parent, source.name, label="H source reader")
-        digests.append(f"{name}:{digest}")
-    return content_identity(
-        ("h-source-reader-v3", python_version(), metadata.version("pysbd"), *digests)
-    )
 
 
 def _json_bytes(value: object) -> bytes:
@@ -84,13 +58,14 @@ def _summary(corpus: PreparedCorpus) -> dict[str, object]:
 
 
 def write_prepared_corpus(
-    root: Path, corpus: PreparedCorpus, *, max_bytes: int
+    root: Path, corpus: PreparedCorpus, *, max_bytes: int, readers: ReaderIdentity
 ) -> ArtifactIdentity:
     """Replay admission, then publish without overwriting any existing target.
 
     The caller owns an existing directory and supplies an explicit byte limit.
     All examined candidates, including rejections, are retained for replay.
     """
+    readers = admit_readers(readers, parameter="readers")
     if type(corpus) is not PreparedCorpus:
         raise TypeError("source capture requires a PreparedCorpus")
     if type(max_bytes) is not int or max_bytes < 1:
@@ -101,7 +76,7 @@ def write_prepared_corpus(
     spec = corpus.spec
     payload = {
         "format_version": _VERSION,
-        "reader_id": _reader_identity(),
+        "reader_id": readers.source_id,
         "corpus_id": corpus.identity,
         "spec": {
             "candidate_limit": spec.candidate_limit,
@@ -162,13 +137,16 @@ def _reject_constant(value: str) -> object:
     raise ValueError(f"nonfinite JSON constant in source capture: {value}")
 
 
-def read_prepared_corpus(root: Path, expected: ContentHash, *, max_bytes: int) -> PreparedCorpus:
+def read_prepared_corpus(
+    root: Path, expected: ContentHash, *, max_bytes: int, readers: ReaderIdentity
+) -> PreparedCorpus:
     """Verify external digest and reader identity, then recompute every admission.
 
     V2 retains declared dataset provenance even for empty captures. V1 requires
     its original reader; historical bytes never acquire invented provenance.
     Unknown versions fail explicitly. No old E/D reader is widened.
     """
+    readers = admit_readers(readers, parameter="readers")
     if type(expected) is not ContentHash or expected.algorithm != "sha256":
         raise ValueError("source capture requires an expected SHA-256 digest")
     if type(max_bytes) is not int or max_bytes < 1:
@@ -186,7 +164,7 @@ def read_prepared_corpus(root: Path, expected: ContentHash, *, max_bytes: int) -
         raise ValueError("legacy source capture requires its original reader; no migration")
     if payload["format_version"] != _VERSION:
         raise ValueError("unsupported source capture format version")
-    if payload["reader_id"] != _reader_identity():
+    if payload["reader_id"] != readers.source_id:
         raise ValueError("source capture reader identity is incompatible")
     values = _fields(
         payload["spec"],

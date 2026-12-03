@@ -16,6 +16,7 @@ from entropic_substrate.ladder.run.checkpoint import save_checkpoint
 from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json, write_json
 from entropic_substrate.ladder.run.seals import SealMemo, read_seal, resume_seal, seal_step
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 
@@ -70,6 +71,7 @@ def test_constant_ancestor_reads_per_checkpoint_with_a_shared_memo(
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
             memo=memo,
+            readers=live_readers(),
         )
         per_checkpoint.append(len(calls) - before)
         parent = seal
@@ -101,6 +103,7 @@ def test_seal_step_itself_uses_the_memoised_parent_without_rewalking(
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
         memo=memo,
+        readers=live_readers(),
     )
     before = len(calls)
     seal_step(tmp_path, "chain", run, (_advance(run),), parent=seal1, max_bytes=LIMIT, memo=memo)
@@ -130,6 +133,7 @@ def test_a_fresh_memo_each_call_grows_with_chain_length_control_arm(
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
             memo=SealMemo(),  # a BRAND NEW, empty memo every time
+            readers=live_readers(),
         )
         per_call.append(len(calls) - before)
         parent = seal
@@ -160,6 +164,7 @@ def test_a_tampered_ancestor_is_refused_at_a_fresh_process_resume(tmp_path: Path
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
             memo=memo,
+            readers=live_readers(),
         )
         seals.append(seal)
         parent = seal
@@ -177,6 +182,7 @@ def test_a_tampered_ancestor_is_refused_at_a_fresh_process_resume(tmp_path: Path
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
             memo=None,  # a fresh process never shares the old memo
+            readers=live_readers(),
         )
 
 
@@ -196,9 +202,12 @@ def test_sealed_chain_replays_warmup_transition_and_resume(tmp_path: Path) -> No
         run.source_root,
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert seal.phase == "prediction" and seal.step == 2
-    fresh = SentenceExecution(run.profile, run.source_root, max_source_bytes=1_000_000)
+    fresh = SentenceExecution(
+        run.profile, run.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     resume_seal(tmp_path, prediction, fresh, max_bytes=LIMIT)
     tail = seal_step(
         tmp_path,
@@ -209,7 +218,13 @@ def test_sealed_chain_replays_warmup_transition_and_resume(tmp_path: Path) -> No
         max_bytes=LIMIT,
     )
     final = read_seal(
-        tmp_path, tail, run.profile, run.source_root, max_bytes=LIMIT, max_source_bytes=1_000_000
+        tmp_path,
+        tail,
+        run.profile,
+        run.source_root,
+        max_bytes=LIMIT,
+        max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert final.step == 4 and final.chain_length == 3
 
@@ -235,7 +250,9 @@ def test_the_ordinary_first_seal_refusals_stay_exactly_as_published(tmp_path: Pa
     with pytest.raises(ValueError, match=r"^initial seal must start codec warm-up at step one$"):
         seal_step(tmp_path, "gap", run, (run.advance(),), parent=None, max_bytes=LIMIT)
     assert not list(tmp_path.glob("gap*"))
-    fresh = SentenceExecution(run.profile, run.source_root, max_source_bytes=1_000_000)
+    fresh = SentenceExecution(
+        run.profile, run.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     seal = seal_step(tmp_path, "ok", fresh, (fresh.advance(),), parent=None, max_bytes=LIMIT)
     row = read_json(tmp_path, seal, max_bytes=LIMIT)
     row["schema"] = "h-checkpoint-seal-v2"
@@ -250,6 +267,7 @@ def test_the_ordinary_first_seal_refusals_stay_exactly_as_published(tmp_path: Pa
             run.source_root,
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 
@@ -258,7 +276,9 @@ def test_swapped_individually_valid_checkpoint_fails_measurement_binding(tmp_pat
     first = seal_step(
         tmp_path, "a", run, (run.advance(), run.advance()), parent=None, max_bytes=LIMIT
     )
-    other = SentenceExecution(run.profile, run.source_root, max_source_bytes=1_000_000)
+    other = SentenceExecution(
+        run.profile, run.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     torch.randn(11)
     second = seal_step(
         tmp_path, "b", other, (other.advance(), other.advance()), parent=None, max_bytes=LIMIT
@@ -276,6 +296,7 @@ def test_swapped_individually_valid_checkpoint_fails_measurement_binding(tmp_pat
             run.source_root,
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 
@@ -296,6 +317,7 @@ def test_seal_prefix_and_artifact_tampering_are_not_silently_repaired(tmp_path: 
             run.source_root,
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 
@@ -314,6 +336,7 @@ def test_optimizer_drift_cannot_keep_the_old_profile_label(tmp_path: Path) -> No
             run.source_root,
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 
@@ -339,6 +362,7 @@ def test_seal_inspection_preserves_training_rng(tmp_path: Path) -> None:
         run.source_root,
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     torch.testing.assert_close(torch.get_rng_state(), before, atol=0, rtol=0)
 
@@ -367,6 +391,7 @@ def test_a_memo_populated_by_a_memoless_walk_answers_get_for_every_node(tmp_path
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
         memo=memo,
+        readers=live_readers(),
     )
     assert memo.populated is True and tip.chain_length == 3
     for length, seal in enumerate(seals, start=1):
@@ -383,9 +408,25 @@ def test_a_second_walk_with_the_populated_memo_reads_nothing_from_disk(
     run, seals = _chain(tmp_path, 3)
     memo = SealMemo()
     kwargs = {"max_bytes": LIMIT, "max_source_bytes": 1_000_000}
-    read_seal(tmp_path, seals[-1], run.profile, run.source_root, memo=memo, **kwargs)
+    read_seal(
+        tmp_path,
+        seals[-1],
+        run.profile,
+        run.source_root,
+        memo=memo,
+        **kwargs,
+        readers=live_readers(),
+    )
     calls = _counted_ancestor_reads(monkeypatch)
-    again = read_seal(tmp_path, seals[-1], run.profile, run.source_root, memo=memo, **kwargs)
+    again = read_seal(
+        tmp_path,
+        seals[-1],
+        run.profile,
+        run.source_root,
+        memo=memo,
+        **kwargs,
+        readers=live_readers(),
+    )
     assert again.chain_length == 3 and calls == []
     assert (memo.seals_walked, memo.journals_read) == (3, 3)  # unchanged: no new work
 
@@ -403,12 +444,17 @@ def test_resume_seal_forwards_its_memo_and_defaults_to_the_full_walk(
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
         memo=memo,
+        readers=live_readers(),
     )
     calls = _counted_ancestor_reads(monkeypatch)
-    fresh = SentenceExecution(run.profile, run.source_root, max_source_bytes=1_000_000)
+    fresh = SentenceExecution(
+        run.profile, run.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     resume_seal(tmp_path, seals[-1], fresh, max_bytes=LIMIT, memo=memo)
     assert calls == []  # the memo reached read_seal
-    again = SentenceExecution(run.profile, run.source_root, max_source_bytes=1_000_000)
+    again = SentenceExecution(
+        run.profile, run.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     resume_seal(tmp_path, seals[-1], again, max_bytes=LIMIT)
     assert len(calls) == 4  # memo-less: 2 nodes x (journal + checkpoint metadata)
 
@@ -419,14 +465,24 @@ def test_a_memo_never_skips_the_source_digest_check(tmp_path: Path) -> None:
     run, seals = _chain(tmp_path, 2)
     memo = SealMemo()
     kwargs = {"max_bytes": LIMIT, "max_source_bytes": 1_000_000}
-    read_seal(tmp_path, seals[-1], run.profile, run.source_root, memo=memo, **kwargs)
+    read_seal(
+        tmp_path,
+        seals[-1],
+        run.profile,
+        run.source_root,
+        memo=memo,
+        **kwargs,
+        readers=live_readers(),
+    )
     assert memo.get(seals[-1]) is not None  # the tip itself is a memo hit
     forged = tmp_path / "forged-source"
     shutil.copytree(run.source_root, forged)
     corpus = forged / "prepared-corpus.json"
     corpus.write_bytes(corpus.read_bytes() + b" ")
     with pytest.raises(ValueError):
-        read_seal(tmp_path, seals[-1], run.profile, forged, memo=memo, **kwargs)
+        read_seal(
+            tmp_path, seals[-1], run.profile, forged, memo=memo, **kwargs, readers=live_readers()
+        )
 
 
 def test_an_ordinary_chain_that_does_not_open_at_warmup_step_one_is_refused_on_read(
@@ -453,6 +509,7 @@ def test_an_ordinary_chain_that_does_not_open_at_warmup_step_one_is_refused_on_r
         run_identity=run.profile.identity,
         measurement=forged_journal.content_hash,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     forged_seal = write_json(
         tmp_path,
@@ -472,4 +529,32 @@ def test_an_ordinary_chain_that_does_not_open_at_warmup_step_one_is_refused_on_r
             run.source_root,
             max_bytes=LIMIT,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
+
+
+def test_a_seal_chain_is_refused_under_another_identity_with_or_without_a_memo(
+    tmp_path: Path,
+) -> None:
+    from entropic_substrate.composition import reader_root
+
+    run = engine(tmp_path)
+    memo = SealMemo()
+    seal = seal_step(
+        tmp_path, "chain", run, (_advance(run),), parent=None, max_bytes=LIMIT, memo=memo
+    )
+    live = reader_root.measure_regime()
+    other = reader_root.compose_readers(
+        python=live.python, torch=live.torch + "+other", pysbd=live.pysbd
+    )
+    options = {"max_bytes": LIMIT, "max_source_bytes": 1_000_000}
+    # no memo: the checkpoint reader's own mismatch refusal fires
+    with pytest.raises(ValueError, match="checkpoint version or reader identity is incompatible"):
+        read_seal(tmp_path, seal, run.profile, run.source_root, readers=other, memo=None, **options)
+    # a memo populated under the live identity cannot serve a hit to the other one
+    read_seal(
+        tmp_path, seal, run.profile, run.source_root, readers=live_readers(), memo=memo, **options
+    )
+    assert memo.populated
+    with pytest.raises(ValueError, match="a seal memo serves exactly one reader identity"):
+        read_seal(tmp_path, seal, run.profile, run.source_root, readers=other, memo=memo, **options)

@@ -33,6 +33,7 @@ import entropic_substrate
 import repo_paths
 from entropic_substrate.kernel.runtime.logging import configure_logging
 from entropic_substrate.ladder.run.worker_command import run_worker_command
+from reader_helpers import live_readers
 
 REPO = repo_paths.REPO_ROOT
 # The src tree THIS process imported (the checkout's own src in a normal run),
@@ -53,6 +54,7 @@ from pathlib import Path
 from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _ObjectStore
 from tests.unit.ladder.run.test_sentence_worker_execution import prepared
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.kernel.runtime.logging import configure_logging
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
@@ -73,6 +75,7 @@ raise SystemExit(
             "--request-size", str(marker.size_bytes), "--local-tiny",
         ],
         environ={},
+        readers=load_readers(),
         objects=objects,
     )
 )
@@ -175,6 +178,7 @@ def test_host_publish_verb_stderr_now_carries_publish_lines_and_stays_otherwise_
         objects=objects,
         stdout=out,
         stderr=err,
+        readers=live_readers(),
     )
     assert status == 0 and err.getvalue() == ""
     assert json.loads(out.getvalue())["status"] == "request_published"

@@ -14,6 +14,10 @@ from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.core.sentence.sampling import SamplingSpec, SentenceSampler
 from entropic_substrate.core.sentence.scoring import importance_statistics
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.run.execution import batch_coordinates
@@ -46,6 +50,7 @@ def read_evaluation(
     *,
     max_bytes: int,
     max_source_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]:
@@ -69,7 +74,9 @@ def read_evaluation(
     process (``memo=None``) or a fresh memo still reads and replays everything as
     the admission predicate.
     """
+    readers = admit_readers(readers, parameter="readers")
     if memo is not None:
+        memo.bind(readers)
         remembered = memo.get_evaluation(artifact)
         if remembered is not None:
             memo.evaluations_memo_hits += 1
@@ -91,6 +98,7 @@ def read_evaluation(
         source_root,
         max_bytes=max_bytes,
         max_source_bytes=max_source_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -108,9 +116,9 @@ def read_evaluation(
         raise ValueError("evaluation does not cover its declared batch population")
     expected = ContentHash("sha256", profile.source_digest)
     corpus = (
-        read_prepared_corpus(source_root, expected, max_bytes=max_source_bytes)
+        read_prepared_corpus(source_root, expected, max_bytes=max_source_bytes, readers=readers)
         if corpora is None
-        else corpora.read(source_root, expected, max_bytes=max_source_bytes)
+        else corpora.read(source_root, expected, max_bytes=max_source_bytes, readers=readers)
     )
     sampler = SentenceSampler(
         corpus,

@@ -39,6 +39,7 @@ from entropic_substrate.ladder.capture.ports.run_descriptor import (
 from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtractor
 from entropic_substrate.ladder.run.seals import SealedStep, SealMemo, narrated_admission
 from entropic_substrate.ladder.run.worker_execution import narrated_stage
+from reader_helpers import live_readers
 
 WARMUP = 1000
 TRAINING_ROW = {
@@ -430,6 +431,7 @@ def test_live_worker_command_mirrors_its_final_leg_stages_to_the_tracking_run(
         objects=objects,
         stdout=StringIO(),
         stderr=err,
+        readers=live_readers(),
     )
     assert status == 0, err.getvalue()
 

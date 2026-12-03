@@ -53,6 +53,7 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
     publish_verified_object,
 )
+from reader_helpers import live_readers
 
 _WRITER_THREAD_NAME = "mlflow-sink-writer"
 _TERMINAL_MARKERS = {"complete", "paused", "stopped", "failure"}
@@ -192,6 +193,7 @@ def test_training_loop_narrates_phases_seals_and_evaluations(
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     assert result.status == "training_complete"
     rows = read_log(log_file)
@@ -280,6 +282,7 @@ def test_evaluation_start_is_on_disk_while_the_evaluation_runs(
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     assert seen == [
         ["evaluation.start"],
@@ -315,6 +318,7 @@ def test_checkpoint_seal_is_logged_after_the_l1_window_closes(
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
         publication_timing=_Timing(),
+        readers=live_readers(),
     )
     assert at_close == [0, 1, 2]
     assert len(of(read_log(log_file), "checkpoint.seal")) == 3
@@ -471,7 +475,9 @@ def test_snapshot_publication_is_bracketed_and_every_object_put_is_reported(
     marker = publish_probe_request(objects, request, inputs)
     workspace = tmp_path / "snapshot-worker"
     workspace.mkdir()
-    run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+    run_object_worker(
+        objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
     before = len(read_log(log_file))
     publish_worker_snapshot(
         objects, request, workspace, ("worker/start.json",), name="direct-probe"
@@ -500,7 +506,9 @@ def test_object_worker_reports_stages_snapshots_and_the_completion_marker_once(
     workspace = tmp_path / "object-worker"
     workspace.mkdir()
     before = len(read_log(log_file))
-    terminal = run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
     rows = read_log(log_file)[before:]
     complete_key = f"{request.prefix}/complete.json"
     assert terminal.key == complete_key
@@ -576,7 +584,9 @@ def test_a_stop_marker_is_reported_when_observed_and_a_failed_poll_is_a_warning(
     marker = publish_probe_request(objects, request, inputs)
     workspace = tmp_path / "stopped-worker"
     workspace.mkdir()
-    terminal = run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
     assert terminal.key == f"{request.prefix}/stopped.json"
     rows = read_log(log_file)
 
@@ -610,7 +620,9 @@ def test_the_stop_poll_backs_off_between_failed_reads_on_the_existing_schedule(
     marker = publish_probe_request(objects, request, inputs)
     workspace = tmp_path / "stopped-worker"
     workspace.mkdir()
-    run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+    run_object_worker(
+        objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
     assert slept == [0.05]
 
 
@@ -627,7 +639,9 @@ def test_a_present_marker_for_another_request_is_never_reported_as_observed(
     marker = publish_probe_request(objects, request, inputs)
     workspace = tmp_path / "foreign-marker-worker"
     workspace.mkdir()
-    terminal = run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
     rows = read_log(log_file)
     assert terminal.key == f"{request.prefix}/complete.json"
     assert of(rows, "stop_marker.observed") == []
@@ -1087,7 +1101,12 @@ def test_run_command_brackets_the_worker_and_keeps_stdout_and_stderr_channels_cl
     workspace.mkdir()
     out, err = StringIO(), StringIO()
     status = run_worker_command(
-        _run_args(workspace, tmp_path, marker), environ={}, objects=objects, stdout=out, stderr=err
+        _run_args(workspace, tmp_path, marker),
+        environ={},
+        objects=objects,
+        stdout=out,
+        stderr=err,
+        readers=live_readers(),
     )
     assert status == 0, err.getvalue()
     # G6: the injected channels stay byte-identical to the pre-FOR-1637 contract.
@@ -1142,6 +1161,7 @@ def test_worker_start_carries_the_request_image_and_code_commit_unswapped(
         objects=objects,
         stdout=StringIO(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 2
     (start,) = of(read_log(worker_log_path(workspace)), "worker.start")
@@ -1166,7 +1186,12 @@ def test_a_failed_run_ends_the_worker_exactly_once_with_its_stage_and_error_type
     workspace.mkdir()
     out, err = StringIO(), StringIO()
     status = run_worker_command(
-        _run_args(workspace, tmp_path, marker), environ={}, objects=objects, stdout=out, stderr=err
+        _run_args(workspace, tmp_path, marker),
+        environ={},
+        objects=objects,
+        stdout=out,
+        stderr=err,
+        readers=live_readers(),
     )
     assert status == 2
     assert json.loads(err.getvalue())["stage"] == "worker_execution"
@@ -1198,6 +1223,7 @@ def test_a_stdout_write_that_fails_after_the_worker_ended_does_not_end_it_twice(
         objects=objects,
         stdout=_BadOut(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 2  # the refusal envelope is still returned
     ends = of(read_log(worker_log_path(workspace)), "worker.end")
@@ -1234,6 +1260,7 @@ def test_run_command_declares_the_worker_log_to_the_sink_builder(
         objects=objects,
         stdout=StringIO(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 0
     (kwargs,) = declared
@@ -1285,7 +1312,9 @@ def test_the_event_vocabulary_is_closed_both_ways(
     stop_marker = publish_probe_request(stopping, request, inputs)
     stop_workspace = tmp_path / "stop-worker"
     stop_workspace.mkdir()
-    run_object_worker(stopping, stop_marker, stop_workspace, max_request_bytes=1_000_000)
+    run_object_worker(
+        stopping, stop_marker, stop_workspace, max_request_bytes=1_000_000, readers=live_readers()
+    )
 
     # worker.start/end, phase.*, checkpoint.seal, evaluation.*, completion.written (complete)
     (tmp_path / "full").mkdir()
@@ -1300,6 +1329,7 @@ def test_the_event_vocabulary_is_closed_both_ways(
         objects=objects,
         stdout=StringIO(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 0
 

@@ -2,8 +2,8 @@
 
 Rung A (operator ruling 2026-10-27) gathers the class gates that were scattered across
 the worker request, runner, worker command, execution/completion receipts and launch
-into this table, without changing a single verdict (pinned by
-``tests/unit/ladder/run/test_h_run_admission_sites.py``).
+into this table, without changing a single verdict (pinned by the
+run-admission site tests).
 
 Rung B (operator ruling 2026-10-27, "option B") admits the scientific classes ``pilot``
 and ``confirmatory`` at H1-H5 on the remote worker and the launch, but only under a
@@ -18,7 +18,7 @@ refusals are new text with no legacy site wording, so the port names them and ev
 site raises the name verbatim.
 
 Every gate reads this table: the launch (ladder/run/h_probe_launch.py) and the five
-``h-checkpoint-reader-v2`` members worker_request, runner, worker_command,
+checkpoint reader members worker_request, runner, worker_command,
 worker_execution and worker_completion. This module is itself a member of that reader set
 (door amendment ruled 2026-10-27), so the policy the members enforce is bound into the
 checkpoint identity and changing it re-pins.

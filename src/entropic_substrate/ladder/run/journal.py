@@ -20,6 +20,7 @@ from entropic_substrate.kernel.artifacts import (
     read_d1_artifact_bytes,
     relative_d1_artifact_path,
 )
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.run.execution import SentenceExecution, batch_coordinates
@@ -284,9 +285,19 @@ def write_journal(
     }
     expected = ContentHash("sha256", engine.profile.source_digest)
     corpus = (
-        read_prepared_corpus(engine.source_root, expected, max_bytes=engine.max_source_bytes)
+        read_prepared_corpus(
+            engine.source_root,
+            expected,
+            max_bytes=engine.max_source_bytes,
+            readers=engine.readers,
+        )
         if engine.corpora is None
-        else engine.corpora.read(engine.source_root, expected, max_bytes=engine.max_source_bytes)
+        else engine.corpora.read(
+            engine.source_root,
+            expected,
+            max_bytes=engine.max_source_bytes,
+            readers=engine.readers,
+        )
     )
     _validate(payload, engine.profile, corpus)
     return write_json(root, name, payload, max_bytes=max_bytes)
@@ -300,13 +311,14 @@ def read_journal(
     *,
     max_bytes: int,
     max_source_bytes: int,
+    readers: ReaderIdentity,
     corpora: "CorpusMemo | None" = None,
 ) -> dict[str, object]:
     payload = read_json(root, artifact, max_bytes=max_bytes)
     expected = ContentHash("sha256", profile.source_digest)
     corpus = (
-        read_prepared_corpus(source_root, expected, max_bytes=max_source_bytes)
+        read_prepared_corpus(source_root, expected, max_bytes=max_source_bytes, readers=readers)
         if corpora is None
-        else corpora.read(source_root, expected, max_bytes=max_source_bytes)
+        else corpora.read(source_root, expected, max_bytes=max_source_bytes, readers=readers)
     )
     return _validate(payload, profile, corpus)

@@ -16,6 +16,7 @@ from entropic_substrate.ladder.capture.capture import write_prepared_corpus
 from entropic_substrate.ladder.run import execution as runtime
 from entropic_substrate.ladder.run.checkpoint import save_checkpoint
 from entropic_substrate.ladder.run.execution import SentenceExecution
+from reader_helpers import live_readers
 
 
 def engine(root: Path) -> SentenceExecution:
@@ -26,11 +27,12 @@ def engine(root: Path) -> SentenceExecution:
         original.candidates,
         replace(original.spec, splits=SplitPolicy(validation_buckets=2000, test_buckets=1000)),
     )
-    artifact = write_prepared_corpus(source, prepared, max_bytes=1_000_000)
+    artifact = write_prepared_corpus(source, prepared, max_bytes=1_000_000, readers=live_readers())
     return SentenceExecution(
         replace(profile(), source_digest=artifact.content_hash.digest),
         source,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
 
 
@@ -89,9 +91,12 @@ def test_fresh_engine_resume_matches_uninterrupted_next_step(tmp_path: Path) -> 
         step=run.step,
         run_identity=run.profile.identity,
         max_bytes=10_000_000,
+        readers=live_readers(),
     )
     expected = run.advance()
-    restored = SentenceExecution(run.profile, tmp_path / "source", max_source_bytes=1_000_000)
+    restored = SentenceExecution(
+        run.profile, tmp_path / "source", max_source_bytes=1_000_000, readers=live_readers()
+    )
     restored.resume(
         tmp_path, "step.pt", checkpoint.content_hash, phase="prediction", max_bytes=10_000_000
     )
@@ -116,7 +121,9 @@ def test_source_mismatch_fails_before_model_initialization(tmp_path: Path) -> No
     run = engine(tmp_path)
     rng = torch.get_rng_state()
     with pytest.raises(ValueError, match="digest"):
-        SentenceExecution(profile(), tmp_path / "source", max_source_bytes=1_000_000)
+        SentenceExecution(
+            profile(), tmp_path / "source", max_source_bytes=1_000_000, readers=live_readers()
+        )
     torch.testing.assert_close(torch.get_rng_state(), rng, atol=0, rtol=0)
     assert run.step == 0
 
@@ -132,13 +139,16 @@ def test_inventories_measure_all_deployed_and_phase_active_parameters(tmp_path: 
 
 
 def test_empty_validation_split_is_rejected_without_training_fallback(tmp_path: Path) -> None:
-    artifact = write_prepared_corpus(tmp_path, corpus(), max_bytes=1_000_000)
+    artifact = write_prepared_corpus(
+        tmp_path, corpus(), max_bytes=1_000_000, readers=live_readers()
+    )
     rng = torch.get_rng_state()
     with pytest.raises(ValueError, match="empty"):
         SentenceExecution(
             replace(profile(), source_digest=artifact.content_hash.digest),
             tmp_path,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
     torch.testing.assert_close(torch.get_rng_state(), rng, atol=0, rtol=0)
 
@@ -218,8 +228,11 @@ def test_engine_resume_retains_checkpointed_generation_feedback(tmp_path: Path) 
         run_identity=run.profile.identity,
         rollout=state,
         max_bytes=10_000_000,
+        readers=live_readers(),
     )
-    fresh = SentenceExecution(run.profile, tmp_path / "source", max_source_bytes=1_000_000)
+    fresh = SentenceExecution(
+        run.profile, tmp_path / "source", max_source_bytes=1_000_000, readers=live_readers()
+    )
     fresh.resume(
         tmp_path, "feedback.pt", checkpoint.content_hash, phase="prediction", max_bytes=10_000_000
     )
@@ -233,7 +246,9 @@ def test_recorded_autocast_equals_what_torch_reports_inside_the_execution_site(
     """The record is OBSERVED: torch's state at the real site matches the recorded entry."""
     template = engine(tmp_path)
     profile_under_test = replace(template.profile, precision=precision)  # type: ignore[arg-type]
-    run = SentenceExecution(profile_under_test, template.source_root, max_source_bytes=1_000_000)
+    run = SentenceExecution(
+        profile_under_test, template.source_root, max_source_bytes=1_000_000, readers=live_readers()
+    )
     seen: list[tuple[bool, str]] = []
     original = runtime.codec_warmup_loss
 

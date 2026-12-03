@@ -21,6 +21,7 @@ from tests.unit.core.sentence.test_sentence_execution import engine
 
 from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtractor
 from entropic_substrate.ladder.run.runner import run_probe_training
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 
@@ -61,6 +62,7 @@ def test_committed_training_steps_reach_the_sink_unmodified(tmp_path: Path) -> N
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         sink=sink,
+        readers=live_readers(),
     )
 
     assert result.status == "training_complete"
@@ -92,6 +94,7 @@ def test_no_sink_is_the_default_and_training_still_completes(tmp_path: Path) -> 
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
 
     assert result.status == "training_complete"
@@ -306,6 +309,7 @@ def test_evaluation_reports_reach_the_sink_after_their_receipt(tmp_path: Path) -
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         sink=sink,
+        readers=live_readers(),
     )
     assert result.status == "training_complete"
     kinds = [row["schema"] for row in sink.records]
@@ -375,7 +379,9 @@ def test_the_workers_lifecycle_records_are_not_projected_either(tmp_path: Path) 
     root.mkdir()
     sink = _FakeSink()
 
-    run_object_worker(objects, marker, root, max_request_bytes=1_000_000, sink=sink)
+    run_object_worker(
+        objects, marker, root, max_request_bytes=1_000_000, sink=sink, readers=live_readers()
+    )
 
     extractor = HTrainingStepExtractor(warmup_steps=request.profile.schedule.warmup_steps)
     lifecycle = [r for r in sink.records if r.get("schema") == "h-run-lifecycle-v1"]

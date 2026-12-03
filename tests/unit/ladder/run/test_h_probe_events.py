@@ -13,6 +13,7 @@ from entropic_substrate.ladder.run.h_probe_events import read_probe_event
 from entropic_substrate.ladder.run.object_worker import run_object_worker
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 
 def _run_and_fetch_checkpoint_key(tmp_path: Path) -> tuple[_ObjectStore, ProbeRequest, str]:
@@ -21,7 +22,7 @@ def _run_and_fetch_checkpoint_key(tmp_path: Path) -> tuple[_ObjectStore, ProbeRe
     marker = publish_probe_request(objects, request, inputs)
     root = tmp_path / "run-worker"
     root.mkdir()
-    run_object_worker(objects, marker, root, max_request_bytes=1_000_000)
+    run_object_worker(objects, marker, root, max_request_bytes=1_000_000, readers=live_readers())
     key = f"{request.prefix}/checkpoint-00000002.json"
     assert key in objects.values
     return objects, request, key
@@ -146,7 +147,7 @@ def test_real_worker_events_share_one_lineage_and_remain_observations(
     marker = publish_probe_request(objects, request, inputs)
     root = tmp_path / "run-worker"
     root.mkdir()
-    run_object_worker(objects, marker, root, max_request_bytes=1_000_000)
+    run_object_worker(objects, marker, root, max_request_bytes=1_000_000, readers=live_readers())
     for name, status in (
         ("started", "inputs_admitted"),
         ("checkpoint-00000002", "checkpoint"),

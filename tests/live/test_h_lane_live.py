@@ -54,6 +54,7 @@ from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtrac
 from entropic_substrate.ladder.run.runner import run_probe_training
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 MLFLOW_TRACKING_ENV = "MLFLOW_TRACKING_URI"
 REPO_ROOT = repo_paths.REPO_ROOT
@@ -98,6 +99,7 @@ def test_live_h_training_steps_reach_a_real_mlflow_run(tmp_path: Path) -> None:
             max_source_bytes=1_000_000,
             max_artifact_bytes=10_000_000,
             sink=sink,
+            readers=live_readers(),
         )
     finally:
         sink.finish()
@@ -164,6 +166,7 @@ def test_live_h_worker_run_is_captured_by_the_capture_lane(
         objects=objects,
         stdout=out,
         stderr=err,
+        readers=live_readers(),
     )
     assert status == 0, err.getvalue()
 
@@ -232,6 +235,7 @@ def _run_local_tiny_worker(
         objects=store,
         stdout=StringIO(),
         stderr=err,
+        readers=live_readers(),
     )
     log = workspace.parent / f"{workspace.name}.observability" / "worker-log.jsonl"
     rows = [json.loads(line) for line in log.read_text().splitlines() if line]

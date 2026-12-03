@@ -45,8 +45,8 @@ from tests.unit.ladder.run.worker.test_h_probe_controller import Guard, Provider
 
 import entropic_substrate
 import repo_paths
+from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.runtime.logging import logger
-from entropic_substrate.ladder.run import checkpoint
 from entropic_substrate.ladder.run.h_probe_process import ProbeWatchdogProcess
 from entropic_substrate.ladder.run.h_runpod_transport import ProbeAccount, ProbeProviderError
 from entropic_substrate.ladder.run.transport.d1_trainer_object_transport import (
@@ -116,7 +116,12 @@ def test_the_vocabulary_is_a_stdlib_only_leaf_outside_the_reader_identity() -> N
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert imported <= {"__future__"}
-    assert not any("h_probe_log_events" in m for m in checkpoint._READER_MODULES)  # pyright: ignore[reportPrivateUsage]
+    declared = {
+        name
+        for manifest in reader_root.MANIFESTS
+        for name in (*manifest.member_names, *manifest.exclusion_names)
+    }
+    assert not any("h_probe_log_events" in name for name in declared)
 
 
 def test_the_host_vocabulary_is_closed_and_disjoint_from_the_worker_vocabulary() -> None:

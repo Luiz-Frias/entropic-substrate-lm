@@ -40,6 +40,7 @@ from entropic_substrate.ladder.run.worker_transport import (
     VerificationReadRetry,
     publish_probe_request,
 )
+from reader_helpers import live_readers
 
 
 @dataclass
@@ -152,7 +153,9 @@ def test_final_snapshot_puts_only_files_new_since_the_last_checkpoint(tmp_path: 
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    terminal = run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
 
     # The last checkpoint's own EVENT (never its marker, which is published
     # one step earlier and would leave that event itself in the tail) is the

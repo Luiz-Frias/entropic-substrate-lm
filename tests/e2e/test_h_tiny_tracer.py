@@ -31,6 +31,7 @@ from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus, write_prepared_corpus
 from entropic_substrate.ladder.capture.ports.run_descriptor import TrackingRunDescriptor
 from entropic_substrate.ladder.run.execution import SentenceExecution
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 _REGIME_FIELDS = {"run_class", "device", "precision", "source_digest"}
@@ -50,7 +51,7 @@ def _foreign_capture(root: Path) -> tuple[Path, str]:
         original.candidates,
         replace(original.spec, splits=SplitPolicy(validation_buckets=2000, test_buckets=1000)),
     )
-    write_prepared_corpus(local, prepared, max_bytes=LIMIT)
+    write_prepared_corpus(local, prepared, max_bytes=LIMIT, readers=live_readers())
     payload = json.loads((local / "prepared-corpus.json").read_text())
     payload["reader_id"] = "f" * 64
     foreign = root / "foreign" / "prepared-corpus.json"
@@ -129,14 +130,18 @@ def test_reseal_replays_foreign_candidates_under_the_local_reader(tmp_path: Path
         _read_foreign(foreign)
     output = tmp_path / "source"
     output.mkdir()
-    artifact = reseal_foreign_corpus(foreign, output, max_bytes=LIMIT)
-    replayed = read_prepared_corpus(output, artifact.content_hash, max_bytes=LIMIT)
+    artifact = reseal_foreign_corpus(foreign, output, max_bytes=LIMIT, readers=live_readers())
+    replayed = read_prepared_corpus(
+        output, artifact.content_hash, max_bytes=LIMIT, readers=live_readers()
+    )
     assert replayed.identity == identity
 
 
 def _read_foreign(foreign: Path) -> None:
     digest = hashlib.sha256(foreign.read_bytes()).hexdigest()
-    read_prepared_corpus(foreign.parent, ContentHash("sha256", digest), max_bytes=LIMIT)
+    read_prepared_corpus(
+        foreign.parent, ContentHash("sha256", digest), max_bytes=LIMIT, readers=live_readers()
+    )
 
 
 @pytest.mark.parametrize("field", ["corpus_id", "text", "summary"])
@@ -153,7 +158,7 @@ def test_reseal_refuses_a_capture_that_does_not_replay(tmp_path: Path, field: st
     output = tmp_path / "source"
     output.mkdir()
     with pytest.raises(ValueError):
-        reseal_foreign_corpus(foreign, output, max_bytes=LIMIT)
+        reseal_foreign_corpus(foreign, output, max_bytes=LIMIT, readers=live_readers())
     assert not tuple(output.iterdir()), "a refused reseal must not publish a capture"
 
 
@@ -161,7 +166,7 @@ def _local_profile(tmp_path: Path) -> tuple[HProfile, Path]:
     foreign, _ = _foreign_capture(tmp_path)
     source = tmp_path / "source"
     source.mkdir()
-    artifact = reseal_foreign_corpus(foreign, source, max_bytes=LIMIT)
+    artifact = reseal_foreign_corpus(foreign, source, max_bytes=LIMIT, readers=live_readers())
     return localize_profile(
         _remote(profile()), source_digest=artifact.content_hash.digest, precision="fp32"
     ), source
@@ -177,6 +182,7 @@ def test_trace_routes_every_row_through_the_worker_shaped_sink(tmp_path: Path) -
         max_source_bytes=LIMIT,
         max_artifact_bytes=LIMIT,
         sink_builder=builder,
+        readers=live_readers(),
     )
     assert result.status == "training_complete"
     (call,) = builder.calls
@@ -216,6 +222,7 @@ def test_trace_finishes_its_sink_when_training_raises(
             max_source_bytes=LIMIT,
             max_artifact_bytes=LIMIT,
             sink_builder=builder,
+            readers=live_readers(),
         )
     # DN-1643-PORT: every raised exit terminates the run FAILED, exactly once.
     assert builder.sink.statuses == ["FAILED"]
@@ -243,6 +250,7 @@ def test_trace_finishes_failed_on_a_base_exception(
             max_source_bytes=LIMIT,
             max_artifact_bytes=LIMIT,
             sink_builder=builder,
+            readers=live_readers(),
         )
     assert builder.sink.statuses == ["FAILED"]
 

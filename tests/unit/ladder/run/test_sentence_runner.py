@@ -15,6 +15,7 @@ from entropic_substrate.ladder.run.runner import (
     run_probe_training,
 )
 from entropic_substrate.ladder.run.seals import SealMemo, read_seal
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 
@@ -29,6 +30,7 @@ def test_training_driver_completes_declared_budgets_and_evaluation_grid(tmp_path
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert result.status == "training_complete"
     seal = read_seal(
@@ -38,6 +40,7 @@ def test_training_driver_completes_declared_budgets_and_evaluation_grid(tmp_path
         template.source_root,
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert seal.phase == "prediction" and seal.step == 4
     receipt = read_json(output, result.receipt, max_bytes=LIMIT)
@@ -57,6 +60,7 @@ def test_pause_and_resume_finish_without_restarting_the_codec(tmp_path: Path) ->
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         stop_after_seal=lambda phase, step: phase == "prediction" and step == 2,
+        readers=live_readers(),
     )
     assert paused.status == "paused"
     completed = run_probe_training(
@@ -66,6 +70,7 @@ def test_pause_and_resume_finish_without_restarting_the_codec(tmp_path: Path) ->
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         resume=paused.receipt,
+        readers=live_readers(),
     )
     assert completed.status == "training_complete"
     last = read_seal(
@@ -75,6 +80,7 @@ def test_pause_and_resume_finish_without_restarting_the_codec(tmp_path: Path) ->
         template.source_root,
         max_bytes=LIMIT,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert last.chain_length == 3
     report = read_json(output, completed.receipt, max_bytes=LIMIT)
@@ -91,6 +97,7 @@ def test_fresh_run_never_overwrites_an_existing_output(tmp_path: Path) -> None:
             tmp_path,
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -117,6 +124,7 @@ def test_numerical_failure_retains_evidence_and_does_not_emit_completion(
             output,
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     failures = list(output.glob("*-failure.json"))
     assert len(failures) == 1
@@ -160,6 +168,7 @@ def test_probe_driver_refuses_scientific_authority_and_remote_successors(tmp_pat
                 output,
                 max_source_bytes=1_000_000,
                 max_artifact_bytes=LIMIT,
+                readers=live_readers(),
             )
     assert not list(output.iterdir())
 
@@ -187,6 +196,7 @@ def test_empty_evaluation_cannot_satisfy_the_completion_grid(
             output,
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -202,6 +212,7 @@ def test_completed_receipt_is_idempotent_without_reinitializing_training(
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     files = sorted(p.name for p in output.iterdir())
 
@@ -216,6 +227,7 @@ def test_completed_receipt_is_idempotent_without_reinitializing_training(
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         resume=first.receipt,
+        readers=live_readers(),
     )
     assert second == first and sorted(p.name for p in output.iterdir()) == files
 
@@ -231,6 +243,7 @@ def _paused(tmp_path: Path) -> tuple[TrainingProgress, Path, SentenceExecution]:
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         stop_after_seal=lambda phase, step: phase == "prediction" and step == 2,
+        readers=live_readers(),
     )
     return paused, output, template
 
@@ -245,6 +258,7 @@ def test_the_completion_walk_hands_its_populated_memo_to_the_caller(tmp_path: Pa
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     memo = result.admission_memo
     assert memo is not None and memo.populated
@@ -268,6 +282,7 @@ def test_training_progress_keeps_its_value_semantics_with_the_memo_riding_along(
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     bare = replace(result, admission_memo=None)
     assert result == bare and hash(result) == hash(bare)
@@ -279,6 +294,7 @@ def test_training_progress_keeps_its_value_semantics_with_the_memo_riding_along(
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
         resume=result.receipt,
+        readers=live_readers(),
     )
     # An already-complete resume ran no completion walk here: nothing to hand on.
     assert again == result and again.admission_memo is None
@@ -305,11 +321,15 @@ def test_a_fresh_process_resume_still_walks_every_node(
     }
     source = template.source_root
     fresh = SealMemo()  # a new process's memo: empty, so it must visit all of the chain
-    read_training_progress(output, paused.receipt, profile, source, memo=fresh, **kwargs)
+    read_training_progress(
+        output, paused.receipt, profile, source, memo=fresh, **kwargs, readers=live_readers()
+    )
     assert (fresh.seals_walked, fresh.journals_read) == (2, 2)  # chain length 2, none skipped
     # With no memo at all every read re-walks: 2 for the last seal + 2 + 2 for its evaluation.
     reads.clear()
-    read_training_progress(output, paused.receipt, profile, source, memo=None, **kwargs)
+    read_training_progress(
+        output, paused.receipt, profile, source, memo=None, **kwargs, readers=live_readers()
+    )
     assert len(reads) == 6
 
 
@@ -325,6 +345,7 @@ def test_a_tampered_journal_is_refused_by_a_fresh_process_resume(tmp_path: Path)
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
             resume=paused.receipt,
+            readers=live_readers(),
         )
 
 

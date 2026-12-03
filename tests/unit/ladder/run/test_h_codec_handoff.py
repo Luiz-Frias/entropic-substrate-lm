@@ -27,13 +27,13 @@ from tests.integration.test_h_aggregate import IDENTITY_B, REQUEST_B, _drop, wri
 from tests.unit.core.sentence.test_sentence_profile import profile
 from tests.unit.core.sentence.test_sentence_sampling import corpus
 
-import entropic_substrate.ladder.run.checkpoint as checkpoint_module
 import entropic_substrate.ladder.run.codec_handoff as handoff_module
 import entropic_substrate.ladder.run.trace_capture as trace_capture_module
 from entropic_substrate.core.sentence.corpus import SplitPolicy, prepare_documents
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.recovery_state import capture_rng
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.analyze import h_aggregate
 from entropic_substrate.ladder.analyze.h1_observations import observe_h1_blocks
@@ -62,6 +62,7 @@ from entropic_substrate.ladder.run.seals import (
     read_seal,
     resume_seal,
 )
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 SOURCE_LIMIT = 1_000_000
@@ -94,7 +95,7 @@ class Pair:
         return path
 
 
-def make_pair(base: Path) -> Pair:
+def make_pair(base: Path, readers: ReaderIdentity | None = None) -> Pair:
     source = base / "source"
     source.mkdir()
     original = corpus()
@@ -102,7 +103,12 @@ def make_pair(base: Path) -> Pair:
         original.candidates,
         replace(original.spec, splits=SplitPolicy(validation_buckets=2000, test_buckets=1000)),
     )
-    artifact = write_prepared_corpus(source, prepared, max_bytes=SOURCE_LIMIT)
+    artifact = write_prepared_corpus(
+        source,
+        prepared,
+        max_bytes=SOURCE_LIMIT,
+        readers=live_readers() if readers is None else readers,
+    )
     template = profile()
     donor = replace(
         template,
@@ -129,6 +135,7 @@ def train(pair: Pair, subject: HProfile, root: Path, **options: Any) -> Training
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
         **options,
+        readers=live_readers(),
     )
 
 
@@ -154,6 +161,7 @@ def materialize(pair: Pair, donor_root: Path, recipient_root: Path) -> CodecHand
         pair.source,
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
 
 
@@ -170,6 +178,7 @@ def admit(
         pair.source,
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
 
 
@@ -177,7 +186,9 @@ def restored(
     pair: Pair, subject: HProfile, root: Path, seal: ArtifactIdentity
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Codec tensors, optimizer state and RNG state exactly as a checkpoint restores them."""
-    engine = SentenceExecution(subject, pair.source, max_source_bytes=SOURCE_LIMIT)
+    engine = SentenceExecution(
+        subject, pair.source, max_source_bytes=SOURCE_LIMIT, readers=live_readers()
+    )
     with torch.random.fork_rng(devices=[]):
         resume_seal(root, seal, engine, max_bytes=LIMIT)
         rng = capture_rng()
@@ -253,6 +264,7 @@ def test_recipient_trains_from_the_donor_warmup_and_matches_an_independent_recip
         pair.source,
         max_bytes=LIMIT,
         max_source_bytes=SOURCE_LIMIT,
+        readers=live_readers(),
     )
     assert final.phase == "prediction" and final.step == 4 and final.chain_length == 3
     assert final.root_kind == "handoff"
@@ -390,6 +402,7 @@ def test_only_the_donors_warmup_final_seal_can_be_materialized(world: World) -> 
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "foreign_donor" and listing(root) == []
 
@@ -408,6 +421,7 @@ def test_a_later_donor_seal_resolves_to_its_warmup_final_for_the_pair_check(worl
         pair.source,
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert verified == handoff.verified
 
@@ -439,6 +453,7 @@ def test_a_pair_must_differ_in_the_carrier_alone(world: World, kind: str) -> Non
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "pair_predicate" and listing(root) == []
 
@@ -457,6 +472,7 @@ def test_a_donor_that_was_itself_handed_off_cannot_donate(world: World) -> None:
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "chained_handoff" and listing(second) == []
 
@@ -478,8 +494,17 @@ def changed_recipient(change: Callable[[SentenceExecution], None]) -> type[Sente
     """A future construction change that makes a sphere-carrier engine differ from the donor's."""
 
     class _Changed(SentenceExecution):
-        def __init__(self, profile: HProfile, source_root: Path, *, max_source_bytes: int) -> None:
-            super().__init__(profile, source_root, max_source_bytes=max_source_bytes)
+        def __init__(
+            self,
+            profile: HProfile,
+            source_root: Path,
+            *,
+            max_source_bytes: int,
+            readers: ReaderIdentity,
+        ) -> None:
+            super().__init__(
+                profile, source_root, max_source_bytes=max_source_bytes, readers=readers
+            )
             if profile.spine.carrier == "sphere":
                 with torch.no_grad():
                     change(self)
@@ -691,6 +716,7 @@ def test_a_paused_handoff_recipient_resumes_in_a_fresh_engine_and_equals_an_unin
             pair.source,
             max_bytes=LIMIT,
             max_source_bytes=SOURCE_LIMIT,
+            readers=live_readers(),
         ).root_kind
         == "handoff"
     )
@@ -737,6 +763,7 @@ def test_a_forged_handoff_seal_is_refused(
             pair.source,
             max_bytes=LIMIT,
             max_source_bytes=SOURCE_LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -747,13 +774,42 @@ def test_a_handoff_chain_is_walked_with_and_without_a_memo(world: World) -> None
     done = finish(pair, root, handoff)
     kwargs = {"max_bytes": LIMIT, "max_source_bytes": SOURCE_LIMIT}
     memo = SealMemo()
-    walked = read_seal(root, done.last_seal, pair.recipient, pair.source, memo=memo, **kwargs)
+    walked = read_seal(
+        root,
+        done.last_seal,
+        pair.recipient,
+        pair.source,
+        memo=memo,
+        **kwargs,
+        readers=live_readers(),
+    )
     assert (memo.seals_walked, memo.journals_read) == (3, 3) and walked.root_kind == "handoff"
-    again = read_seal(root, done.last_seal, pair.recipient, pair.source, memo=memo, **kwargs)
+    again = read_seal(
+        root,
+        done.last_seal,
+        pair.recipient,
+        pair.source,
+        memo=memo,
+        **kwargs,
+        readers=live_readers(),
+    )
     assert again == walked and (memo.seals_walked, memo.journals_read) == (3, 3)
-    assert read_seal(root, done.last_seal, pair.recipient, pair.source, **kwargs) == walked
+    assert (
+        read_seal(
+            root, done.last_seal, pair.recipient, pair.source, **kwargs, readers=live_readers()
+        )
+        == walked
+    )
     # a hand-off root alone is an ordinary-length-one chain that a fresh memo also serves
-    only = read_seal(root, handoff.seal, pair.recipient, pair.source, memo=SealMemo(), **kwargs)
+    only = read_seal(
+        root,
+        handoff.seal,
+        pair.recipient,
+        pair.source,
+        memo=SealMemo(),
+        **kwargs,
+        readers=live_readers(),
+    )
     assert (only.phase, only.step, only.chain_length, only.root_kind) == (
         "codec_warmup",
         2,
@@ -788,7 +844,9 @@ def forged_root(
     forged = dict(read_json(root, artifact_from_mapping(row["journal"]), max_bytes=LIMIT))
     forged.update(record or {})
     subject = pair.donor if checkpoint_from == "donor" else pair.recipient
-    engine = SentenceExecution(subject, pair.source, max_source_bytes=SOURCE_LIMIT)
+    engine = SentenceExecution(
+        subject, pair.source, max_source_bytes=SOURCE_LIMIT, readers=live_readers()
+    )
     with torch.random.fork_rng(devices=[]):
         if checkpoint_from == "recipient":
             resume_seal(root, honest.seal, engine, max_bytes=LIMIT)
@@ -812,6 +870,7 @@ def forged_root(
             run_identity=pair.recipient.identity,
             measurement=journal.content_hash if measurement is None else measurement,
             max_bytes=LIMIT,
+            readers=live_readers(),
         )
     seal = write_json(
         root,
@@ -893,7 +952,13 @@ def test_a_forged_recipient_root_is_refused_by_the_pair_check(world: World, kind
     assert overrides is None or isinstance(overrides, dict)
     root, seal = forged_root(world, kind, record=overrides, nudge=nudge)
     read_seal(
-        root, seal, pair.recipient, pair.source, max_bytes=LIMIT, max_source_bytes=SOURCE_LIMIT
+        root,
+        seal,
+        pair.recipient,
+        pair.source,
+        max_bytes=LIMIT,
+        max_source_bytes=SOURCE_LIMIT,
+        readers=live_readers(),
     )
     with pytest.raises(CodecHandoffDefect) as raised:
         admit(pair, world.donor, root, seal)
@@ -933,7 +998,13 @@ def test_a_recipient_that_warmed_differently_and_claims_its_own_digests_is_refus
     pair = world.pair
     root, seal = forged_root(world, "own-claim", nudge=nudge_codec, claim_own=True)
     read_seal(
-        root, seal, pair.recipient, pair.source, max_bytes=LIMIT, max_source_bytes=SOURCE_LIMIT
+        root,
+        seal,
+        pair.recipient,
+        pair.source,
+        max_bytes=LIMIT,
+        max_source_bytes=SOURCE_LIMIT,
+        readers=live_readers(),
     )
     with pytest.raises(CodecHandoffDefect) as raised:
         admit(pair, world.donor, root, seal)
@@ -971,7 +1042,13 @@ def test_a_forged_handoff_record_is_refused_by_the_seal_walk(world: World, kind:
     root, seal = forged_root(world, f"record-{kind}", record=RECORD_FORGERIES[kind])
     with pytest.raises(ValueError) as raised:
         read_seal(
-            root, seal, pair.recipient, pair.source, max_bytes=LIMIT, max_source_bytes=SOURCE_LIMIT
+            root,
+            seal,
+            pair.recipient,
+            pair.source,
+            max_bytes=LIMIT,
+            max_source_bytes=SOURCE_LIMIT,
+            readers=live_readers(),
         )
     assert not isinstance(raised.value, CodecHandoffDefect), kind
 
@@ -979,7 +1056,13 @@ def test_a_forged_handoff_record_is_refused_by_the_seal_walk(world: World, kind:
 def read_forged(world: World, root: Path, seal: ArtifactIdentity) -> SealedStep:
     pair = world.pair
     return read_seal(
-        root, seal, pair.recipient, pair.source, max_bytes=LIMIT, max_source_bytes=SOURCE_LIMIT
+        root,
+        seal,
+        pair.recipient,
+        pair.source,
+        max_bytes=LIMIT,
+        max_source_bytes=SOURCE_LIMIT,
+        readers=live_readers(),
     )
 
 
@@ -1227,6 +1310,7 @@ def test_admit_refuses_a_recipient_that_is_not_the_donors_pair(
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     with pytest.raises(CodecHandoffDefect) as raised:
         admit_codec_pair(
@@ -1239,6 +1323,7 @@ def test_admit_refuses_a_recipient_that_is_not_the_donors_pair(
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "pair_predicate"
 
@@ -1304,6 +1389,7 @@ def long_world(tmp_path_factory: pytest.TempPathFactory) -> LongWorld:
         pair.source,
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert handoff.verified.warmup_steps == 4
     return LongWorld(pair, donor_root, recipient_root, handoff.seal)
@@ -1328,6 +1414,7 @@ def test_materialize_refuses_a_donor_seal_that_is_half_a_warmup_final(
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "foreign_donor" and listing(root) == []
 
@@ -1347,6 +1434,7 @@ def test_admit_names_a_donor_seal_below_its_warmup_final_foreign(long_world: Lon
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     assert raised.value.code == "foreign_donor"
 
@@ -1364,8 +1452,15 @@ def test_the_evidence_admits_a_one_step_inherited_warmup_and_nothing_shorter() -
 def test_the_handoff_member_is_bound_into_the_checkpoint_reader_identity() -> None:
     """Door D6: the member that reads and writes hand-off checkpoints is one of the modules whose
     bytes the checkpoint reader identity binds."""
-    modules = checkpoint_module._READER_MODULES  # pyright: ignore[reportPrivateUsage]
-    assert "ladder.run.codec_handoff" in modules
+    from entropic_substrate.composition import reader_root
+    from entropic_substrate.kernel.identity import reader_manifest
+
+    families = {
+        name: row.families
+        for manifest in reader_root.MANIFESTS
+        for name, row in zip(manifest.member_names, manifest.members, strict=True)
+    }
+    assert families["ladder.run.codec_handoff"] == (reader_manifest.CHECKPOINT_FAMILY,)
 
 
 def test_the_handoff_values_are_frozen_and_the_evidence_has_slots() -> None:
@@ -1426,6 +1521,7 @@ def materialize_refused(
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     )
     assert listing(root) == []
@@ -1461,6 +1557,7 @@ def test_each_refusal_names_why_in_its_detail_for_a_chained_donor(world: World) 
             pair.source,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     )
     assert (defect.code, defect.detail) == (
@@ -1480,7 +1577,9 @@ def test_each_refusal_names_why_in_its_detail_for_a_donor_seal_that_is_not_the_w
 
 
 def head_parameter_name(pair: Pair) -> str:
-    engine = SentenceExecution(pair.recipient, pair.source, max_source_bytes=SOURCE_LIMIT)
+    engine = SentenceExecution(
+        pair.recipient, pair.source, max_source_bytes=SOURCE_LIMIT, readers=live_readers()
+    )
     return f"head.{next(iter(engine.model.head.named_parameters()))[0]}"
 
 
@@ -1820,7 +1919,13 @@ def forged_donor_seal(
 def read_donor_seal(world: World, root: Path, seal: ArtifactIdentity) -> SealedStep:
     pair = world.pair
     return read_seal(
-        root, seal, pair.donor, pair.source, max_bytes=LIMIT, max_source_bytes=SOURCE_LIMIT
+        root,
+        seal,
+        pair.donor,
+        pair.source,
+        max_bytes=LIMIT,
+        max_source_bytes=SOURCE_LIMIT,
+        readers=live_readers(),
     )
 
 

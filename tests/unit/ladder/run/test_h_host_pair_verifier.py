@@ -38,6 +38,7 @@ from entropic_substrate.ladder.run.host_pair_verifier import (
     _Stored,  # pyright: ignore[reportPrivateUsage]
     admit_codec_pair_on_host,
 )
+from reader_helpers import live_readers
 
 
 @pytest.fixture(scope="module")
@@ -65,6 +66,7 @@ def on_host(
         pair.source,
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
 
 
@@ -123,8 +125,10 @@ def test_a_pair_of_one_carrier_is_refused_by_the_pair_predicate_before_any_file_
         "max_artifact_bytes": LIMIT,
     }
     same = (missing, seal, pair.donor, missing, seal, pair.donor, pair.source)
-    host_side = refusal(lambda: admit_codec_pair_on_host(*same, **arguments))
-    pod_side = refusal(lambda: admit_codec_pair(*same, **arguments))
+    host_side = refusal(
+        lambda: admit_codec_pair_on_host(*same, **arguments, readers=live_readers())
+    )
+    pod_side = refusal(lambda: admit_codec_pair(*same, **arguments, readers=live_readers()))
     assert host_side.code == pod_side.code == "pair_predicate"
     assert host_side.detail == pod_side.detail == "a pair needs two different spine carriers"
 

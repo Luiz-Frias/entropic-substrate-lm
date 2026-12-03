@@ -61,6 +61,7 @@ from entropic_substrate.ladder.run.worker_transport import (
     publish_probe_request,
     publish_verified_object,
 )
+from reader_helpers import live_readers
 
 MLFLOW_TRACKING_ENV = "MLFLOW_TRACKING_URI"
 REPO_ROOT = repo_paths.REPO_ROOT
@@ -111,6 +112,7 @@ def test_live_worker_log_is_uploaded_as_a_run_artifact(tmp_path: Path) -> None:
             max_source_bytes=1_000_000,
             max_artifact_bytes=10_000_000,
             sink=sink,
+            readers=live_readers(),
         )
     finally:
         sink.finish()
@@ -246,6 +248,7 @@ def test_live_worker_command_declares_its_log_to_the_tracking_run(
         objects=objects,
         stdout=out,
         stderr=err,
+        readers=live_readers(),
     )
     assert status == 0, err.getvalue()
 

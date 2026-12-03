@@ -179,7 +179,7 @@ def test_entrypoint_partition_covers_all_seven_rows_with_at_least_two_conforming
     )
     assert occ.CONFORMING_ENTRYPOINTS == {
         "entropic_substrate.composition.entrypoints.cli",
-        "entropic_substrate.ladder.run.worker_command",
+        "entropic_substrate.composition.entrypoints.pod_worker",
         "entropic_substrate.ladder.capture.reader.telemetry",
         "entropic_substrate.ladder.run.worker.h_probe_command",
         "entropic_substrate.ladder.run.worker.h_probe_stop",

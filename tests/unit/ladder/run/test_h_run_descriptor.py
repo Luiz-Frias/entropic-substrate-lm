@@ -46,6 +46,7 @@ from entropic_substrate.ladder.run import worker_command
 from entropic_substrate.ladder.run.run_authority import RunAuthority
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 # Golden value for profile() (tests/unit/core/sentence/test_sentence_profile.py) so a silent change of the
 # serialization, which would split every seed group across image builds, is a RED test.
@@ -116,6 +117,7 @@ def test_the_tracer_declares_the_h_run_surface(tmp_path: Path) -> None:
         max_source_bytes=LIMIT,
         max_artifact_bytes=LIMIT,
         sink_builder=builder,
+        readers=live_readers(),
     )
     (call,) = builder.calls
     descriptor: TrackingRunDescriptor = call["descriptor"]
@@ -203,6 +205,7 @@ def _worker_descriptor(
         objects=objects,
         stdout=StringIO(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 2 and "descriptor" in seen
     return request, seen["descriptor"], seen["kwargs"]

@@ -18,6 +18,9 @@ from entropic_substrate.kernel.artifacts import (
     normalize_d1_artifact_root,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json
 from entropic_substrate.ladder.run.span_diagnostics import (
@@ -71,7 +74,7 @@ def _config(value: object) -> ProbeConfig:
     return result
 
 
-def cmd_span(args: argparse.Namespace) -> int:
+def cmd_span(args: argparse.Namespace, readers: ReaderIdentity) -> int:
     stage = "validation"
     try:
         root = normalize_d1_artifact_root(args.root)
@@ -111,12 +114,20 @@ def cmd_span(args: argparse.Namespace) -> int:
         training = artifact_from_mapping(row["training"])
         if inspect:
             result = read_span_diagnostics(
-                output, artifact_from_mapping(row["receipt"]), training, profile, source, **limits
+                output,
+                artifact_from_mapping(row["receipt"]),
+                training,
+                profile,
+                source,
+                **limits,
+                readers=readers,
             )
         else:
             config = _config(row["config"])
             stage = "execution"
-            receipt = run_span_diagnostics(output, training, profile, source, config, **limits)
+            receipt = run_span_diagnostics(
+                output, training, profile, source, config, **limits, readers=readers
+            )
             result = {
                 "status": "diagnostics_complete",
                 "scientific_authority": "none",

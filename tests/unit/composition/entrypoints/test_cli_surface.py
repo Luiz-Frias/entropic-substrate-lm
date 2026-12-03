@@ -70,7 +70,7 @@ _FROZEN_DOTTED_LITERALS = (
     "entropic_substrate.ladder.capture.reader.telemetry",
     "entropic_substrate.composition.entrypoints.d1_trainer_mailbox_command",
     "entropic_substrate.historical.d_ladder.d_ladder_worker_command",
-    "entropic_substrate.ladder.run.worker_command",
+    "entropic_substrate.composition.entrypoints.pod_worker",
     "entropic_substrate.ladder.review.d1_external_worker",
     "entropic_substrate.ladder.capture.reader.d1_",
     "entropic_substrate.ladder.capture.records.d1_",
@@ -86,7 +86,7 @@ _FROZEN_LITERAL_SITES_MODULE: dict[str, tuple[str, ...]] = {
     "ladder.run.provider.d1_runpod_adapter": (
         "entropic_substrate.composition.entrypoints.d1_trainer_mailbox_command",
     ),
-    "ladder.run.h_probe_launch": ("entropic_substrate.ladder.run.worker_command",),
+    "ladder.run.h_probe_launch": ("entropic_substrate.composition.entrypoints.pod_worker",),
     "ladder.review.d1_external_analysis_adapter": (
         "entropic_substrate.ladder.review.d1_external_worker",
     ),
@@ -100,7 +100,7 @@ _FROZEN_LITERAL_SITES_PATH: dict[str, tuple[str, ...]] = {
     "scripts/entrypoints.env": (
         "entropic_substrate.composition.entrypoints.cli",
         "entropic_substrate.ladder.capture.reader.telemetry",
-        "entropic_substrate.ladder.run.worker_command",
+        "entropic_substrate.composition.entrypoints.pod_worker",
         "entropic_substrate.composition.entrypoints.d1_trainer_mailbox_command",
         "entropic_substrate.historical.d_ladder.d_ladder_worker_command",
         "entropic_substrate.ladder.review.d1_external_worker",
@@ -366,9 +366,11 @@ class TestMainDispatchesThroughOneTable:
 
         cli = importlib.import_module("entropic_substrate.composition.entrypoints.cli")
         seen: list[argparse.Namespace] = []
+        identities: list[object] = []
 
-        def fake(args: argparse.Namespace) -> int:
+        def fake(args: argparse.Namespace, readers: object = None) -> int:
             seen.append(args)
+            identities.append(readers)
             return 37
 
         namespace = argparse.Namespace(command=command)
@@ -384,6 +386,10 @@ class TestMainDispatchesThroughOneTable:
         )
         assert cli.main([command]) == 37
         assert seen == [namespace]
+        # a reader-bound handler is handed the identity composed once, at the main; the
+        # D-ladder handlers read no reader-bound artifact and are handed nothing
+        expected = "ReaderIdentity" if command.startswith("h-") else "NoneType"
+        assert [type(item).__name__ for item in identities] == [expected]
 
 
 # FOR-1608: the thermo-nuclear review's file-size finding. The H-analysis and the

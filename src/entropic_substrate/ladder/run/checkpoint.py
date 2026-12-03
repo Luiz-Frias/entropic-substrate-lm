@@ -3,17 +3,14 @@
 import copy
 import json
 from dataclasses import asdict, dataclass
-from importlib import import_module
 from io import BytesIO
 from pathlib import Path
-from platform import python_version
 from typing import cast
 from zipfile import BadZipFile, ZipFile
 
 import torch
 
 from entropic_substrate.core.sentence.model import SentencePredictor
-from entropic_substrate.core.sentence.records import content_identity
 from entropic_substrate.core.sentence.recovery_state import (
     capture_rng,
     recovery_record,
@@ -24,6 +21,10 @@ from entropic_substrate.core.sentence.recovery_state import (
 from entropic_substrate.core.sentence.rollout import SentenceRollout
 from entropic_substrate.core.sentence.sampling import SentenceSampler
 from entropic_substrate.kernel.artifacts import publish_d1_atomic_bytes, read_d1_artifact_bytes
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.run.training import (
     SentencePhase,
@@ -42,109 +43,6 @@ def _measurement_digest(value: ContentHash | None) -> str | None:
     if type(value) is not ContentHash or value.algorithm != "sha256":
         raise ValueError("checkpoint measurement requires a SHA-256 identity")
     return value.digest
-
-
-# The reader identity's LABEL, named once (FOR-1550). It was an inline literal
-# inside _reader_identity() below, which left the door
-# docs/identity/read-old-table.md freezes after p4 -- label + module-set shape,
-# never the digest values (ruling R-PIN) -- with no importable name for its
-# label half, so tests/unit/core/observation/test_identity_epoch.py could pin the
-# composed digest but not the label that composes it.
-_READER_IDENTITY_LABEL = "h-checkpoint-reader-v2"
-
-# Faithful restatement (ruling E-2) of the pre-move member set at their landed
-# dotted names: the 45 already-landed sentence_prediction.* leaves (the H
-# domain's 18 core.sentence modules, 22 ladder.run modules, 1 ladder.capture
-# module, 4 composition CLI modules, 1 core.probe module), this reader's own
-# file (ladder.run.checkpoint), the landed package member (core.sentence,
-# resolving to its own __init__.py rather than the pre-move bare
-# "sentence_prediction" name, per the p4 design-gate package-member
-# constraint), and the 4 reader-closure rail modules (kernel.artifacts,
-# kernel.lifecycle, core.latent.metric, core.latent.dynamics). 51 members,
-# reconciled against tools/mapping.json and docs/identity/read-old-table.md.
-# DOOR AMENDMENT 2026-10-27 (operator ruling "Handoff route + amend the door"):
-# + ladder.run.admission, the run-class admission port every gate member reads,
-# so the policy those members enforce is bound into this identity: 52 members.
-# DOOR AMENDMENT (rung B, operator ruling 2026-10-27 "option B"; member set ruled by the
-# conductor 2026-10-28 per the plan's door D6): + ladder.run.run_authority, the sealed run
-# authority the port verifies and whose manifest is part of every scientific worker request:
-# 53 members. Regime rows re-pinned in tests/unit/core/observation/test_identity_epoch.py
-# (DG-A commit).
-# DOOR AMENDMENT 2026-10-31 (FOR-1692, h1-l4a, door D6): + ladder.run.codec_handoff, the member
-# that materializes a pair recipient from its donor's warm-up-final seal and verifies the pair;
-# the seal walk this identity binds now admits its hand-off seal as a chain root: 54 members.
-# The label and the checkpoint payload are unchanged; the bytes of members seals, runner,
-# trace_capture and checkpoint move too. Regime rows re-pinned by the DG-A commit.
-_READER_MODULES = (
-    "composition.capture_cli",
-    "composition.cli",
-    "composition.source_cli",
-    "composition.span_cli",
-    "core.latent.dynamics",
-    "core.latent.metric",
-    "core.probe.score_gain",
-    "core.sentence",
-    "core.sentence.boundary",
-    "core.sentence.codec",
-    "core.sentence.consumer",
-    "core.sentence.corpus",
-    "core.sentence.head",
-    "core.sentence.law",
-    "core.sentence.model",
-    "core.sentence.numerics",
-    "core.sentence.objective",
-    "core.sentence.profile",
-    "core.sentence.records",
-    "core.sentence.recovery_state",
-    "core.sentence.rollout",
-    "core.sentence.runtime_precision",
-    "core.sentence.sampling",
-    "core.sentence.scoring",
-    "core.sentence.segmentation",
-    "core.sentence.spine",
-    "kernel.artifacts",
-    "kernel.lifecycle",
-    "ladder.capture.capture",
-    "ladder.run.admission",
-    "ladder.run.checkpoint",
-    "ladder.run.codec_handoff",
-    "ladder.run.evaluation_records",
-    "ladder.run.execution",
-    "ladder.run.generation",
-    "ladder.run.journal",
-    "ladder.run.mechanism_evidence",
-    "ladder.run.native_verification",
-    "ladder.run.object_worker",
-    "ladder.run.run_authority",
-    "ladder.run.runner",
-    "ladder.run.seals",
-    "ladder.run.span_diagnostics",
-    "ladder.run.span_probe",
-    "ladder.run.span_probe_artifacts",
-    "ladder.run.span_states",
-    "ladder.run.trace_capture",
-    "ladder.run.training",
-    "ladder.run.worker_command",
-    "ladder.run.worker_completion",
-    "ladder.run.worker_execution",
-    "ladder.run.worker_request",
-    "ladder.run.worker_snapshot",
-    "ladder.run.worker_transport",
-)
-
-
-def _reader_identity() -> str:
-    digests = []
-    for name in _READER_MODULES:
-        module = import_module(f"entropic_substrate.{name}")
-        if module.__file__ is None:
-            raise RuntimeError(f"checkpoint reader cannot bind module {name}")
-        source = Path(module.__file__)
-        _, _, digest = read_d1_artifact_bytes(source.parent, source.name, label="checkpoint reader")
-        digests.append(f"{name}:{digest}")
-    return content_identity(
-        (_READER_IDENTITY_LABEL, python_version(), str(torch.__version__), *digests)
-    )
 
 
 def checkpoint_binding(
@@ -259,10 +157,12 @@ def save_checkpoint(
     step: int,
     run_identity: str,
     max_bytes: int,
+    readers: ReaderIdentity,
     rollout: SentenceRollout | None = None,
     measurement: ContentHash | None = None,
 ) -> ArtifactIdentity:
     """Publish only a completed optimizer/source cursor, with no overwrite."""
+    readers = admit_readers(readers, parameter="readers")
     if type(max_bytes) is not int or max_bytes < 1:
         raise ValueError("checkpoint byte limit must be positive")
     if type(step) is not int or step < 0 or sampler.cursor != step:
@@ -273,7 +173,7 @@ def save_checkpoint(
     payload = {
         "schema": "h-training-checkpoint-v2",
         "measurement": _measurement_digest(measurement),
-        "reader": _reader_identity(),
+        "reader": readers.checkpoint_id,
         "binding": binding,
         "step": step,
         "source": sampler.snapshot(),
@@ -297,7 +197,9 @@ def _checkpoint_payload(
     expected: ContentHash,
     *,
     max_bytes: int,
+    readers: ReaderIdentity,
 ) -> dict[str, object]:
+    readers = admit_readers(readers, parameter="readers")
     if expected.algorithm != "sha256":
         raise ValueError("checkpoint requires an external SHA-256 identity")
     _, payload, digest = read_d1_artifact_bytes(
@@ -317,16 +219,16 @@ def _checkpoint_payload(
     row = recovery_record(
         saved, "schema reader binding step source training model optimizer rng rollout measurement"
     )
-    if row["schema"] != "h-training-checkpoint-v2" or row["reader"] != _reader_identity():
+    if row["schema"] != "h-training-checkpoint-v2" or row["reader"] != readers.checkpoint_id:
         raise ValueError("checkpoint version or reader identity is incompatible")
     return row
 
 
 def checkpoint_metadata(
-    root: Path, name: str, expected: ContentHash, *, max_bytes: int
+    root: Path, name: str, expected: ContentHash, *, max_bytes: int, readers: ReaderIdentity
 ) -> dict[str, object]:
     """Read verified identities only; full tensor/optimizer admission is load_checkpoint."""
-    row = _checkpoint_payload(root, name, expected, max_bytes=max_bytes)
+    row = _checkpoint_payload(root, name, expected, max_bytes=max_bytes, readers=readers)
     return {
         key: row[key]
         for key in ("schema", "reader", "binding", "step", "source", "training", "measurement")
@@ -344,10 +246,11 @@ def load_checkpoint(
     phase: SentencePhase,
     run_identity: str,
     max_bytes: int,
+    readers: ReaderIdentity,
     expected_measurement: ContentHash | None = None,
 ) -> RestoredSentenceState:
     """Validate into separate objects; caller replaces live state only on success."""
-    row = _checkpoint_payload(root, name, expected, max_bytes=max_bytes)
+    row = _checkpoint_payload(root, name, expected, max_bytes=max_bytes, readers=readers)
     if row["measurement"] != _measurement_digest(expected_measurement):
         raise ValueError("checkpoint measurement identity differs from expected evidence")
     binding = checkpoint_binding(model, optimizer, sampler, phase, run_identity)

@@ -31,6 +31,7 @@ from entropic_substrate.ladder.run.evaluation_records import read_evaluation
 from entropic_substrate.ladder.run.journal import read_json, write_json
 from entropic_substrate.ladder.run.runner import read_training_progress, run_probe_training
 from entropic_substrate.ladder.run.seals import SealMemo, narrated_admission
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 SOURCE_LIMIT = 1_000_000
@@ -51,6 +52,7 @@ class _Run:
             self.output,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
         self.receipt = result.receipt
         roster = read_json(self.output, self.receipt, max_bytes=LIMIT)["evaluations"]
@@ -68,6 +70,7 @@ class _Run:
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
             memo=memo,
+            readers=live_readers(),
         )
 
     def evaluation(self, artifact: ArtifactIdentity, memo: SealMemo | None) -> dict[str, object]:
@@ -79,6 +82,7 @@ class _Run:
             max_bytes=LIMIT,
             max_source_bytes=SOURCE_LIMIT,
             memo=memo,
+            readers=live_readers(),
         )
 
 

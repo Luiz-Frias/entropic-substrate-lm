@@ -18,6 +18,7 @@ from entropic_substrate.ladder.run.worker_command import (
     build_worker_objects,
     run_worker_command,
 )
+from reader_helpers import live_readers
 
 
 @pytest.mark.parametrize("field", ["operation", "code", "cause_type"])
@@ -120,6 +121,7 @@ def test_request_failure_retains_only_allowlisted_storage_diagnostics(
         objects=objects,
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     assert status == 2 and not output.getvalue() and not workspace.exists()
     record = json.loads(error.getvalue())
@@ -162,6 +164,7 @@ def test_unresolved_secret_reference_is_refused_before_client_creation(
         environ=credentials,
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     assert status == 2
     assert json.loads(error.getvalue())["credential_error"] == "unresolved_reference"
@@ -189,6 +192,7 @@ def test_public_worker_commands_publish_execute_and_receive(tmp_path: Path) -> N
             objects=objects,
             stdout=output,
             stderr=error,
+            readers=live_readers(),
         )
         == 0
     )
@@ -215,6 +219,7 @@ def test_public_worker_commands_publish_execute_and_receive(tmp_path: Path) -> N
             objects=objects,
             stdout=output,
             stderr=error,
+            readers=live_readers(),
         )
         == 0
     )
@@ -245,6 +250,7 @@ def test_public_worker_commands_publish_execute_and_receive(tmp_path: Path) -> N
             objects=objects,
             stdout=output,
             stderr=error,
+            readers=live_readers(),
         )
         == 0
     )
@@ -279,6 +285,7 @@ def test_command_refuses_missing_credentials_without_echoing_values(
         environ={"AWS_ACCESS_KEY_ID": "sensitive-placeholder"},
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     assert status == 2 and "sensitive-placeholder" not in error.getvalue()
     assert json.loads(error.getvalue())["code"] == "worker_command_refused"
@@ -358,6 +365,7 @@ def test_local_request_cannot_execute_as_remote_by_omitting_flag(tmp_path: Path)
         objects=objects,
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     assert result == 2
     assert not output.getvalue() and not tuple(workspace.iterdir())

@@ -37,9 +37,11 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
 from entropic_substrate.kernel.codec.strict_json import strict_loads
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.ladder.analyze.h_final_probe_checks import (
     CheckResult,
     check_analysis_surface,
@@ -109,7 +111,7 @@ def _pairs(value: Sequence[Sequence[str]]) -> list[tuple[Path, Path]]:
     return [(Path(metrics), Path(log)) for metrics, log in value]
 
 
-def _k1_chain(spec: Mapping[str, Any]) -> CheckResult:
+def _k1_chain(spec: Mapping[str, Any], readers: ReaderIdentity) -> CheckResult:
     return check_resume_chain(
         Path(spec["run_root"]),
         artifact_from_mapping(spec["final_receipt"]),
@@ -118,6 +120,7 @@ def _k1_chain(spec: Mapping[str, Any]) -> CheckResult:
         Path(spec["source_root"]),
         max_source_bytes=int(spec["max_source_bytes"]),
         max_artifact_bytes=int(spec["max_artifact_bytes"]),
+        readers=readers,
     )
 
 
@@ -152,19 +155,31 @@ def _k6(spec: Mapping[str, Any]) -> CheckResult:
     return check_importance_curve([Path(p) for p in spec["metrics"]], samples)
 
 
-CHECKS: dict[str, Callable[[Mapping[str, Any]], CheckResult]] = {
+Check = Callable[[Mapping[str, Any], ReaderIdentity], CheckResult]
+
+
+def _plain(run: Callable[[Mapping[str, Any]], CheckResult]) -> Check:
+    """Adapt a check that reads no reader-bound artifact to the uniform signature."""
+    return lambda spec, _readers: run(spec)
+
+
+CHECKS: dict[str, Check] = {
     "k1_chain": _k1_chain,
-    "k1_request": _k1_request,
-    "k1_seam": lambda spec: check_resume_seam(_pairs(spec["segments"])),
-    "k2": lambda spec: check_completion(
-        [_json(p) for p in spec["records"]], [_request(p) for p in spec["requests"]]
+    "k1_request": _plain(_k1_request),
+    "k1_seam": _plain(lambda spec: check_resume_seam(_pairs(spec["segments"]))),
+    "k2": _plain(
+        lambda spec: check_completion(
+            [_json(p) for p in spec["records"]], [_request(p) for p in spec["requests"]]
+        )
     ),
-    "k3": _k3,
-    "k4": lambda spec: check_read_floor([Path(p) for p in spec["worker_logs"]]),
-    "k5": lambda spec: check_generation([_json(p) for p in spec["receipts"]]),
-    "k6": _k6,
-    "k7": lambda spec: check_analysis_surface(
-        {label: _pairs(runs) for label, runs in spec["arms"].items()}
+    "k3": _plain(_k3),
+    "k4": _plain(lambda spec: check_read_floor([Path(p) for p in spec["worker_logs"]])),
+    "k5": _plain(lambda spec: check_generation([_json(p) for p in spec["receipts"]])),
+    "k6": _plain(_k6),
+    "k7": _plain(
+        lambda spec: check_analysis_surface(
+            {label: _pairs(runs) for label, runs in spec["arms"].items()}
+        )
     ),
 }
 
@@ -179,11 +194,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     unknown = sorted(set(plan) - set(CHECKS))
     if unknown or not plan:
         raise ValueError(f"plan names unknown checks {unknown} (known: {sorted(CHECKS)})")
+    readers = load_readers()
     verdicts: list[str] = []
     for name, run in CHECKS.items():
         if name not in plan:
             continue
-        result = run(plan[name])
+        result = run(plan[name], readers)
         print(json.dumps(result.to_json(), sort_keys=True))
         verdicts.append(result.verdict)
     return 0 if all(verdict == "PASS" for verdict in verdicts) else 1

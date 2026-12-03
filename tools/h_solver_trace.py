@@ -43,9 +43,11 @@ from typing import Any
 
 import torch
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.core.latent import dynamics
 from entropic_substrate.core.latent.dynamics import SolverConfig
 from entropic_substrate.core.latent.metric import FisherNumericalError, fisher_action
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 
 ITERATION_ANCHOR = "squared, active = next_squared, next_active"
 FINAL_ANCHOR = "if bool((true_residual > tolerance).any()):"
@@ -420,7 +422,9 @@ def _seal(run: Path, phase: str, step: int) -> Any:
     return ArtifactIdentity(path.name, ContentHash("sha256", digest))
 
 
-def trace_prediction(trace_dir: Path, steps: int, *, max_bytes: int) -> list[dict[str, Any]]:
+def trace_prediction(
+    trace_dir: Path, steps: int, *, max_bytes: int, readers: ReaderIdentity
+) -> list[dict[str, Any]]:
     """Resume the trace's warm-up seal and observe the first ``steps`` prediction steps."""
     from entropic_substrate.core.sentence.profile import HProfile
     from entropic_substrate.ladder.run.execution import SentenceExecution
@@ -428,7 +432,9 @@ def trace_prediction(trace_dir: Path, steps: int, *, max_bytes: int) -> list[dic
 
     run = trace_dir / "run"
     profile = HProfile.from_manifest(json.loads((run / "profile.json").read_text()))
-    engine = SentenceExecution(profile, trace_dir / "source", max_source_bytes=max_bytes)
+    engine = SentenceExecution(
+        profile, trace_dir / "source", max_source_bytes=max_bytes, readers=readers
+    )
     resume_seal(
         run, _seal(run, "codec_warmup", profile.schedule.warmup_steps), engine, max_bytes=max_bytes
     )
@@ -492,7 +498,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--max-bytes", type=int, default=67_108_864)
     args = parser.parse_args(argv)
-    reports = trace_prediction(args.trace_dir, args.steps, max_bytes=args.max_bytes)
+    reports = trace_prediction(
+        args.trace_dir, args.steps, max_bytes=args.max_bytes, readers=load_readers()
+    )
     args.out.write_text(json.dumps(reports, indent=1, allow_nan=False))
     print(table(reports))
     return 0

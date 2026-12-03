@@ -70,6 +70,7 @@ from entropic_substrate.ladder.run.worker_transport import (
     materialize_probe_request,
     publish_probe_request,
 )
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 REQUEST_C = "1" * 63 + "c"
@@ -145,6 +146,7 @@ class _Chain:
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
             stop_after_seal=lambda phase, step: phase == "prediction" and step == 2,
+            readers=live_readers(),
         )
         assert paused.status == "paused"
         completed = run_probe_training(
@@ -154,6 +156,7 @@ class _Chain:
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
             resume=paused.receipt,
+            readers=live_readers(),
         )
         assert completed.status == "training_complete"
         self.stopped = paused.receipt
@@ -170,6 +173,7 @@ class _Chain:
             self.source_root,
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
 
     def rewrite(self, base: ArtifactIdentity, name: str, **changes: object) -> ArtifactIdentity:
@@ -320,7 +324,9 @@ class TestResumeRequestBuilder:
         marker = publish_probe_request(objects, request, root)
         worker = tmp_path / "worker-a"
         worker.mkdir()
-        run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+        run_object_worker(
+            objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+        )
         collected = tmp_path / "collected-a"
         collected.mkdir()
         report = collect_probe_terminal(
@@ -345,7 +351,7 @@ class TestResumeRequestBuilder:
         destination = tmp_path / "worker-b"
         destination.mkdir()
         materialize_probe_request(store, published, destination, max_request_bytes=1_000_000)
-        completed = execute_probe_request(resumed, destination)
+        completed = execute_probe_request(resumed, destination, readers=live_readers())
         assert completed["status"] == "probe_workload_complete"
         training = completed["training"]
         assert isinstance(training, dict)
@@ -366,6 +372,7 @@ class TestResumeRequestBuilder:
                 destination / "source",
                 max_source_bytes=1_000_000,
                 max_artifact_bytes=LIMIT,
+                readers=live_readers(),
             )
         )
 

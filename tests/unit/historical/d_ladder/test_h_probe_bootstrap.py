@@ -53,13 +53,13 @@ def bundle(
         "pyproject.toml": "[project]\nname='fixture'\nversion='0.1.0'\n",
         "uv.lock": "version = 1\n",
         ".dvc/config": "[core]\nremote=r2\n",
-        "src/entropic_substrate/ladder/run/worker_command.py": "raise SystemExit(0)\n",
+        "src/entropic_substrate/composition/entrypoints/pod_worker.py": "raise SystemExit(0)\n",
         "src/entropic_substrate/example.py": "VALUE = 1\n",
         "configs/example.yaml": "key: value\n",
         "scripts/example.py": "print('never execute during extraction')\n",
         "private-not-runtime.txt": "must not be exported\n",
     }.items():
-        if missing_worker and name.endswith("worker_command.py"):
+        if missing_worker and name.endswith("pod_worker.py"):
             continue
         if any(_under(name, prefix) for prefix in empty_prefixes):
             continue
@@ -334,7 +334,7 @@ def test_required_h_worker_path_matches_entrypoints_env_h_worker_module() -> Non
     by dotted-to-path derivation, never through find_spec)."""
     dotted = _entrypoints_env()["ENTRYPOINT_H_WORKER"]
     expected_path = "src/" + dotted.replace(".", "/") + ".py"
-    required_worker_paths = [p for p in bootstrap.REQUIRED if p.endswith("worker_command.py")]
+    required_worker_paths = [p for p in bootstrap.REQUIRED if p.endswith("pod_worker.py")]
     assert required_worker_paths == [expected_path], (
         f"REQUIRED names {required_worker_paths!r} but scripts/entrypoints.env's "
         f"ENTRYPOINT_H_WORKER ({dotted!r}) resolves to {expected_path!r} -- "
@@ -424,7 +424,7 @@ def test_the_attested_values_are_the_ones_the_pod_was_built_against() -> None:
         "pyproject.toml",
         "uv.lock",
         ".dvc/config",
-        "src/entropic_substrate/ladder/run/worker_command.py",
+        "src/entropic_substrate/composition/entrypoints/pod_worker.py",
     }
 
 
@@ -508,7 +508,7 @@ def test_the_refusal_attributes_a_path_to_every_prefix_it_sits_under(
     artifact = bundle(tmp_path)
     root = tmp_path / "bootstrap"
     root.mkdir()
-    nested = ("src/entropic_substrate", "src/entropic_substrate/ladder", "pyproject.toml")
+    nested = ("src/entropic_substrate", "src/entropic_substrate/composition", "pyproject.toml")
     monkeypatch.setattr(bootstrap, "PREFIXES", nested)
     monkeypatch.setattr(bootstrap, "REQUIRED", {"pyproject.toml"})
     assert run(root, artifact)["file_count"] == 3

@@ -21,7 +21,7 @@ identical checkpoint bytes before anything relies on it.
 
 Layering. ``seals`` admits the hand-off seal as a chain root and owns the record's key set;
 this module imports ``seals``, never the reverse. It does not import ``ladder.register`` or
-``ladder.analyze`` (tests/unit/ladder/run/test_h_codec_handoff.py pins that by AST): the
+``ladder.analyze`` (a hand-off test pins that by AST): the
 block-exclusion vocabulary is the caller's, and
 ``CodecHandoffDefect.code == "independent_warmup"`` equals
 ``H1ExclusionReason.INDEPENDENT_WARMUP.value`` by a test, not by an import. Importing
@@ -50,6 +50,10 @@ from entropic_substrate.core.sentence.recovery_state import (
     restore_rng,
 )
 from entropic_substrate.kernel.artifacts import artifact_from_mapping, normalize_d1_artifact_root
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.ladder.run.checkpoint import checkpoint_binding, save_checkpoint
 from entropic_substrate.ladder.run.execution import SentenceExecution
@@ -281,6 +285,7 @@ def _read_donor_seal(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> SealedStep:
     """The donor's seal, fully walked; a hand-off recipient is never a donor."""
     sealed = read_seal(
@@ -290,6 +295,7 @@ def _read_donor_seal(
         source_root,
         max_bytes=max_artifact_bytes,
         max_source_bytes=max_source_bytes,
+        readers=readers,
     )
     if sealed.root_kind == "handoff":
         raise CodecHandoffDefect(
@@ -341,9 +347,12 @@ def _restore(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> SentenceExecution:
     """A fresh engine with ``sealed``'s checkpoint admitted (this also restores the RNG)."""
-    engine = SentenceExecution(profile, source_root, max_source_bytes=max_source_bytes)
+    engine = SentenceExecution(
+        profile, source_root, max_source_bytes=max_source_bytes, readers=readers
+    )
     engine.resume(
         root,
         artifact_reference(root, sealed.checkpoint)["path"],
@@ -367,6 +376,7 @@ def admit_codec_pair(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> VerifiedHandoff:
     """Prove that the recipient's codec is the donor's warm-up, from sealed bytes alone.
 
@@ -376,6 +386,7 @@ def admit_codec_pair(
     seal of its chain; the donor's completion is never required, so a donor that failed after
     its warm-up still lets the recipient be admitted.
     """
+    readers = admit_readers(readers, parameter="readers")
     require_pair(donor_profile, recipient_profile)
     limits = {"max_source_bytes": max_source_bytes, "max_artifact_bytes": max_artifact_bytes}
     with torch.random.fork_rng(devices=_devices(recipient_profile)):
@@ -386,6 +397,7 @@ def admit_codec_pair(
             source_root,
             max_bytes=max_artifact_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
         )
         if recipient.root_kind == "initial":
             raise CodecHandoffDefect(
@@ -402,6 +414,7 @@ def admit_codec_pair(
             source_root,
             max_bytes=max_artifact_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
         )
         if handoff.root_kind != "handoff" or handoff.seal_hashes != recipient.seal_hashes[-1:]:
             raise ValueError("recipient chain root is not its hand-off seal")
@@ -409,12 +422,16 @@ def admit_codec_pair(
             read_json(recipient_root, handoff.journal, max_bytes=max_artifact_bytes),
             recipient_profile,
         )
-        cited = _read_donor_seal(donor_root, donor_seal, donor_profile, source_root, **limits)
+        cited = _read_donor_seal(
+            donor_root, donor_seal, donor_profile, source_root, readers=readers, **limits
+        )
         final_ref = _resolve_warmup_final(donor_root, donor_seal, donor_profile, max_artifact_bytes)
         donor = (
             cited
             if final_ref == donor_seal
-            else _read_donor_seal(donor_root, final_ref, donor_profile, source_root, **limits)
+            else _read_donor_seal(
+                donor_root, final_ref, donor_profile, source_root, readers=readers, **limits
+            )
         )
         if not _is_warmup_final(donor, donor_profile):
             raise CodecHandoffDefect("foreign_donor", "the donor seal is not its warm-up-final")
@@ -427,10 +444,12 @@ def admit_codec_pair(
             raise CodecHandoffDefect(
                 "foreign_donor", "the record cites evidence that is not this donor's warm-up-final"
             )
-        donor_engine = _restore(donor_profile, source_root, donor_root, donor, **limits)
+        donor_engine = _restore(
+            donor_profile, source_root, donor_root, donor, readers=readers, **limits
+        )
         donor_rng = capture_rng()
         recipient_engine = _restore(
-            recipient_profile, source_root, recipient_root, handoff, **limits
+            recipient_profile, source_root, recipient_root, handoff, readers=readers, **limits
         )
         recipient_rng = capture_rng()
         guard_construction(donor_engine, recipient_engine)
@@ -463,6 +482,7 @@ def materialize_codec_handoff(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     binding: ReceiptBinding | None = None,
 ) -> CodecHandoff:
     """Materialize a pair recipient from the donor's warm-up-final seal, then prove it.
@@ -477,6 +497,7 @@ def materialize_codec_handoff(
     ``handoff`` and carries ``binding``'s block, pair, cell and authority digest), so ``run_probe_training(resume=receipt)`` continues the
     recipient through prediction, with no recipient-specific branch in the resume path.
     """
+    readers = admit_readers(readers, parameter="readers")
     require_pair(donor_profile, recipient_profile)
     root = normalize_d1_artifact_root(recipient_root)
     if any(root.iterdir()):
@@ -484,17 +505,21 @@ def materialize_codec_handoff(
     limits = {"max_source_bytes": max_source_bytes, "max_artifact_bytes": max_artifact_bytes}
     warmup = donor_profile.schedule.warmup_steps
     with torch.random.fork_rng(devices=_devices(recipient_profile)):
-        donor = _read_donor_seal(donor_root, donor_seal, donor_profile, source_root, **limits)
+        donor = _read_donor_seal(
+            donor_root, donor_seal, donor_profile, source_root, readers=readers, **limits
+        )
         if not _is_warmup_final(donor, donor_profile):
             raise CodecHandoffDefect(
                 "foreign_donor", "a hand-off cites the donor's warm-up-final seal and no other"
             )
         # Admitting the donor checkpoint restores the donor's RNG; building the recipient engine
         # afterwards re-seeds and draws, so the donor's state is restored again below, LAST.
-        donor_engine = _restore(donor_profile, source_root, donor_root, donor, **limits)
+        donor_engine = _restore(
+            donor_profile, source_root, donor_root, donor, readers=readers, **limits
+        )
         donor_rng = capture_rng()
         recipient = SentenceExecution(
-            recipient_profile, source_root, max_source_bytes=max_source_bytes
+            recipient_profile, source_root, max_source_bytes=max_source_bytes, readers=readers
         )
         guard_construction(donor_engine, recipient)
         _adopt_codec(recipient, donor_engine)
@@ -545,6 +570,7 @@ def materialize_codec_handoff(
             run_identity=recipient_profile.identity,
             measurement=record.content_hash,
             max_bytes=max_artifact_bytes,
+            readers=readers,
         )
         seal = write_json(
             root,
@@ -571,6 +597,7 @@ def materialize_codec_handoff(
         own,
         recipient_profile,
         source_root,
+        readers=readers,
         **limits,
     )
     receipt = write_progress_receipt(

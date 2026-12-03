@@ -519,7 +519,7 @@ class H0ProbeLaunch:
         worker = (
             "python",
             "-m",
-            "entropic_substrate.ladder.run.worker_command",
+            "entropic_substrate.composition.entrypoints.pod_worker",
             "run",
             "--repo-root",
             "/app",

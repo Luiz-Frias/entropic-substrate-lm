@@ -36,12 +36,21 @@ from entropic_substrate.ladder.run.worker_request import (
 )
 from entropic_substrate.ladder.run.worker_snapshot import materialize_worker_snapshot
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import fixed_readers, live_readers
 
 MAX = 10_000_000
 # The digest of ``pair_request(make_pair(...))`` taken at the UNMODIFIED parent tip b429635e
 # (2026-11-02), before per-cell resume was admitted: admitting it changed no byte of a v3 payload.
+# RETRACTED 2026-12-02 (M2 slice 2, house rule 4): the value measured at that tip was
+# 59cb1ab7fc8d (prefix, 12 hex). The pair's source
+# digest is the digest of a source capture, and a capture carries the source reader's id, so this
+# digest moved whenever a source reader member's bytes did, and with the host's regime. That
+# coupling is removed, not re-pinned: the digest below is measured over a capture written under a
+# FIXED synthetic identity (tests/support/reader_helpers.py), so it depends on the payload fields
+# only. The claim it carries (admitting per-cell resume changed no byte of a v3 payload) is a
+# statement about those fields, which this slice did not touch.
 PARENT_TIP_PAIR_DIGEST = (
-    "59cb1ab7fc8d2fee4494a4a87c2d4a8d83343af8b20f8b889597310657e4fd3d"  # pragma: allowlist secret
+    "b8f195d86e603091cb7498cb528a5cf2db4c85ea5f81d1933ae3a98ccd5f5c58"  # pragma: allowlist secret
 )
 
 
@@ -61,9 +70,9 @@ def counted_world(tmp_path: Path, pair: Pair) -> tuple[PairProbeRequest, Countin
 
 # ------------------------------------------------------------------ the request: per-cell resume
 def test_a_v3_pair_payload_keeps_its_bytes_and_digest_now_that_resume_is_admitted(
-    pair: Pair,
+    tmp_path: Path,
 ) -> None:
-    request = pair_request(pair)
+    request = pair_request(make_pair(tmp_path, fixed_readers()))
     assert request.digest == PARENT_TIP_PAIR_DIGEST
     assert parse_probe_request(request.payload, max_bytes=1_000_000) == request
     assert [cell["resume"] for cell in request.manifest["cells"]] == [None, None]  # type: ignore[index]
@@ -410,6 +419,7 @@ def test_a_stopped_pair_resumes_and_the_host_verifies_the_handoff_its_resumed_li
         workspace_a / "source",
         max_source_bytes=1_000_000,
         max_artifact_bytes=MAX,
+        readers=live_readers(),
     )
     proof = CodecHandoffEvidence(**asdict(verified))
     assert (proof.recipient_identity, proof.donor_identity, proof.warmup_steps) == (
@@ -602,7 +612,9 @@ def test_a_v2_marker_on_a_single_profile_request_is_refused_by_name_and_v1_stays
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "executed"
     worker.mkdir()
-    object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    object_worker.run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     key = f"{request.prefix}/snapshots/complete.json"
     manifest = json.loads(objects.values[key])
     assert manifest["schema"] == "h-worker-snapshot-v1"  # a single profile still writes v1
@@ -1150,6 +1162,13 @@ def test_a_failed_handoff_is_stopped_before_the_handoff_and_opens_no_recipient_r
     workspace.mkdir()
     sinks = RemovingSinks(tmp_path / "obs", workspace)
     with pytest.raises(ValueError):
-        run_object_worker(objects, marker, workspace, max_request_bytes=MAX, cell_sinks=sinks)
+        run_object_worker(
+            objects,
+            marker,
+            workspace,
+            max_request_bytes=MAX,
+            cell_sinks=sinks,
+            readers=live_readers(),
+        )
     assert sinks.begun == ["donor"]
     assert sinks.tags == [("donor", "completed"), ("pair", "stopped_before_handoff")]

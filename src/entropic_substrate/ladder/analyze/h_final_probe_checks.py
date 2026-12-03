@@ -56,6 +56,10 @@ from typing import Any, Literal, cast
 
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.kernel.artifacts import artifact_from_mapping
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.ladder.analyze.h_aggregate import (
     HRun,
@@ -171,8 +175,10 @@ def check_resume_chain(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> CheckResult:
     """K1 chain: the completion receipt reaches the declared stopped receipt."""
+    readers = admit_readers(readers, parameter="readers")
     failures: list[str] = []
     stopped = artifact_reference(run_root, stopped_receipt)
     memo = SealMemo()
@@ -197,6 +203,7 @@ def check_resume_chain(
                 source_root,
                 max_source_bytes=max_source_bytes,
                 max_artifact_bytes=max_artifact_bytes,
+                readers=readers,
                 memo=memo,
             )
         except ValueError as error:

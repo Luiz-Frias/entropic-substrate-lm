@@ -26,6 +26,7 @@ from collections.abc import Iterator, Sequence
 from importlib import metadata
 from pathlib import Path
 
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.core.sentence.codec import CodecSpec
 from entropic_substrate.core.sentence.corpus import (
     PreparationSpec,
@@ -38,6 +39,7 @@ from entropic_substrate.core.sentence.segmentation import (
     SegmentationPolicy,
     segment_document,
 )
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.capture.capture import (
     read_prepared_corpus,
@@ -99,6 +101,7 @@ def prepare_capture(
     *,
     output: Path,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     segmentation: SegmentationPolicy | None = None,
 ) -> dict[str, object]:
     """Prepare ``prefix`` (the first ``len(prefix)`` bytes of enwik8) and write the capture."""
@@ -136,10 +139,12 @@ def prepare_capture(
     if not corpus.candidates:
         raise ValueError("enwik8 bound holds no pages")
     started = time.perf_counter()
-    artifact = write_prepared_corpus(output, corpus, max_bytes=max_artifact_bytes)
+    artifact = write_prepared_corpus(output, corpus, max_bytes=max_artifact_bytes, readers=readers)
     write_seconds = time.perf_counter() - started
     started = time.perf_counter()
-    replay = read_prepared_corpus(output, artifact.content_hash, max_bytes=max_artifact_bytes)
+    replay = read_prepared_corpus(
+        output, artifact.content_hash, max_bytes=max_artifact_bytes, readers=readers
+    )
     read_seconds = time.perf_counter() - started
     if replay != corpus:
         raise ValueError("capture replay differs from the prepared corpus")
@@ -266,7 +271,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if output is None:  # the checks above make this exactly the --measure-segmenter pass
         result = measure_segmenter(prefix)
     else:
-        result = prepare_capture(prefix, output=output, max_artifact_bytes=args.max_artifact_bytes)
+        result = prepare_capture(
+            prefix,
+            output=output,
+            max_artifact_bytes=args.max_artifact_bytes,
+            readers=load_readers(),
+        )
     print(json.dumps(result, sort_keys=True, allow_nan=False))
     return 0
 

@@ -17,6 +17,7 @@ from entropic_substrate.ladder.run.span_diagnostics import (
     read_span_diagnostics,
     run_span_diagnostics,
 )
+from reader_helpers import live_readers
 
 LIMIT = 10_000_000
 type Lineage = tuple[HProfile, Path, Path, ArtifactIdentity]
@@ -33,6 +34,7 @@ def lineage(tmp_path: Path) -> Lineage:
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     return template.profile, template.source_root, output, trained.receipt
 
@@ -49,6 +51,7 @@ def test_diagnostic_follows_the_actual_checkpoint_and_retains_controls(lineage: 
         config(),
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     report = read_span_diagnostics(
         root,
@@ -58,6 +61,7 @@ def test_diagnostic_follows_the_actual_checkpoint_and_retains_controls(lineage: 
         source,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert report["status"] == "diagnostics_complete"
     assert report["scientific_authority"] == "none"
@@ -89,6 +93,7 @@ def test_rehashed_diagnostic_receipt_is_not_enough(
         config(),
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     value = read_json(root, artifact, max_bytes=LIMIT)
     if field in ("checkpoint", "training"):
@@ -107,6 +112,7 @@ def test_rehashed_diagnostic_receipt_is_not_enough(
             source,
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -121,6 +127,7 @@ def test_insufficient_lag_population_keeps_a_failure_receipt(lineage: Lineage) -
             replace(config(), train_positions=100000),
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     failures = list(root.glob("*-span-failure.json"))
     assert len(failures) == 1
@@ -141,6 +148,7 @@ def test_outer_receipt_preserves_the_registered_replay_tolerance(lineage: Lineag
         config(),
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
     value = read_json(root, artifact, max_bytes=LIMIT)
     value["summaries"][0]["gain"]["mean_gain"] += 1e-6
@@ -153,6 +161,7 @@ def test_outer_receipt_preserves_the_registered_replay_tolerance(lineage: Lineag
         source,
         max_source_bytes=1_000_000,
         max_artifact_bytes=LIMIT,
+        readers=live_readers(),
     )
 
 
@@ -179,6 +188,7 @@ def test_failure_receipts_distinguish_zero_geometry_from_defects(
             config(),
             max_source_bytes=1_000_000,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
     failure = json.loads(next(root.glob("*-span-failure.json")).read_text())
     assert failure["status"] == ("scientific_gap" if zero else "diagnostic_defect")
