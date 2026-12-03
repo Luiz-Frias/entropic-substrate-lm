@@ -6,12 +6,12 @@ a cost: ``load_readers`` opens every declared member file through the kernel's a
 so an import-time call shows up as a call of ``read_d1_artifact_bytes`` while a module is
 being imported.
 
-The probe runs in a fresh subprocess so that nothing a test has already imported hides an
+The audit runs in a fresh subprocess so that nothing a test has already imported hides an
 import-time call. The counter is installed on the kernel reader BEFORE any composition module
 is imported, then every composition module, plus each tool and script that calls
 ``load_readers``, is imported and the calls are attributed to the module being imported. The
-probe also finishes with a control: it composes one layer on purpose and requires the counter
-to move, so a counter that cannot see ``reader_root``'s calls fails the probe instead of
+audit also finishes with a control: it composes one layer on purpose and requires the counter
+to move, so a counter that cannot see ``reader_root``'s calls fails the audit instead of
 passing it silently.
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import repo_paths
 
-_PROBE = r"""
+_IMPORT_AUDIT = r"""
 import importlib
 import importlib.util
 import json
@@ -70,7 +70,7 @@ for raw in sys.argv[1:]:
     def load(raw=raw):
         # a script run directly has its own directory first on sys.path
         sys.path.insert(0, str(pathlib.Path(raw).resolve().parent))
-        spec = importlib.util.spec_from_file_location("_probe_" + raw.replace("/", "_"), raw)
+        spec = importlib.util.spec_from_file_location("_audited_" + raw.replace("/", "_"), raw)
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module  # dataclasses resolve their module by name
         spec.loader.exec_module(module)
@@ -109,11 +109,11 @@ def _outside_src_callers() -> list[str]:
 
 
 @cache
-def _run_probe() -> dict[str, object]:
+def _run_import_audit() -> dict[str, object]:
     root = repo_paths.REPO_ROOT
     env = {**os.environ, "PYTHONPATH": str(root / "src")}
     done = subprocess.run(
-        [sys.executable, "-c", _PROBE, *_outside_src_callers()],
+        [sys.executable, "-c", _IMPORT_AUDIT, *_outside_src_callers()],
         capture_output=True,
         text=True,
         env=env,
@@ -126,14 +126,14 @@ def _run_probe() -> dict[str, object]:
 
 
 def test_importing_the_root_and_every_entry_composes_nothing() -> None:
-    result = _run_probe()
+    result = _run_import_audit()
     assert result["offenders"] == [], (
         "a module composed the reader identity while being imported: " + str(result["offenders"])
     )
 
 
-def test_the_probe_saw_the_root_the_entries_and_the_callers_outside_src() -> None:
-    result = _run_probe()
+def test_the_audit_saw_the_root_the_entries_and_the_callers_outside_src() -> None:
+    result = _run_import_audit()
     imported = result["imported"]
     assert isinstance(imported, list)
     assert "reader_root" in imported
@@ -148,8 +148,8 @@ def test_the_probe_saw_the_root_the_entries_and_the_callers_outside_src() -> Non
 
 
 def test_the_counter_sees_the_roots_own_reads() -> None:
-    result = _run_probe()
+    result = _run_import_audit()
     assert result["control_rows"] and result["control"] == result["control_rows"], (
-        "the probe's counter did not see reader_root read its declared files, "
+        "the audit's counter did not see reader_root read its declared files, "
         "so a zero above would prove nothing"
     )

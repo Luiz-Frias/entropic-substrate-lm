@@ -10,9 +10,12 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 import repo_paths
 from entropic_substrate.composition import reader_root
@@ -38,7 +41,27 @@ _NEW_FILES = (
     "src/entropic_substrate/ladder/reader_members.py",
     "src/entropic_substrate/composition/entrypoints/pod_worker.py",
 )
-_SERIES_PREFIXES = re.compile(r"(^|[_/])(h|d1|probe)(_|$|\.)")
+# A series prefix is the letter of a series (e, d, h), bare or numbered (d1, h1, h2), as a whole
+# word of a path; ``probe`` is the retired brand of the H0 wave and is refused the same way.
+_SERIES_PREFIXES = re.compile(r"(^|[_/])((h|d|e)\d*|probe)(_|$|\.)")
+_SERIES_IDENTIFIER = re.compile(r"(^|_)((h|d|e)\d*|probe)(_|$)")
+
+# The test and support files this door added. With the source files above they are where the
+# identifier rule binds: a name DEFINED in one of them (a function, a class, a parameter, an
+# assigned name) is series-neutral. A name merely read, such as an import of a module that kept
+# its old file name, is a reference to a grandfathered path and is not counted.
+_NEW_TEST_FILES = (
+    "tests/architecture/test_reader_door_hygiene.py",
+    "tests/architecture/test_reader_import_review.py",
+    "tests/architecture/test_string_import_ban.py",
+    "tests/support/reader_helpers.py",
+    "tests/unit/composition/entrypoints/test_cli_eval_lanes.py",
+    "tests/unit/composition/entrypoints/test_pod_worker.py",
+    "tests/unit/composition/test_reader_identity_has_no_ambient_source.py",
+    "tests/unit/composition/test_reader_root.py",
+    "tests/unit/composition/test_reader_root_import_cost.py",
+    "tests/unit/kernel/identity/test_reader_manifest.py",
+)
 
 # Every .py file that sat in a door directory before this door, by directory. Their series-prefixed
 # names are grandfathered (D33 forbids renames); a file added after this door that is not in the
@@ -177,3 +200,78 @@ def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
                 directory,
                 name,
             )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "h_x.py",
+        "h1_x.py",
+        "h2_x.py",
+        "d_x.py",
+        "d1_new.py",
+        "d2_x.py",
+        "e_x.py",
+        "e1_x.py",
+        "x_h2.py",
+        "probe_x.py",
+        "composition/h1_x.py",
+    ],
+)
+def test_a_series_prefixed_file_name_is_recognised(name: str) -> None:
+    assert _SERIES_PREFIXES.search(name) is not None, name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "reader_root.py",
+        "reader_members.py",
+        "pod_worker.py",
+        "hardware.py",
+        "depth_x.py",
+        "entry.py",
+        "he_x.py",
+        "x_d12y.py",
+        "kernel/identity/reader_manifest.py",
+    ],
+)
+def test_a_series_neutral_file_name_is_left_alone(name: str) -> None:
+    assert _SERIES_PREFIXES.search(name) is None, name
+
+
+def defined_series_identifiers(source: str) -> list[str]:
+    """The names a module DEFINES that carry a series prefix, in ascending order."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+    return sorted(name for name in names if _SERIES_IDENTIFIER.search(name.lower()))
+
+
+def test_no_file_this_door_added_defines_a_series_prefixed_identifier() -> None:
+    hits: dict[str, list[str]] = {}
+    for relative in (*_NEW_FILES, *_NEW_TEST_FILES):
+        path = _ROOT / relative
+        assert path.is_file(), relative
+        found = defined_series_identifiers(path.read_text(encoding="utf-8"))
+        if found:
+            hits[relative] = found
+    assert hits == {}
+
+
+def test_the_identifier_rule_counts_definitions_and_not_references() -> None:
+    branded = (
+        "from somewhere import h_launch\n"
+        "_PROBE = 1\n"
+        "def _run_probe(d1_value):\n"
+        "    return h_launch(d1_value)\n"
+        "class H1Thing:\n"
+        "    pass\n"
+    )
+    assert defined_series_identifiers(branded) == ["_PROBE", "_run_probe", "d1_value"]
+    assert defined_series_identifiers("from somewhere import h_launch\nvalue = h_launch()\n") == []

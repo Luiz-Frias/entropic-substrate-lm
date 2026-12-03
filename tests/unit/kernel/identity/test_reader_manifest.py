@@ -344,13 +344,36 @@ def test_the_identity_package_imports_only_the_standard_library_and_the_kernel()
             assert top not in {"torch", "pysbd"}, f"{file.name} imports {module}"
 
 
-def test_each_family_label_is_defined_exactly_once_under_src() -> None:
-    counts = {_MANIFEST: 0, _CHECKPOINT: 0, _SOURCE: 0}
-    for file in _SRC.rglob("*.py"):
-        text = file.read_text(encoding="utf-8")
-        for label in counts:
-            counts[label] += text.count(f'"{label}"') + text.count(f"'{label}'")
-    assert counts == {_MANIFEST: 1, _CHECKPOINT: 1, _SOURCE: 1}
+def _label_literal_counts(*roots: Path) -> dict[str, dict[str, int]]:
+    """Where each family label is written as a quoted literal, by file, under the roots."""
+    found: dict[str, dict[str, int]] = {_MANIFEST: {}, _CHECKPOINT: {}, _SOURCE: {}}
+    for root in roots:
+        for file in sorted(root.rglob("*.py")):
+            text = file.read_text(encoding="utf-8")
+            for label, by_file in found.items():
+                count = text.count(f'"{label}"') + text.count(f"'{label}'")
+                if count:
+                    by_file[file.as_posix()] = count
+    return found
+
+
+def test_each_family_label_is_defined_exactly_once_under_src_tools_and_scripts() -> None:
+    # A tool or a script that writes a label a second time is a second definition too: it can
+    # drift from the kernel's, so the count runs over all three roots and names the one home.
+    repo = _SRC.parents[1]
+    home = Path(rm.__file__).resolve().as_posix()
+    assert (repo / "tools").is_dir() and (repo / "scripts").is_dir(), repo
+    found = _label_literal_counts(_SRC, repo / "tools", repo / "scripts")
+    assert found == {_MANIFEST: {home: 1}, _CHECKPOINT: {home: 1}, _SOURCE: {home: 1}}
+
+
+def test_a_second_label_literal_outside_src_is_counted(tmp_path: Path) -> None:
+    (tmp_path / "second.py").write_text(f'LABEL = "{_MANIFEST}"\n', encoding="utf-8")
+    (tmp_path / "clean.py").write_text("LABEL = 'something-else-v1'\n", encoding="utf-8")
+    found = _label_literal_counts(tmp_path)
+    assert found[_MANIFEST] == {(tmp_path / "second.py").as_posix(): 1}
+    assert found[_CHECKPOINT] == {}
+    assert found[_SOURCE] == {}
 
 
 def test_the_module_defines_no_module_level_sentinel_object() -> None:
