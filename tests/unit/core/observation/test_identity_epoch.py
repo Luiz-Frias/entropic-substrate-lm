@@ -1086,7 +1086,8 @@ _D32_ADDED_MEMBERS = (
 )
 
 # The ONE pin of this door: the regime-free digest of the declared shape and every member's
-# bytes. The lane leaves the placeholder; the conductor writes the value in the door commit.
+# bytes. A lane never edits it: a change that moves it is handed to the conductor, who recomputes
+# the value with ``tools/regime_rows.py`` and an encoder written apart from the shipped one.
 _PINNED_MANIFEST_DIGEST = (
     "dc4cc42255ea67c13de867ec28bc27a41ec49ffbd5f6c823a9005669bd9f6a76"  # pragma: allowlist secret
 )

@@ -22,8 +22,11 @@ and ``importlib.__dict__['import_module']``. A hit is one node, so ``importlib.i
 counts once.
 
 ACCEPTED RESIDUE, recorded and not scanned: ``exec``, ``eval`` and ``runpy`` can still build a
-string import out of text this scan never reads as a name. The ban is a guard against an honest
-edge the layers contract cannot see, not against code written to evade it.
+string import out of text this scan never reads as a name. So can ``pkgutil.resolve_name``,
+``importlib.util.spec_from_file_location`` with ``exec_module``, ``importlib.reload``, and a name
+rebuilt by concatenation such as ``vars(importlib)["im" + "port_module"]``; each was measured
+green on the live tree by a review lens on 2026-12-03. The ban is a guard against an honest edge
+the layers contract cannot see, not against code written to evade it.
 """
 
 from __future__ import annotations

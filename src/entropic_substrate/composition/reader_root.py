@@ -10,7 +10,8 @@ The layer order is stated here once, in :data:`MANIFESTS`. Nothing sorts: swappi
 layers changes the digest on purpose, so a reordering is a visible edit.
 
 The regime strings are measured here, at the root. ``torch`` is imported inside
-:func:`measure_regime` only, so importing this module costs nothing. The torch string is
+:func:`measure_regime` only, so importing this module does not import torch; composing does,
+at call time. The torch string is
 ``str(torch.__version__)``, the string the pod image already computed; the distribution
 metadata is not used because it was measured only on a development host and CI, never in
 the pod image.
@@ -58,7 +59,7 @@ class Regime:
 
 def measure_regime() -> Regime:
     """Measure the regime strings in this process."""
-    import torch  # lazy: a source-only entry composes without paying for torch at import
+    import torch  # lazy: importing this module stays torch-free; composing pays here
 
     return Regime(
         python=platform.python_version(),
