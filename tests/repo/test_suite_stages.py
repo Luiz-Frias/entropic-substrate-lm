@@ -201,7 +201,7 @@ def _scope(*changed: str) -> tuple[str, ...]:
         ("src/entropic_substrate/ladder/run/worker/x.py", ("tests/unit/ladder/run",)),
         ("tests/unit/ladder/capture/reader/test_x.py", ("tests/unit/ladder/capture",)),
         # a module directly under a top package covers that whole package
-        ("src/entropic_substrate/kernel/lifecycle.py", ("tests/unit/kernel",)),
+        ("src/entropic_substrate/kernel/unlisted.py", ("tests/unit/kernel",)),
         ("tests/unit/kernel/test_x.py", ("tests/unit/kernel",)),
     ],
 )
@@ -244,7 +244,7 @@ def test_a_package_with_no_mirror_folder_widens_rather_than_running_nothing() ->
 def test_scopes_are_sorted_and_never_nested() -> None:
     assert _scope(
         "src/entropic_substrate/kernel/runtime/x.py",
-        "src/entropic_substrate/kernel/lifecycle.py",
+        "src/entropic_substrate/kernel/unlisted.py",
         "src/entropic_substrate/core/latent/x.py",
     ) == ("tests/unit/core/latent", "tests/unit/kernel")
 
@@ -442,3 +442,145 @@ def test_a_staged_path_keeps_its_leading_whitespace(tmp_path: Path) -> None:
     (repo / " odd.txt").write_text("x\n", encoding="utf-8")
     _g(repo, "add", "-A")
     assert stages._staged(repo) == [" odd.txt"]
+
+
+# --- the commit stage runs the identity door whenever a reader input changes -
+#
+# MEASURED 2026-12-03 (review round 2, real hook entry at 597d4f86): one byte of
+# the checkpoint-only member ladder/run/runner.py, staged, ran
+# tests/unit/ladder/run only and exited 0 while the door test was red on that tree.
+# unit_scope followed the folder mirror, and the door test lives in a folder no
+# member path mirrors. The tripwire is the COMMIT hook, so a reader identity input
+# now adds the door test's folder. The member set is derived from the manifests of
+# the tree the stage runs on, never written a second time here.
+
+_DOOR = stages.IDENTITY_DOOR_TEST_FOLDER
+_SIX_IDENTITY_MODULES = (
+    "src/entropic_substrate/composition/reader_members.py",
+    "src/entropic_substrate/core/reader_members.py",
+    "src/entropic_substrate/kernel/reader_members.py",
+    "src/entropic_substrate/ladder/reader_members.py",
+    "src/entropic_substrate/kernel/identity/reader_manifest.py",
+    "src/entropic_substrate/composition/reader_root.py",
+)
+
+
+def _live_members() -> tuple[str, ...]:
+    """The member files by the manifests' own API, independently of the scope rule."""
+    from entropic_substrate.composition.reader_root import MANIFESTS
+
+    return tuple(
+        (manifest.directory / row.path).relative_to(repo_paths.REPO_ROOT).as_posix()
+        for manifest in MANIFESTS
+        for row in manifest.members
+    )
+
+
+def _selects_door(*changed: str) -> bool:
+    return any(_DOOR == folder or _DOOR.startswith(folder + "/") for folder in _scope(*changed))
+
+
+_IDENTITY_INPUTS = stages.reader_identity_inputs(root=repo_paths.REPO_ROOT)
+
+
+def test_the_door_folder_holds_the_door_test() -> None:
+    door = repo_paths.REPO_ROOT / _DOOR / "test_identity_epoch.py"
+    assert "def test_the_manifest_digest_is_pinned" in door.read_text(encoding="utf-8")
+
+
+def test_the_identity_inputs_are_the_live_members_plus_the_six_identity_modules() -> None:
+    members = _live_members()
+    assert len(members) > 50
+    assert set(_IDENTITY_INPUTS) == {*members, *_SIX_IDENTITY_MODULES}
+    assert list(_IDENTITY_INPUTS) == sorted(_IDENTITY_INPUTS)
+
+
+@pytest.mark.parametrize("changed", _IDENTITY_INPUTS)
+def test_a_reader_identity_input_alone_selects_the_door_test_folder(changed: str) -> None:
+    assert _selects_door(changed), (
+        f"{changed} is a reader identity input; its commit-stage scope {_scope(changed)} "
+        f"must reach {_DOOR}"
+    )
+
+
+def test_a_member_in_a_far_folder_adds_the_door_folder_to_its_own() -> None:
+    assert _scope("src/entropic_substrate/kernel/artifacts.py") == (
+        _DOOR,
+        "tests/unit/kernel",
+    )
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        # a recorded exclusion: its guard is the import review, not the door
+        "src/entropic_substrate/ladder/run/worker_log_events.py",
+        "src/entropic_substrate/kernel/runtime/logging.py",
+        # a non-member that is not even an exclusion
+        "src/entropic_substrate/core/geometry/x.py",
+    ],
+)
+def test_a_module_that_is_not_a_reader_identity_input_does_not_select_the_door(
+    changed: str,
+) -> None:
+    assert changed not in _IDENTITY_INPUTS
+    assert not _selects_door(changed)
+
+
+def test_a_deferred_path_still_selects_nothing() -> None:
+    assert _scope("scripts/x.py") == ()
+    assert _scope("docs/architecture.md") == ()
+
+
+def test_the_unmirrored_widening_is_unchanged() -> None:
+    assert _scope("src/entropic_substrate/brand_new/sub/x.py") == stages.FULL_UNIT
+
+
+def _manifest_tree(root: Path, *, members: tuple[str, ...], exclusions: tuple[str, ...]) -> None:
+    layer = root / "src" / "entropic_substrate" / "kernel"
+    layer.mkdir(parents=True)
+    rows = "".join(f'        MemberRow("{path}", BOTH_FAMILIES),\n' for path in members)
+    gone = "".join(
+        f'        ExclusionRow("{path}", "logging", "why", names=()),\n' for path in exclusions
+    )
+    (layer / "reader_members.py").write_text(
+        "from pathlib import Path\n"
+        "MANIFEST = LayerManifest(\n"
+        '    layer="kernel",\n'
+        "    directory=Path(__file__).parent,\n"
+        f"    members=(\n{rows}    ),\n"
+        f"    exclusions=(\n{gone}    ),\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    (root / "tests" / "unit" / "kernel").mkdir(parents=True)
+    (root / _DOOR).mkdir(parents=True, exist_ok=True)
+
+
+def test_members_are_read_as_data_and_exclusions_do_not_count(tmp_path: Path) -> None:
+    _manifest_tree(tmp_path, members=("a.py", "sub/b.py"), exclusions=("runtime/c.py",))
+    assert set(stages.reader_identity_inputs(root=tmp_path)) == {
+        "src/entropic_substrate/kernel/reader_members.py",
+        "src/entropic_substrate/kernel/a.py",
+        "src/entropic_substrate/kernel/sub/b.py",
+    }
+    on_member = stages.unit_scope(["src/entropic_substrate/kernel/sub/b.py"], root=tmp_path)
+    assert _DOOR in on_member
+    on_exclusion = stages.unit_scope(["src/entropic_substrate/kernel/runtime/c.py"], root=tmp_path)
+    assert _DOOR not in on_exclusion
+
+
+def test_a_tree_with_no_manifest_adds_nothing_and_raises_nothing(tmp_path: Path) -> None:
+    (tmp_path / "tests" / "unit" / "kernel").mkdir(parents=True)
+    assert stages.reader_identity_inputs(root=tmp_path) == ()
+    assert stages.unit_scope(["src/entropic_substrate/kernel/artifacts.py"], root=tmp_path) == (
+        "tests/unit/kernel",
+    )
+
+
+def test_a_manifest_that_declares_no_members_fails_loudly(tmp_path: Path) -> None:
+    layer = tmp_path / "src" / "entropic_substrate" / "kernel"
+    layer.mkdir(parents=True)
+    (layer / "reader_members.py").write_text("MANIFEST = 1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"reader_members\.py"):
+        stages.reader_identity_inputs(root=tmp_path)
