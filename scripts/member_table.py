@@ -26,8 +26,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 # The closed vocabulary of test kinds. The folder says what KIND a test is; a
-# marker says what it COSTS (scripts/suite_stages.py).
-KINDS: tuple[str, ...] = ("unit", "repo", "integration", "architecture", "e2e", "fault", "live")
+# marker says what it COSTS (scripts/suite_stages.py). ``identity`` holds the tests
+# that pin the identity of the reader across layers, so no member's unit tier mirrors
+# them; the hook stage that runs it on a changed identity input is in suite_stages.py.
+KINDS: tuple[str, ...] = (
+    "unit",
+    "repo",
+    "integration",
+    "architecture",
+    "e2e",
+    "fault",
+    "live",
+    "identity",
+)
 # Folders under a tests root that hold no tests of their own.
 NON_TEST_DIRS: tuple[str, ...] = ("support", "fixtures")
 
@@ -51,7 +62,7 @@ MEMBERS: tuple[Member, ...] = (
         source_root="src",
         import_roots=("entropic_substrate",),
         tests_root="tests",
-        kinds=("unit", "repo", "integration", "architecture", "e2e", "fault", "live"),
+        kinds=("unit", "repo", "integration", "architecture", "e2e", "fault", "live", "identity"),
     ),
 )
 

@@ -12,7 +12,7 @@ argparse's help formatter reads ``shutil.get_terminal_size()``, which checks
 makes this test's own green regime-dependent. Interpreters are always
 ``sys.executable`` -- the ambient ``python3`` on this machine is CPython
 3.14.7, a different regime than the project's pinned 3.12.13 venv (measured
-in tests/unit/core/observation/test_identity_epoch.py's docstring), so a bare ``python3`` here
+in tests/identity/test_identity_epoch.py's docstring), so a bare ``python3`` here
 would both fail (no torch) and prove nothing about this project's CLI.
 """
 

@@ -71,7 +71,7 @@ NONPY_SUBJECTS = (
 # By-name exclusions (P13-NAMESPACE-RULE): whole files excluded from the
 # scan entirely, each with its recorded reason.
 NAMESPACE_EXCLUSIONS: dict[str, str] = {
-    "tests/unit/core/observation/test_identity_epoch.py": "frozen identity fixture (P13-RPIN)",
+    "tests/identity/test_identity_epoch.py": "frozen identity fixture (P13-RPIN)",
     "tools/mapping.json": "the recorded map itself, JSON, byte-identical (P13-MAPPING)",
 }
 
@@ -377,7 +377,7 @@ def test_by_name_exclusions_and_wire_value_exclusions_suppress_their_sites() -> 
         "tests/unit/ladder/capture/custody/test_d1_capture_validation.py", _addr("telemetry")
     )
     assert (
-        _self_excluded("tests/unit/core/observation/test_identity_epoch.py", _addr("telemetry"))
+        _self_excluded("tests/identity/test_identity_epoch.py", _addr("telemetry"))
         is False
     )
 

@@ -49,7 +49,16 @@ def test_today_there_is_one_member_and_it_is_the_whole_package() -> None:
             source_root="src",
             import_roots=("entropic_substrate",),
             tests_root="tests",
-            kinds=("unit", "repo", "integration", "architecture", "e2e", "fault", "live"),
+            kinds=(
+                "unit",
+                "repo",
+                "integration",
+                "architecture",
+                "e2e",
+                "fault",
+                "live",
+                "identity",
+            ),
         ),
     )
 
@@ -149,6 +158,7 @@ def test_the_stage_table_grows_by_a_new_members_tiers() -> None:
     assert table["pre-push"].paths == (
         "tests/unit",
         "tests/e2e",
+        "tests/identity",
         "packages/entropic-kernel/tests/unit",
     )
     hooked = {path for name in stages.HOOK_STAGES for path in table[name].paths}

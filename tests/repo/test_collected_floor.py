@@ -57,6 +57,7 @@ FLOOR_TIERS: Mapping[str, int] = {
     "tests/e2e": 67,
     "tests/fault": 80,
     "tests/live": 28,
+    "tests/identity": 13,
 }
 # Tests each stage selects, with the stage's own marker filter applied.
 FLOOR_STAGES: Mapping[str, int] = {

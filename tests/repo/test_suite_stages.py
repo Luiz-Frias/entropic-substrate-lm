@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import member_table
 import pytest
 import suite_stages as stages
 
@@ -70,8 +71,15 @@ def test_the_commit_stage_is_the_fast_unit_folder_only() -> None:
 
 def test_the_push_stage_runs_unit_and_e2e_including_slow() -> None:
     stage = stages.STAGES["pre-push"]
-    assert set(stage.paths) == {"tests/unit", "tests/e2e"}
+    assert stage.paths == ("tests/unit", "tests/e2e", "tests/identity")
     assert stage.marker is None
+    # The identity tier is reached by the stages that run every kind and by the push stage, and
+    # by no other: the door test never ran at post-commit or post-ship, and git waits on the
+    # post-commit stage. The commit stage reaches it only through unit_scope.
+    for gate in ("check", "check-fast"):
+        assert "tests/identity" in stages.STAGES[gate].paths
+    for other in ("pre-commit", "post-commit", "post-ship"):
+        assert "tests/identity" not in stages.STAGES[other].paths
 
 
 def test_what_post_commit_runs_fast_post_ship_runs_in_full_or_push_does() -> None:
@@ -454,7 +462,7 @@ def test_a_staged_path_keeps_its_leading_whitespace(tmp_path: Path) -> None:
 # now adds the door test's folder. The member set is derived from the manifests of
 # the tree the stage runs on, never written a second time here.
 
-_DOOR = stages.IDENTITY_DOOR_TEST_FOLDER
+_DOOR = stages.identity_door_folder()
 _SIX_IDENTITY_MODULES = (
     "src/entropic_substrate/composition/reader_members.py",
     "src/entropic_substrate/core/reader_members.py",
@@ -485,7 +493,29 @@ _IDENTITY_INPUTS = stages.reader_identity_inputs(root=repo_paths.REPO_ROOT)
 
 def test_the_door_folder_holds_the_door_test() -> None:
     door = repo_paths.REPO_ROOT / _DOOR / "test_identity_epoch.py"
-    assert "def test_the_manifest_digest_is_pinned" in door.read_text(encoding="utf-8")
+    # Composed, so that this file does not contain the text it looks for.
+    pin = "def test_the_manifest_digest" + "_is_pinned"
+    assert pin in door.read_text(encoding="utf-8")
+    # Two values that are NOT read from suite_stages: the folder spelled out, and the folder of
+    # the one test file that defines the pin. Pointing the derivation at any other existing
+    # folder would keep every per-input tooth below green, because they compare against _DOOR.
+    holders = sorted(
+        path.parent.relative_to(repo_paths.REPO_ROOT).as_posix()
+        for path in (repo_paths.REPO_ROOT / "tests").rglob("test_*.py")
+        if pin in path.read_text(encoding="utf-8")
+    )
+    assert holders == ["tests/identity"]
+    assert _DOOR == "tests/identity"
+    # One name, derived, and refused when the table cannot give exactly one: never a pick, and
+    # never at import (this module imported suite_stages with the live table).
+    declares = member_table.Member("a", "a/src", ("a",), "a/tests", ("unit", "identity"))
+    also = member_table.Member("b", "b/src", ("b",), "b/tests", ("unit", "identity"))
+    none = member_table.Member("c", "c/src", ("c",), "c/tests", ("unit",))
+    assert stages.identity_door_folder(members=(none, declares)) == "a/tests/identity"
+    with pytest.raises(ValueError, match="no member declares the identity tier"):
+        stages.identity_door_folder(members=(none,))
+    with pytest.raises(ValueError, match="more than one member declares the identity tier"):
+        stages.identity_door_folder(members=(declares, also))
 
 
 def test_the_identity_inputs_are_the_live_members_plus_the_six_identity_modules() -> None:
@@ -508,6 +538,13 @@ def test_a_member_in_a_far_folder_adds_the_door_folder_to_its_own() -> None:
         _DOOR,
         "tests/unit/kernel",
     )
+    # An edit inside the door folder selects the door and does not widen: the folder is a
+    # deferred tier folder, so without this rule it would select nothing.
+    assert _scope(f"{_DOOR}/test_identity_epoch.py") == (_DOOR,)
+    assert _scope(f"{_DOOR}/test_identity_epoch.py", "docs/architecture.md") == (_DOOR,)
+    assert _scope(
+        f"{_DOOR}/test_identity_epoch.py", "src/entropic_substrate/core/geometry/x.py"
+    ) == (_DOOR, "tests/unit/core/geometry")
 
 
 @pytest.mark.parametrize(
@@ -557,6 +594,25 @@ def test_a_deferred_path_still_selects_nothing() -> None:
 
 def test_the_unmirrored_widening_is_unchanged() -> None:
     assert _scope("src/entropic_substrate/brand_new/sub/x.py") == stages.FULL_UNIT
+    # A set with no identity path that widens is still exactly the whole unit tier.
+    assert _scope("uv.lock") == stages.FULL_UNIT
+    assert _scope("scripts/x.py", "uv.lock") == stages.FULL_UNIT
+    # MEASURED 2026-12-03 (design gate of the identity-tier slice, in-memory simulation): once
+    # the door folder sat outside tests/unit, unit_scope returned the widened unit tier early,
+    # so a reader identity input or a gate script that came with any widening path selected no
+    # door folder, in either order. The landing commit of the move itself stages both gate
+    # scripts and .secrets.baseline, which widens. The identity rule survives widening.
+    for paths in (
+        ("src/entropic_substrate/kernel/artifacts.py", "pyproject.toml"),
+        ("pyproject.toml", "src/entropic_substrate/kernel/artifacts.py"),
+        ("scripts/member_table.py", "uv.lock"),
+        ("uv.lock", "scripts/suite_stages.py"),
+        ("scripts/suite_stages.py", "scripts/member_table.py", ".secrets.baseline"),
+    ):
+        scope = _scope(*paths)
+        assert _DOOR in scope, paths
+        assert set(stages.FULL_UNIT) <= set(scope), paths
+        assert list(scope) == sorted(scope), paths
 
 
 def _manifest_tree(root: Path, *, members: tuple[str, ...], exclusions: tuple[str, ...]) -> None:
