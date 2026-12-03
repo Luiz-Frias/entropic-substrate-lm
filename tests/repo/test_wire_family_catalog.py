@@ -47,9 +47,113 @@ COMMITTED = ROOT / catalog.CATALOG_RELATIVE
 # once, in a root the generator does not scan, so declaring it adds no spelling of its own. A
 # horizon that resets a family adds the new name here in the same change; the rule below counts
 # it, and a count of zero is red, so renaming a reset family again forces this edit.
-RESET_FAMILIES: frozenset[str] = frozenset(
-    {"reader-manifest-v1", "reader-identity-checkpoint-v1", "reader-identity-source-v1"}
-)
+#
+# Each reset family is bound to its ONE home file, not only to a count of one: the pin this lint
+# replaced bound the home too, and a single spelling in the wrong file is still a moved definition.
+_READER_HOME = "src/entropic_substrate/kernel/identity/reader_manifest.py"
+RESET_HOMES: Mapping[str, str] = {
+    "reader-identity-checkpoint-v1": _READER_HOME,
+    "reader-identity-source-v1": _READER_HOME,
+    "reader-manifest-v1": _READER_HOME,
+}
+RESET_FAMILIES: frozenset[str] = frozenset(RESET_HOMES)
+
+# THE ratchet a regeneration cannot clear. The catalog is generated from the tree, so comparing
+# the tree with it proves only that they agree; a second spelling of a new family is "cleared" by
+# regenerating. MEASURED 2026-12-03 (FOR-1820, three review lenses): a brand-new name written
+# three times, then regenerated, left every test green. This table is held by hand and is exactly
+# the families written more than once TODAY, each with its count. Every family not named here is
+# held to ONE spelling, which covers each future reset name without anyone remembering to add it.
+# A count that falls needs this number lowered (and the row removed at one), so slack never
+# hides a later rise; a count that rises needs a reviewer to raise a number in a table whose
+# purpose is to shrink.
+SPELLING_CEILINGS: Mapping[str, int] = {
+    "d-ladder-local-smoke-v1": 4,
+    "d-ladder-pod-bootstrap-v1": 2,
+    "d-ladder-profile-v1": 2,
+    "d-ladder-remote-request-v1": 2,
+    "d-ladder-run-authorization-v1": 2,
+    "d-ladder-scientific-capture-v1": 3,
+    "d-ladder-scientific-run-v1": 3,
+    "d-ladder-source-offsets-v1": 2,
+    "d-ladder-statistical-design-v1": 3,
+    "d1-alias-commitment-v1": 3,
+    "d1-alias-reveal-v1": 3,
+    "d1-aliased-machine-analysis-v2": 2,
+    "d1-aliased-machine-analysis-v3": 2,
+    "d1-analysis-composition-request-v1": 2,
+    "d1-baseline-calibration-v1": 2,
+    "d1-blind-review-packet-v1": 2,
+    "d1-cosine-gap-v1": 2,
+    "d1-decision-contract-v1": 2,
+    "d1-endpoint-gap-v1": 2,
+    "d1-estimate-gap-v1": 2,
+    "d1-excluded-capture-v1": 2,
+    "d1-execution-protocol-v1": 2,
+    "d1-finalized-cell-evidence-v1": 2,
+    "d1-heterogeneous-capture-aggregate-v1": 2,
+    "d1-heterogeneous-capture-receipt-v1": 2,
+    "d1-launch-roster-v1": 2,
+    "d1-operator-launch-intent-v2": 3,
+    "d1-registered-design-v1": 2,
+    "d1-review-adjudication-v1": 2,
+    "d1-review-execution-receipt-v2": 3,
+    "d1-score-gain-command-v1": 2,
+    "d1-trainer-lifecycle-v1": 3,
+    "d1-trainer-termination-v2": 2,
+    "h-checkpoint-seal-v1": 3,
+    "h-codec-handoff-seal-v1": 2,
+    "h-codec-handoff-v1": 2,
+    "h-generation-failure-v1": 2,
+    "h-generation-receipt-v1": 3,
+    "h-generation-receipt-v2": 4,
+    "h-generation-receipt-v3": 5,
+    "h-generation-state-v1": 2,
+    "h-journal-shard-v1": 2,
+    "h-journal-shard-v2": 5,
+    "h-ladder-statistical-design-v1": 2,
+    "h-model-capture-command-v2": 2,
+    "h-model-trace-capture-v2": 4,
+    "h-native-verification-v1": 2,
+    "h-predictive-evaluation-v1": 7,
+    "h-probe-allocation-v2": 2,
+    "h-probe-control-v1": 2,
+    "h-probe-controller-result-v1": 2,
+    "h-probe-training-failure-v2": 4,
+    "h-probe-training-progress-v1": 2,
+    "h-probe-training-progress-v2": 2,
+    "h-probe-watchdog-ready-v1": 2,
+    "h-probe-watchdog-result-v1": 3,
+    "h-probe-worker-result-v1": 2,
+    "h-rollout-v1": 2,
+    "h-run-lifecycle-v1": 4,
+    "h-run-profile-v3": 4,
+    "h-source-capture-v2": 2,
+    "h-source-cursor-v1": 2,
+    "h-span-diagnostics-failure-v1": 2,
+    "h-span-diagnostics-v1": 3,
+    "h-span-probes-v1": 2,
+    "h-tiny-trace-v1": 2,
+    "h-torch-rng-v1": 2,
+    "h-training-checkpoint-v2": 2,
+    "h-training-step-v2": 6,
+    "h-worker-event-v1": 4,
+    "h-worker-failure-v1": 2,
+    "h-worker-stage-v1": 2,
+    "h1-preservation-block-v1": 2,
+    "span-predictive-probe-v1": 2,
+}
+
+# Names the code BUILDS at run time, which the generator cannot count (see its docstring). Keyed
+# by file and by the built text with each non-constant part written ``{}``; the value is how
+# many such expressions the file holds. An exact set: a new builder anywhere under the roots is
+# red until it is spelled as a constant or, with a reviewer's reason, added here.
+BUILT_NAME_SITES: Mapping[tuple[str, str], int] = {
+    ("src/entropic_substrate/historical/d_ladder/d_ladder_artifacts.py", "{}-checkpoint-v1"): 1,
+    ("src/entropic_substrate/historical/d_ladder/d_ladder_artifacts.py", "{}-step-v1"): 1,
+    ("src/entropic_substrate/historical/d_ladder/d_ladder_execution.py", "{}-checkpoint-v1"): 1,
+    ("src/entropic_substrate/historical/d_ladder/d_ladder_execution.py", "{}-step-v1"): 1,
+}
 
 Sites = Mapping[str, Sequence[catalog.Site]]
 
@@ -78,6 +182,119 @@ def reset_violations(live: Sites, reset: Collection[str]) -> list[str]:
                 f"reset family {name} is written {len(sites)} times and the rule is once: "
                 f"{_where(sites)}"
             )
+    return found
+
+
+def reset_home_violations(live: Sites, homes: Mapping[str, str]) -> list[str]:
+    """A reset family's one spelling sits in its declared home file, nowhere else."""
+    return [
+        f"reset family {name} is written in {site.path}, not in its home {homes[name]}"
+        for name in sorted(homes)
+        for site in live.get(name, ())
+        if site.path != homes[name]
+    ]
+
+
+def ceiling_violations(live: Sites, ceilings: Mapping[str, int]) -> list[str]:
+    """Families outside the table are written once; families inside it exactly as recorded."""
+    found: list[str] = []
+    for name in sorted(set(live) | set(ceilings)):
+        count = len(live.get(name, ()))
+        if name not in ceilings:
+            if count > 1:
+                found.append(
+                    f"{name} is written {count} times and a family is defined once: "
+                    f"{_where(live[name])}"
+                )
+        elif count > ceilings[name]:
+            found.append(
+                f"{name} is written {count} times and its ceiling is {ceilings[name]}: "
+                f"{_where(live[name])}"
+            )
+        elif count < ceilings[name]:
+            found.append(
+                f"{name} is written {count} times, under its ceiling of {ceilings[name]}: "
+                + ("remove its row" if count <= 1 else f"lower the ceiling to {count}")
+            )
+    return found
+
+
+_BUILT_NAME = catalog._TEMPLATE  # pyright: ignore[reportPrivateUsage] -- the generator's own shape
+_PERCENT_FIELD = re.compile(r"%[-#0 +]*[0-9*]*(?:\.[0-9*]+)?[sdrfxa]")
+_BRACE_FIELD = re.compile(r"\{[^{}]*\}")
+
+
+def _parts(node: ast.expr) -> list[str] | None:
+    """A ``+`` chain as text parts, ``{}`` for each part that is not a string constant."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _parts(node.left), _parts(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.Constant):
+        return [node.value] if isinstance(node.value, str) else None
+    return ["{}"]
+
+
+def _built(node: ast.AST) -> str | None:
+    """The text an expression builds, with ``{}`` for what is not constant, if it builds any."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        parts = _parts(node)
+        return None if parts is None or all(part == "{}" for part in parts) else "".join(parts)
+    if (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Mod)
+        and isinstance(node.left, ast.Constant)
+        and isinstance(node.left.value, str)
+    ):
+        return _PERCENT_FIELD.sub("{}", node.left.value)
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Constant)
+        and isinstance(node.func.value.value, str)
+    ):
+        text = node.func.value.value
+        if node.func.attr == "format":
+            return _BRACE_FIELD.sub("{}", text)
+        if (
+            node.func.attr == "join"
+            and len(node.args) == 1
+            and isinstance(node.args[0], (ast.Tuple, ast.List))
+        ):
+            return text.join(
+                item.value
+                if isinstance(item, ast.Constant) and isinstance(item.value, str)
+                else "{}"
+                for item in node.args[0].elts
+            )
+    return None
+
+
+def built_name_sites(
+    root: Path, *, roots: Sequence[str] = catalog.ROOTS
+) -> dict[tuple[str, str], int]:
+    """Every expression under the roots that BUILDS a versioned name, by file and built text.
+
+    ``+`` chains, ``%`` formatting, ``str.format`` and ``str.join`` over a constant. A chain is
+    judged once, at its outermost ``+``. A built text counts when it is a whole versioned name
+    or a versioned name with a field in it, the generator's own template shape.
+    """
+    found: dict[tuple[str, str], int] = {}
+    for member_root in roots:
+        for file in sorted((root / member_root).rglob("*.py")):
+            tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+            inner = {
+                id(side)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add)
+                for side in (node.left, node.right)
+            }
+            for node in ast.walk(tree):
+                if id(node) in inner:
+                    continue
+                text = _built(node)
+                if text is not None and _BUILT_NAME.fullmatch(text):
+                    key = (file.relative_to(root).as_posix(), text)
+                    found[key] = found.get(key, 0) + 1
     return found
 
 
@@ -652,3 +869,165 @@ def test_a_copy_of_the_generator_elsewhere_than_its_own_path_is_not_skipped(
     shutil.copy2(GENERATOR, tmp_path / "tools" / "wire_family_catalog.py")
     names = set(catalog.scan_tree(tmp_path).literals)
     assert catalog.SCHEMA in names and set(catalog.EXCLUSIONS) <= names
+
+
+# ---------------------------------------------------------------------------- conductor sweep
+
+
+def _live_families() -> dict[str, Sequence[catalog.Site]]:
+    return {
+        name: sites
+        for name, sites in live_scan().literals.items()
+        if name not in catalog.EXCLUSIONS
+    }
+
+
+def test_every_family_is_written_once_unless_the_ceiling_table_names_it() -> None:
+    assert ceiling_violations(_live_families(), SPELLING_CEILINGS) == []
+
+
+def test_the_ceiling_table_holds_no_reset_family_and_no_exclusion() -> None:
+    assert RESET_FAMILIES.isdisjoint(SPELLING_CEILINGS)
+    assert set(catalog.EXCLUSIONS).isdisjoint(SPELLING_CEILINGS)
+    assert all(count > 1 for count in SPELLING_CEILINGS.values())
+
+
+def test_a_new_family_written_twice_is_red_and_a_regeneration_does_not_clear_it(
+    tmp_path: Path,
+) -> None:
+    tree = make_tree(
+        tmp_path, {"tools/fresh.py": literal_file("fresh-family-v1", "fresh-family-v1")}
+    )
+    live = catalog.scan_tree(tree).literals
+    regenerated = catalog.catalog_counts(catalog.generate(tree))
+    assert rise_violations(live, regenerated.families) == []
+    assert uncatalogued_violations(live, regenerated.families) == []
+    assert ceiling_violations(live, {}) == [
+        "fresh-family-v1 is written 2 times and a family is defined once: "
+        "tools/fresh.py:1, tools/fresh.py:2"
+    ]
+    assert ceiling_violations(live, {"fresh-family-v1": 2}) == []
+
+
+@pytest.mark.parametrize(
+    ("written", "message"),
+    [
+        (4, "its ceiling is 3"),
+        (2, "lower the ceiling to 2"),
+        (1, "remove its row"),
+        (0, "remove its row"),
+    ],
+)
+def test_a_ceiling_is_exact_in_both_directions(tmp_path: Path, written: int, message: str) -> None:
+    tree = make_tree(tmp_path, {"tools/old.py": literal_file(*["old-family-v2"] * written)})
+    found = ceiling_violations(catalog.scan_tree(tree).literals, {"old-family-v2": 3})
+    assert len(found) == 1
+    assert message in found[0]
+
+
+def test_every_reset_family_sits_in_its_home_file() -> None:
+    assert reset_home_violations(live_scan().literals, RESET_HOMES) == []
+
+
+def test_a_single_spelling_of_a_reset_family_in_another_file_is_red(tmp_path: Path) -> None:
+    tree = make_tree(tmp_path, {"tools/moved.py": literal_file("reader-manifest-v1")})
+    live = catalog.scan_tree(tree).literals
+    assert reset_violations(live, {"reader-manifest-v1"}) == []
+    assert reset_home_violations(live, {"reader-manifest-v1": _READER_HOME}) == [
+        f"reset family reader-manifest-v1 is written in tools/moved.py, not in its home {_READER_HOME}"
+    ]
+
+
+def test_the_reset_set_holds_the_three_reader_families_the_kernel_defines() -> None:
+    # Read from the kernel's own constants: emptying the set, or dropping one name from it, is
+    # red here. The import is of a standard-library-only module.
+    from entropic_substrate.kernel.identity import reader_manifest
+
+    defined = {
+        reader_manifest.MANIFEST_FAMILY,
+        reader_manifest.CHECKPOINT_FAMILY,
+        reader_manifest.SOURCE_FAMILY,
+    }
+    assert defined <= RESET_FAMILIES
+    assert Path(reader_manifest.__file__).resolve() == (ROOT / _READER_HOME).resolve()
+
+
+def test_the_names_the_code_builds_are_exactly_the_pinned_sites() -> None:
+    assert built_name_sites(ROOT) == dict(BUILT_NAME_SITES)
+
+
+_BUILDERS = """
+A = "reader-manifest-" + "v1"
+B = prefix + "-step-v1"
+C = "-".join(("reader", "manifest", "v1"))
+D = "reader-manifest-v%d" % 1
+E = "reader-{}-v1".format(kind)
+F = "reader-identity-checkpoint-v" + str(1)
+PLAIN = "left" + "right"
+NUMBERS = 1 + 2
+MESSAGE = "saw %s" % name
+"""
+
+
+def test_each_builder_form_of_a_versioned_name_is_found_and_plain_ones_are_not(
+    tmp_path: Path,
+) -> None:
+    tree = make_tree(tmp_path, {"tools/built.py": _BUILDERS})
+    assert built_name_sites(tree) == {
+        ("tools/built.py", "reader-manifest-v1"): 2,
+        ("tools/built.py", "{}-step-v1"): 1,
+        ("tools/built.py", "reader-manifest-v{}"): 1,
+        ("tools/built.py", "reader-{}-v1"): 1,
+        ("tools/built.py", "reader-identity-checkpoint-v{}"): 1,
+    }
+
+
+def test_the_generator_finds_its_checkout_from_its_own_path_not_the_working_directory(
+    tmp_path: Path,
+) -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", str(GENERATOR), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        json.dumps(
+            {"schema": "some-other-catalog-v1", "families": [], "exclusions": [], "templates": []}
+        ),
+        json.dumps({"schema": catalog.SCHEMA, "families": {}, "exclusions": [], "templates": []}),
+        json.dumps(
+            {
+                "schema": catalog.SCHEMA,
+                "families": [{"count": 1}],
+                "exclusions": [],
+                "templates": [],
+            }
+        ),
+        json.dumps(
+            {
+                "schema": catalog.SCHEMA,
+                "families": [{"name": "a-v1"}],
+                "exclusions": [],
+                "templates": [],
+            }
+        ),
+        json.dumps(
+            {
+                "schema": catalog.SCHEMA,
+                "families": [{"name": "a-v1", "count": True}],
+                "exclusions": [],
+                "templates": [],
+            }
+        ),
+    ],
+)
+def test_a_catalog_that_is_not_one_is_refused_at_the_boundary(text: str) -> None:
+    with pytest.raises((ValueError, TypeError)):
+        catalog.catalog_counts(text)

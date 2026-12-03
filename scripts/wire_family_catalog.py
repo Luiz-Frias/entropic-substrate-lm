@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The wire-family catalog: every versioned wire name this repository writes, found by AST.
+"""The wire-family catalog: the versioned wire names this repository writes as literals, by AST.
 
 A wire family is a string such as ``<name>-v<N>``: a reader admits a record only
 when its schema field spells one of them. The literals stay in code (ruling R18);
@@ -14,9 +14,21 @@ neither its own previous output nor git, so it means the same thing in a
 checkout, in the throwaway export a stage runs in, and in CI.
 
 A name is counted only as a WHOLE string or bytes constant (bytes must decode as
-ASCII): a family quoted inside a longer message is prose, not a spelling. A name built by an f-string has no
-literal to count, so each f-string whose text forms a versioned name with a
-field in it is catalogued as a TEMPLATE, never expanded.
+ASCII): a family quoted inside a longer message is prose, not a spelling. A name
+built by an f-string has no literal to count, so each f-string whose text forms a
+versioned name with a field in it is catalogued as a TEMPLATE, never expanded.
+
+WHAT THIS DOES NOT COUNT, so that nobody reads the catalog as complete:
+
+* a name BUILT at run time by ``+``, ``%``, ``str.format`` or ``str.join``. MEASURED
+  2026-12-03 (FOR-1820, review round 2): four such sites build two step and two
+  checkpoint schema names of the D ladder from a prefix, and those names have no
+  row here or a row that counts only their reader. The lint pins those sites as an
+  exact set (``BUILT_NAME_SITES``), so the blind spot cannot grow unseen; the
+  horizon that moves that code spells the names as constants and empties the set;
+* a versioned name that is the PREFIX of a longer constant, such as a hash domain
+  tag written ``name-v1:``;
+* a versioned label spelled with underscores: the pattern is hyphens only.
 
 Standard library only: it runs from a bare interpreter before the project
 environment is trusted and imports nothing first-party.
