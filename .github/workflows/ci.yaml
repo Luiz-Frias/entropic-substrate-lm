@@ -44,13 +44,18 @@ jobs:
           version: "latest"
           enable-cache: true
 
-      # Exact patch, never a floating "3.12": the identity regime table in
-      # tests/unit/core/observation/test_identity_epoch.py keys on (python_version, torch.__version__),
-      # so a runner that resolves a newer CPython fails the digest test by name.
+      # Exact patch, never a floating "3.12". Until the identity door (FOR-1818,
+      # 2026-12-03) the door test keyed on (python_version, torch.__version__), so a
+      # runner that resolved a newer CPython failed the digest test by name.
       # MEASURED 2026-10-02 (3.12.14 -> 3.12.15, PR #323) and 2026-10-27 (3.12.15 ->
       # 3.12.16, runs 40519114224 / 40538710441 / 40540752238): both drifts came
-      # from this float. The pin matches mise.toml; bumping it moves the regime row
-      # in the same commit (operator ruling 2026-10-27).
+      # from this float. The pin matches mise.toml.
+      # RETRACTED 2026-12-03: "bumping it moves the regime row in the same commit
+      # (operator ruling 2026-10-27)". The pin in tests/identity/test_identity_epoch.py
+      # is regime-free now and does not move on a bump. The patch stays exact because
+      # the two WRITTEN reader ids still bind the interpreter and torch strings
+      # (composition/reader_root.py): an artifact written under one patch is refused
+      # under another.
       - name: Set up Python 3.12.15
         run: uv python install 3.12.15
 
