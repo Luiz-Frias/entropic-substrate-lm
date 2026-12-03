@@ -252,6 +252,21 @@ def _read_initializer(init: Path) -> ast.Module | None:
         return None
 
 
+def source_binds(source: bytes, package: str, name: str) -> bool | None:
+    """Whether an initializer, given as bytes, may bind ``name`` to something but the submodule.
+
+    ``ambiguous_export`` reads the initializers on disk. The tree a move started from is not
+    on disk and hands its initializer over as bytes (FOR-1815): the one on disk may have
+    been edited by the move itself. None when the bytes do not parse: what they bind is
+    then unknown, which is neither answer.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    return _may_rebind(tree, package, name)
+
+
 def unreadable_initializer(layout: Layout, package: str, modules: Mapping[str, str]) -> bool:
     """True when an initializer for the package exists and cannot be read or parsed."""
     names = _package_names(package, modules)
