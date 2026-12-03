@@ -663,3 +663,45 @@ def test_a_manifest_that_declares_no_members_fails_loudly(tmp_path: Path) -> Non
     (layer / "reader_members.py").write_text("MANIFEST = 1\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"reader_members\.py"):
         stages.reader_identity_inputs(root=tmp_path)
+
+
+# --- the door's own imports select the door folder -------------------------
+#
+# MEASURED at the parent (FOR-1819): a staged edit of core/observation/byte_codec.py mirrored to
+# tests/unit/core/observation, which then held the door file, so the frozen codec digests ran at
+# commit. Once the door moved to tests/identity, that mirror no longer reached the pins, and the
+# commit stage went green on a one-byte flip of schema_version. The door's direct first-party
+# imports are read from the door's own test files, so every codec it pins selects the door.
+
+_DOOR_SOURCES = stages.door_import_sources(root=repo_paths.REPO_ROOT)
+
+
+def test_the_door_imports_include_the_two_codecs_whose_digests_it_pins() -> None:
+    assert "src/entropic_substrate/core/observation/byte_codec.py" in _DOOR_SOURCES
+    assert "src/entropic_substrate/core/observation/permuted_byte_codec.py" in _DOOR_SOURCES
+
+
+@pytest.mark.parametrize("changed", _DOOR_SOURCES)
+def test_a_one_byte_edit_of_a_door_import_selects_the_door_test_folder(changed: str) -> None:
+    assert _selects_door(changed), (
+        f"{changed} is imported by the door test; its commit-stage scope {_scope(changed)} "
+        f"must reach {_DOOR}"
+    )
+
+
+def test_a_door_import_keeps_its_mirror_folder_beside_the_door(tmp_path: Path) -> None:
+    source = "src/entropic_substrate/core/observation/byte_codec.py"
+    (tmp_path / source).parent.mkdir(parents=True)
+    (tmp_path / source).write_text("x = 1\n", encoding="utf-8")
+    door = tmp_path / "tests" / "identity"
+    door.mkdir(parents=True)
+    (door / "test_pin.py").write_text(
+        "from entropic_substrate.core.observation.byte_codec import ByteObservationCodec\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "unit" / "core" / "observation").mkdir(parents=True)
+    assert stages.door_import_sources(root=tmp_path) == (source,)
+    assert stages.unit_scope([source], root=tmp_path) == (
+        "tests/identity",
+        "tests/unit/core/observation",
+    )

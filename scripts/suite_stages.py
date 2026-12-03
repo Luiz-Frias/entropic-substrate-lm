@@ -331,6 +331,36 @@ def identity_door_folder(*, members: Sequence[Member] = member_table.MEMBERS) ->
     return folders[0]
 
 
+def door_import_sources(
+    *, root: Path, members: Sequence[Member] = member_table.MEMBERS
+) -> tuple[str, ...]:
+    """The first-party source files the door folder imports directly, sorted.
+
+    Read as data, never imported: each test file of the door folder is parsed, and every import
+    statement is resolved through the member table to the module or package file that exists
+    under ``root``. A name that is no file (a class, a constant, a name under no import root)
+    adds nothing. The door pins what these files build, so an edit of one selects the door.
+    """
+    door = identity_door_folder(members=members)
+    found: set[str] = set()
+    for test in sorted((root / door).glob("test_*.py")):
+        tree = ast.parse(test.read_text(encoding="utf-8"), filename=str(test))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            for dotted in names:
+                found.update(
+                    path
+                    for path in member_table.module_files(dotted, members=members)
+                    if (root / path).is_file()
+                )
+    return tuple(sorted(found))
+
+
 # The two scripts that decide which folders the commit stage runs. The hook executes the
 # EDITED copy, so an edit that stopped the identity rule below from firing would hide a stale
 # pin. MEASURED 2026-12-03 (review round 3, real hook entry at a61cf37b): one byte of a member
@@ -415,7 +445,8 @@ def unit_scope(
     any order and including a path that widens: the door folder sits outside
     every unit tier, so the widened tier does not hold it. A widened set is the
     door folder first, then the unit tier of every member in member order; a
-    widened set with no such path is exactly that unit tier.
+    widened set with no such path is exactly that unit tier. The door's own direct
+    imports (door_import_sources) select it too: their digests are the door's pins.
     """
     prefixes = deferred_prefixes(members=members)
     door_prefixes = tuple(
@@ -424,11 +455,19 @@ def unit_scope(
     chosen: set[str] = set()
     doors: set[str] = set()
     identity: frozenset[str] | None = None
+    imported: frozenset[str] | None = None
     widen = False
     for path in changed:
         if identity is None:
             identity = frozenset(reader_identity_inputs(root=root, members=members))
-        if path in identity or path in IDENTITY_GATE_SCRIPTS or path.startswith(door_prefixes):
+        if imported is None:
+            imported = frozenset(door_import_sources(root=root, members=members))
+        if (
+            path in identity
+            or path in imported
+            or path in IDENTITY_GATE_SCRIPTS
+            or path.startswith(door_prefixes)
+        ):
             door = identity_door_folder(members=members)
             if (root / door).is_dir():
                 doors.add(door)
