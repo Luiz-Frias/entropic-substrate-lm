@@ -92,8 +92,10 @@ Publishes that did not publish, each recorded when it happened:
 ## The review loop
 
 Budget five fix rounds, a door horizon under ruling R26. Used four. Every finding was verified
-by a failing test before its fix, and every fix is a follow-up commit on the stack tip, so no
-published branch was rewritten.
+by the conductor before its fix was pushed, by a failing test first in every case but one: for
+`d46d23d6` in round 3 the test and the rule were written in one step and the red arm was shown
+by mutation afterwards. Every fix is a follow-up commit on the stack tip, so no published branch
+was rewritten.
 
 | round | reviewer and severity | thread | finding | fix |
 | --- | --- | --- | --- | --- |
@@ -134,11 +136,13 @@ All `[M]`. Each arm states what it expects, runs, and restores the file byte-ide
 | conductor sweep of slice 2, four adversarial-lens guard pins | door branch before `3d97a17f` | 27 | all as expected and restored |
 | conductor sweep of slice 3, the tier move's pins | `a6ff1e34188821d0e0ce04fa17d67d11f3ceba62` | 14 | all as expected and restored |
 | conductor sweep of slice 4, the ratchet that regeneration cannot clear | `79355b674a06661c1848b45faaeb56daca2deb49` | 23 | all as expected and restored |
-| fix rounds 1 to 3 | each fix's parent | one regression test per finding | RED before the fix, GREEN after |
+| fix rounds 1 to 3 | each fix's parent | one regression test per finding | RED before the fix and GREEN after, with one exception: for `d46d23d6` the test and the rule landed together, and its red arm was shown by mutation after the fix |
 | fix round 4, the stem rule | `d46d23d6c5ebdf4f28269538df1bddb44a3cb9b9` | 5: the stem count check, the home check, bytes constants ignored, nested builder text dropped, the format-spec reduction reverted | each RED and restored |
 
-One process slip belongs here: for `d46d23d6` the test and the rule were written in one step,
-and the red arm was shown by mutation afterwards, not by a failing test first.
+That exception is a process slip, not a different standard: TDD in this repository means the
+failing test comes first. RETRACTED 2026-12-04, review of pull request 486, comment
+`4796186765`: the first version of this file said every finding was verified by a failing test
+before its fix, in the section above and in this table, which contradicted this paragraph.
 
 ## Operator rulings heard for M2
 
