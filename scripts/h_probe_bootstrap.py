@@ -17,20 +17,20 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
-PREFIXES = (
-    "src/entropic_substrate",
-    "configs",
-    "scripts",
-    "pyproject.toml",
-    "uv.lock",
-    ".dvc/config",
+# The one statement of what the bootstrap attests, in attestation order: each row pairs a
+# prefix with the required files that prefix covers (empty when it covers none). Everything
+# else below is derived from it; `hardware.SOURCE_PREFIXES` in the package is pinned to its
+# prefixes by tests/unit/ladder/run/worker/test_source_attestation.py.
+SOURCE_ATTESTATION: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("src/entropic_substrate", ("src/entropic_substrate/ladder/run/worker_command.py",)),
+    ("configs", ()),
+    ("scripts", ()),
+    ("pyproject.toml", ("pyproject.toml",)),
+    ("uv.lock", ("uv.lock",)),
+    (".dvc/config", (".dvc/config",)),
 )
-REQUIRED = {
-    "pyproject.toml",
-    "uv.lock",
-    ".dvc/config",
-    "src/entropic_substrate/ladder/run/worker_command.py",
-}
+PREFIXES = tuple(prefix for prefix, _ in SOURCE_ATTESTATION)
+REQUIRED = {path for _, paths in SOURCE_ATTESTATION for path in paths}
 
 
 def _directory(path: Path) -> Path:
@@ -210,6 +210,15 @@ def materialize_source(
         if len(entries) > max_files or total > max_source_bytes:
             raise ValueError("bootstrap runtime exceeds extraction limits")
     paths = {entry[3] for entry in entries}
+    # `git ls-tree` silently drops a pathspec that matches nothing and still exits 0
+    # (MEASURED 2026-12-02, git 2.56.0: `ls-tree -r --name-only --full-tree HEAD -- uv.lock
+    # no-such-prefix` printed only `uv.lock`; the partial-component pathspecs `pyproject`,
+    # `.dvc/conf`, `config`, `script` and `src/entropic` each matched 0 paths), so an empty
+    # prefix is invisible in the inventory. Each prefix is judged on its own: one path
+    # may populate several nested prefixes, and a path matches by whole component.
+    for prefix in PREFIXES:
+        if not any(path == prefix or path.startswith(prefix + "/") for path in paths):
+            raise ValueError(f"bootstrap runtime has no blob under attested prefix {prefix!r}")
     if len(paths) != len(entries) or not REQUIRED <= paths:
         raise ValueError("bootstrap runtime is duplicate or lacks required H inputs")
     source = root / "source"
