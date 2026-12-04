@@ -273,16 +273,13 @@ def _built(node: ast.AST) -> str | None:
     return None
 
 
-def built_name_sites(
-    root: Path, *, roots: Sequence[str] = catalog.ROOTS
-) -> dict[tuple[str, str], int]:
-    """Every expression under the roots that BUILDS a versioned name, by file and built text.
+def _builder_expressions(root: Path, roots: Sequence[str]) -> list[tuple[str, int, str]]:
+    """Every expression under the roots that builds text from parts: file, line, built text.
 
     ``+`` chains, ``%`` formatting, ``str.format`` and ``str.join`` over a constant. A chain is
-    judged once, at its outermost ``+``. A built text counts when it is a whole versioned name
-    or a versioned name with a field in it, the generator's own template shape.
+    judged once, at its outermost ``+``.
     """
-    found: dict[tuple[str, str], int] = {}
+    found: list[tuple[str, int, str]] = []
     for member_root in roots:
         for file in sorted((root / member_root).rglob("*.py")):
             tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
@@ -292,14 +289,52 @@ def built_name_sites(
                 if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add)
                 for side in (node.left, node.right)
             }
+            relative = file.relative_to(root).as_posix()
             for node in ast.walk(tree):
                 if id(node) in inner:
                     continue
                 text = _built(node)
-                if text is not None and _BUILT_NAME.fullmatch(text):
-                    key = (file.relative_to(root).as_posix(), text)
-                    found[key] = found.get(key, 0) + 1
+                if text is not None:
+                    found.append((relative, getattr(node, "lineno", 0), text))
     return found
+
+
+def built_name_sites(
+    root: Path, *, roots: Sequence[str] = catalog.ROOTS
+) -> dict[tuple[str, str], int]:
+    """Every expression under the roots that BUILDS a versioned name, by file and built text.
+
+    A built text counts when it is a whole versioned name or a versioned name with a field in
+    it, the generator's own template shape.
+    """
+    found: dict[tuple[str, str], int] = {}
+    for relative, _, text in _builder_expressions(root, roots):
+        if _BUILT_NAME.fullmatch(text):
+            found[(relative, text)] = found.get((relative, text), 0) + 1
+    return found
+
+
+def builder_reset_violations(
+    root: Path,
+    reset: Collection[str],
+    *,
+    pinned: Mapping[tuple[str, str], int],
+    roots: Sequence[str] = catalog.ROOTS,
+) -> list[str]:
+    """A builder that can build a reset family is a second spelling, version or no version.
+
+    The exact-set pin above sees a builder only when its static text ends in a version. This
+    rule does not: ``"reader-manifest" + suffix`` is judged by what its fields COULD hold. A
+    site the exact-set table pins by file and built text is the one reviewed exception.
+    """
+    by_text: dict[str, list[catalog.Site]] = {}
+    for relative, line, text in _builder_expressions(root, roots):
+        if "{}" in text and _NAME_SHAPED.fullmatch(text) and (relative, text) not in pinned:
+            by_text.setdefault(text, []).append(catalog.Site(relative, line))
+    return [
+        violation.replace("f-string ", "builder ", 1)
+        for violation in skeleton_reset_violations(by_text, reset)
+    ]
 
 
 def rise_violations(live: Sites, committed: Mapping[str, int]) -> list[str]:
@@ -1188,3 +1223,49 @@ def test_every_percent_conversion_of_a_versioned_name_is_found(tmp_path: Path) -
         ("tools/built.py", "{}-step-v1"): 1,
         ("tools/built.py", "reader-{}-v{}"): 1,
     }
+
+
+# ---------------------------------------------------------------------------- review round 3
+
+_RUNTIME_SUFFIX = """
+suffix = "-v1"
+A = "reader-manifest" + suffix
+B = "reader-manifest%s" % suffix
+C = "reader-manifest{}".format(suffix)
+D = "".join(("reader-manifest", suffix))
+E = prefix + "-checkpoint-v1"
+PLAIN = "reader " + suffix
+SHORT = "re" + suffix
+"""
+
+
+def test_a_builder_whose_version_comes_from_a_variable_can_build_a_reset_family_and_is_red(
+    tmp_path: Path,
+) -> None:
+    # MEASURED 2026-12-04 (Codex on pull request 485): ``"reader-manifest" + suffix`` with
+    # ``suffix = "-v1"`` builds the family, but its static text ``reader-manifest{}`` has no
+    # version, so the builder scan dropped it and every other rule passed.
+    tree = make_tree(tmp_path, {"tools/built.py": _RUNTIME_SUFFIX})
+    reset = {"reader-manifest-v1", "reader-identity-checkpoint-v1"}
+    assert builder_reset_violations(tree, reset, pinned={}) == [
+        "builder reader-manifest{} can build reset family reader-manifest-v1: "
+        "tools/built.py:3, tools/built.py:4, tools/built.py:5, tools/built.py:6",
+        "builder {}-checkpoint-v1 can build reset family reader-identity-checkpoint-v1: "
+        "tools/built.py:7",
+    ]
+    # A site the exact-set table already pins by file and built text is the one reviewed
+    # exception; the same text in any other file is still red.
+    pinned = {("tools/built.py", "{}-checkpoint-v1"): 1}
+    assert builder_reset_violations(tree, reset, pinned=pinned) == [
+        "builder reader-manifest{} can build reset family reader-manifest-v1: "
+        "tools/built.py:3, tools/built.py:4, tools/built.py:5, tools/built.py:6"
+    ]
+    elsewhere = {("tools/other.py", "{}-checkpoint-v1"): 1}
+    assert len(builder_reset_violations(tree, reset, pinned=elsewhere)) == 2
+
+
+def test_no_builder_under_the_roots_can_build_a_reset_family_beyond_the_pinned_sites() -> None:
+    assert builder_reset_violations(ROOT, RESET_FAMILIES, pinned=BUILT_NAME_SITES) == []
+    # The pinned sites are the exception this rule makes, so the exception must be real:
+    # without it the four of them are named.
+    assert len(builder_reset_violations(ROOT, RESET_FAMILIES, pinned={})) == 1
