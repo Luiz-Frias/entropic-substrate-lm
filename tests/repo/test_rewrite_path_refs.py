@@ -3902,6 +3902,151 @@ def test_a_refusal_that_only_quotes_the_words_of_no_repository_is_still_a_refusa
     assert (root / "note.md").read_text(encoding="utf-8") == GIT_STALE
 
 
+def test_a_ceiling_a_hook_exports_hides_no_git_directory_from_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MEASURED 2026-12-04 at ``f5df6898``, Codex on pull request 483 (FOR-1854): with
+    ``GIT_CEILING_DIRECTORIES`` naming a bare repository kept in the tree, git asked in a
+    folder of it could not climb to it, said "no repository", and a file there was
+    rewritten. A ceiling says where git may look, as ``GIT_DIR`` does."""
+    root = _git_fixture(tmp_path, {}, {})
+    (root / "fixtures").mkdir()
+    _git(root / "fixtures", "init", "-q", "--bare", "remote.git")
+    kept = root / "fixtures" / "remote.git" / "info" / "note.md"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text(GIT_STALE, encoding="utf-8")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(root / "fixtures" / "remote.git"))
+    report = tool.run(
+        root,
+        [Path("fixtures/remote.git/info"), Path("fixtures"), Path("docs")],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {"docs/guide.md": 1}
+    assert kept.read_text(encoding="utf-8") == GIT_STALE
+
+
+@pytest.mark.parametrize(
+    "exported", [{}, {"GIT_TRACE2": "1"}], ids=["as git prints it", "with a trace of the refusal"]
+)
+def test_a_refusal_whose_quoted_path_breaks_the_line_before_those_words_is_still_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exported: dict[str, str]
+) -> None:
+    """MEASURED 2026-12-04 at ``f5df6898``, CodeRabbit on pull request 483 (FOR-1855): a
+    refusal quotes the path it refuses and a path may hold a line break, so a LINE of the
+    refusal began with the words of "no repository" and the file was rewritten. Nor is the
+    first line that begins ``fatal:`` git's own: MEASURED the same day, git 2.56.0, a trace
+    of the refusal quotes the path above it. Git says "no repository" first or not at all."""
+    name = "remote\nfatal: not a git repository"
+    _git(tmp_path, "init", "-q", "--bare", name)
+    root = tmp_path / name
+    (root / "note.md").write_text(GIT_STALE, encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "explicit")
+    for variable, value in exported.items():
+        monkeypatch.setenv(variable, value)
+    report = tool.run(root, [Path("note.md")], tool.compile_rules(MAPPING), excludes=(), apply=True)
+    assert report.rewritten == {}
+    assert (root / "note.md").read_text(encoding="utf-8") == GIT_STALE
+
+
+def test_a_no_from_git_behind_a_trace_is_left_unread_so_nothing_is_swept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other side of reading only the first line git prints, MEASURED 2026-12-04: with
+    a trace on stderr ahead of it, "no repository" is not that line, and an ordinary tree
+    below a stray file named ``HEAD`` is left alone, on the safe side, where without the
+    trace it is swept."""
+    root = _git_fixture(tmp_path / "top", {"HEAD": "stray\n"}, {})
+    rules = tool.compile_rules(MAPPING)
+    with monkeypatch.context() as traced:
+        traced.setenv("GIT_TRACE", "1")
+        assert tool.run(root, [Path("docs")], rules, excludes=(), apply=True).rewritten == {}
+    report = tool.run(root, [Path("docs")], rules, excludes=(), apply=True)
+    assert report.rewritten == {"docs/guide.md": 1}
+
+
+def test_a_fifo_git_never_opens_from_a_linked_worktree_keeps_no_tree_from_the_sweep(
+    tmp_path: Path,
+) -> None:
+    """MEASURED 2026-12-04 at ``f5df6898``, CodeRabbit on pull request 483 (FOR-1857): the
+    search for a ``HEAD`` that would block git climbed to the top, past the ``.git`` FILE
+    of a linked worktree, where git stops. A FIFO named ``HEAD`` above a bare clone then
+    had that clone's worktree read as metadata, which ``d0bbb416`` swept. Nor does git open
+    a ``HEAD`` beside that file (measured the same day, git 2.56.0)."""
+    (tmp_path / "top").mkdir()
+    root, tree = _bare_with_a_worktree(tmp_path / "top")
+    os.mkfifo(tmp_path / "top" / "HEAD")
+    os.mkfifo(root / tree / "HEAD")
+    report = tool.run(
+        tmp_path / "top",
+        [Path("proj.git") / tree / "docs"],
+        tool.compile_rules(MAPPING),
+        excludes=(),
+        apply=True,
+    )
+    assert report.rewritten == {f"proj.git/{tree}/docs/guide.md": 1}
+
+
+# Each case: what the ``.git`` file of the root swept says, with ``{store}`` for the folder
+# whose ``HEAD`` is a FIFO, and whether git can be asked. A file named ``HEAD`` stands above
+# the root, so git would be asked about every folder in it. Each is tried with the file in
+# place and with a link to it there, which git follows, taking the path from the root.
+GIT_FILES_BY_A_FIFO = [
+    ("a pointer at the folder", "gitdir: ../store\n", False),
+    ("a pointer by its full path", "gitdir: {store}\n", False),
+    ("a pointer with the line ending of another system", "gitdir: ../store\r\n", False),
+    ("a pointer with no line ending", "gitdir: ../store", False),
+    ("a file that is no pointer, which git refuses unfollowed", "gitdir= ../store\n", True),
+    ("a pointer at a folder that holds no HEAD", "gitdir: ../other\n", True),
+]
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["in place", "behind a link"])
+@pytest.mark.parametrize(
+    ("says", "asked"),
+    [case[1:] for case in GIT_FILES_BY_A_FIFO],
+    ids=[case[0] for case in GIT_FILES_BY_A_FIFO],
+)
+def test_git_is_not_started_where_a_git_file_points_at_a_head_that_would_block_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, says: str, asked: bool, linked: bool
+) -> None:
+    """MEASURED 2026-12-04 at ``f5df6898``, CodeRabbit on pull request 483 (FOR-1856): with
+    ``.git`` a file that names a folder whose ``HEAD`` is a FIFO, git was started, followed
+    the pointer and opened the FIFO, and the sweep hung. Where git can be asked it refuses
+    the folder, so nothing is swept either way."""
+    root = _git_fixture(tmp_path / "top", {"HEAD": "stray\n"}, {})
+    for folder in ("store", "other"):
+        (tmp_path / "top" / folder).mkdir()
+    os.mkfifo(tmp_path / "top" / "store" / "HEAD")
+    pointer = root / ".git"
+    if linked:
+        pointer = tmp_path / "top" / "kept" / "deeper" / "pointer"
+        pointer.parent.mkdir(parents=True)
+        (root / ".git").symlink_to(pointer)
+    pointer.write_text(says.format(store=tmp_path / "top" / "store"), encoding="utf-8")
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError(f"git was started: {args}")
+
+    def sweep() -> dict[str, int]:
+        rules = tool.compile_rules(MAPPING)
+        return tool.run(root, [Path("docs")], rules, excludes=(), apply=True).rewritten
+
+    with monkeypatch.context() as patched:
+        patched.setattr(path_ref_clock.subprocess, "run", refuse)
+        if asked:
+            with pytest.raises(AssertionError, match="git was started"):
+                sweep()
+        else:
+            assert sweep() == {}
+    if asked:
+        assert sweep() == {}
+    assert (root / "docs" / "guide.md").read_text(encoding="utf-8") == GIT_STALE
+
+
 def test_a_root_past_the_kernels_link_limit_is_no_error_for_git_metadata(tmp_path: Path) -> None:
     """MEASURED 2026-12-03 on a cut that resolved it: RecursionError, where ``1adcfc7b`` found no file."""
     _git_fixture(tmp_path, {}, {"l0": "repo"})
