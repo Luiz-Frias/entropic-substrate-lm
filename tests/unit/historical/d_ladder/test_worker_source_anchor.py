@@ -32,7 +32,7 @@ import repo_paths
 from entropic_substrate.kernel.runtime import paths
 
 # Repo-root convention used by every other test file in this suite (e.g.
-# tests/unit/core/observation/test_identity_epoch.py's ``_REPO_ROOT``) -- deliberately NOT
+# tests/architecture/test_mapping_coverage.py's ``_REPO_ROOT``) -- deliberately NOT
 # ``paths.repo_root()``: this file's fixtures build the paths to the SOURCE
 # files being relocated, so they must stay independent of the resolver under
 # test. Using the resolver here would make the "point the resolver at a

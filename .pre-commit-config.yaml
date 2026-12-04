@@ -163,7 +163,8 @@ repos:
       # nothing calls pytest directly (pinned by tests/repo/test_suite_tiers.py).
       #
       # pre-commit: tests/unit, fast, scoped to the folders the staged paths
-      # mirror. Blocks the commit; pre-push runs the whole folder.
+      # mirror, plus tests/identity when a staged path is a reader identity
+      # input. Blocks the commit; pre-push runs the whole folders.
       - id: uv-run
         name: suite stage pre-commit (tests/unit, fast, staged scope)
         stages: [pre-commit]
@@ -178,10 +179,10 @@ repos:
         always_run: true
         args: ["python", "scripts/suite_stages.py", "post-commit"]
 
-      # pre-push: tests/unit + tests/e2e including slow, then the post-commit
+      # pre-push: tests/unit + tests/e2e + tests/identity including slow, then the post-commit
       # record for the pushed tree (run now if absent, refuse if failed).
       - id: uv-run
-        name: suite stage pre-push (unit + e2e in full, record check)
+        name: suite stage pre-push (unit + e2e + identity in full, record check)
         stages: [pre-push]
         args: ["python", "scripts/suite_stages.py", "pre-push"]
 

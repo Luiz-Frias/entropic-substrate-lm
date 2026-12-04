@@ -5,12 +5,13 @@ The folder says what KIND a test is; a marker says what it COSTS. A stage is
 a set of folders plus an optional marker filter:
 
     pre-commit   tests/unit, fast, SCOPED to the        blocks the commit
-                 folders the staged paths mirror
+                 folders the staged paths mirror,
+                 plus the identity tier on an identity input
     post-commit  repo integration architecture e2e      cannot block (git ignores
                  fault, fast                            its exit), so it writes a
                                                         RECORD keyed by tree
-    pre-push     tests/unit tests/e2e, including slow   blocks the push, and reads
-                                                        the record of EVERY
+    pre-push     tests/unit e2e identity, including     blocks the push, and reads
+                 slow                                   the record of EVERY
                                                         pushed commit's tree
     post-ship    repo integration architecture fault,   after `gt submit`
                  including slow
@@ -117,7 +118,7 @@ def stage_table(*, members: Sequence[Member] = member_table.MEMBERS) -> dict[str
         "post-commit": Stage(
             tiers("repo", "integration", "architecture", "e2e", "fault"), "not slow"
         ),
-        "pre-push": Stage(tiers("unit", "e2e"), None),
+        "pre-push": Stage(tiers("unit", "e2e", "identity"), None),
         "post-ship": Stage(tiers("repo", "integration", "architecture", "fault"), None),
         "check": Stage(tiers(*member_table.KINDS), HERMETIC),
         "check-fast": Stage(tiers(*member_table.KINDS), f"{HERMETIC} and not slow"),
@@ -305,9 +306,63 @@ def _mirror(path: str, *, root: Path, members: Sequence[Member]) -> str | None:
 # module and the root never selected the folder the door test lives in. The
 # door test is the tripwire for a changed reader identity, so the COMMIT stage
 # must run it. The rule only ever ADDS this folder.
-# The one place the door test's folder is named: the identity-tier slice that
-# moves the door test edits this line.
-IDENTITY_DOOR_TEST_FOLDER = "tests/unit/core/observation"
+# 2026-12-03 (FOR-1819): the door test left tests/unit for a tier kind of its own, so its folder
+# is no longer a literal here; identity_door_folder derives it from the member table.
+
+
+def identity_door_folder(*, members: Sequence[Member] = member_table.MEMBERS) -> str:
+    """The folder the door test lives in: the one member's ``identity`` tier, derived.
+
+    Named nowhere else. Exactly one member must declare the kind; a table that declares it on
+    none or on several is refused here by name. ``unit_scope`` asks for the folder for every
+    non-empty change set, so such a table stops the commit stage on ANY staged path: a hook
+    that cannot find the door must not pass quietly. It never picks one of several (a second
+    member that copied the residue kinds would silently own the door) and it never raises at
+    import, so every script and test that imports this module still loads for any table.
+    """
+    folders = member_table.tier_paths("identity", members=members)
+    if len(folders) != 1:
+        message = (
+            "no member declares the identity tier; the door test's folder cannot be derived"
+            if not folders
+            else f"more than one member declares the identity tier ({', '.join(folders)}); "
+            "the door test's folder is ambiguous"
+        )
+        raise ValueError(message)
+    return folders[0]
+
+
+def door_import_sources(
+    *, root: Path, members: Sequence[Member] = member_table.MEMBERS
+) -> tuple[str, ...]:
+    """The first-party source files the door folder imports directly, sorted.
+
+    Read as data, never imported: every Python file under the door folder is parsed, nested
+    folders and a ``conftest.py`` included, and every import statement is resolved through
+    the member table to the module or package file that exists
+    under ``root``. A name that is no file (a class, a constant, a name under no import root)
+    adds nothing. The door pins what these files build, so an edit of one selects the door.
+    """
+    door = identity_door_folder(members=members)
+    found: set[str] = set()
+    for test in sorted((root / door).rglob("*.py")):
+        tree = ast.parse(test.read_text(encoding="utf-8"), filename=str(test))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            for dotted in names:
+                found.update(
+                    path
+                    for path in member_table.module_files(dotted, members=members)
+                    if (root / path).is_file()
+                )
+    return tuple(sorted(found))
+
+
 # The two scripts that decide which folders the commit stage runs. The hook executes the
 # EDITED copy, so an edit that stopped the identity rule below from firing would hide a stale
 # pin. MEASURED 2026-12-03 (review round 3, real hook entry at a61cf37b): one byte of a member
@@ -383,29 +438,51 @@ def reader_identity_inputs(
 def unit_scope(
     changed: Iterable[str], *, root: Path, members: Sequence[Member] = member_table.MEMBERS
 ) -> tuple[str, ...]:
-    """The unit folders a change set names: sorted, never nested, () for none.
+    """The folders a change set names: sorted, never nested, () for none.
 
     A path no mirror covers widens to the unit tier of EVERY member, not only
     its own: a member's package is imported by the members above it. A reader
-    identity input, and an edit of either gate script, adds the identity door's folder to
-    whatever the mirror chose.
+    identity input, an edit of either gate script and an edit inside the door's
+    own folder add the identity door's folder, whatever else the set holds, in
+    any order and including a path that widens: the door folder sits outside
+    every unit tier, so the widened tier does not hold it. A widened set is the
+    door folder first, then the unit tier of every member in member order; a
+    widened set with no such path is exactly that unit tier. The door's own direct
+    imports (door_import_sources) select it too: their digests are the door's pins.
     """
     prefixes = deferred_prefixes(members=members)
+    door_prefixes = tuple(
+        f"{tier}/" for tier in member_table.tier_paths("identity", members=members)
+    )
     chosen: set[str] = set()
+    doors: set[str] = set()
     identity: frozenset[str] | None = None
+    imported: frozenset[str] | None = None
+    widen = False
     for path in changed:
         if identity is None:
             identity = frozenset(reader_identity_inputs(root=root, members=members))
-        if path in identity and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
-            chosen.add(IDENTITY_DOOR_TEST_FOLDER)
-        if path in IDENTITY_GATE_SCRIPTS and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
-            chosen.add(IDENTITY_DOOR_TEST_FOLDER)
+        if imported is None:
+            imported = frozenset(door_import_sources(root=root, members=members))
+        if (
+            path in identity
+            or path in imported
+            or path in IDENTITY_GATE_SCRIPTS
+            or path.startswith(door_prefixes)
+        ):
+            door = identity_door_folder(members=members)
+            if (root / door).is_dir():
+                doors.add(door)
         if _is_deferred(path, prefixes=prefixes):
             continue
         folder = _mirror(path, root=root, members=members)
         if folder is None:
-            return member_table.tier_paths("unit", members=members)
-        chosen.add(folder)
+            widen = True
+        else:
+            chosen.add(folder)
+    if widen:
+        return (*sorted(doors), *member_table.tier_paths("unit", members=members))
+    chosen |= doors
     return tuple(
         sorted(
             folder
@@ -759,7 +836,7 @@ def push_gate(repo: Path, commits: Sequence[str], *, full_for: Sequence[str]) ->
             passed, summary = run_stage(STAGES["pre-push"], cwd=repo, sources=source_paths(repo))
         else:
             passed, summary = export_run(repo, "pre-push", commit)
-        _say(f"pre-push unit + e2e for {commit[:12]}: {summary}")
+        _say(f"pre-push unit + e2e + identity for {commit[:12]}: {summary}")
         if not passed:
             return False
     by_tree = {tree: commit for commit, tree in tree_of.items()}
@@ -808,7 +885,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         scope = unit_scope(_staged(repo), root=repo)
         stage = scoped_commit_stage(scope)
         if stage is None:
-            _say("pre-commit: no staged path maps to tests/unit; pre-push runs it in full")
+            _say(
+                "pre-commit: no staged path maps to a test folder; pre-push runs the tiers in full"
+            )
             return 0
         passed, summary = run_stage(stage, cwd=repo, sources=source_paths(repo))
         _say(f"pre-commit [{' '.join(scope)}]: {summary}")
@@ -831,7 +910,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     lines = _hook_stdin()
     commits = pushed_commits(repo, stdin_lines=lines, to_ref=to_ref)
     head = _git(repo, "rev-parse", "HEAD")
-    # The full unit + e2e run goes to every commit the push NAMED, and to HEAD
+    # The full unit + e2e + identity run goes to every commit the push NAMED, and to HEAD
     # when the push carries it; a branch added only because it shares the
     # stack line gets the record check (the full run for it is CI's).
     commits, older = split_by_gate(repo, commits)

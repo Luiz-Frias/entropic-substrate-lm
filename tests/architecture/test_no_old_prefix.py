@@ -71,7 +71,7 @@ NONPY_SUBJECTS = (
 # By-name exclusions (P13-NAMESPACE-RULE): whole files excluded from the
 # scan entirely, each with its recorded reason.
 NAMESPACE_EXCLUSIONS: dict[str, str] = {
-    "tests/unit/core/observation/test_identity_epoch.py": "frozen identity fixture (P13-RPIN)",
+    "tests/identity/test_identity_epoch.py": "frozen identity fixture (P13-RPIN)",
     "tools/mapping.json": "the recorded map itself, JSON, byte-identical (P13-MAPPING)",
 }
 
@@ -376,10 +376,14 @@ def test_by_name_exclusions_and_wire_value_exclusions_suppress_their_sites() -> 
     assert not _self_excluded(
         "tests/unit/ladder/capture/custody/test_d1_capture_validation.py", _addr("telemetry")
     )
-    assert (
-        _self_excluded("tests/unit/core/observation/test_identity_epoch.py", _addr("telemetry"))
-        is False
-    )
+    assert _self_excluded("tests/identity/test_identity_epoch.py", _addr("telemetry")) is False
+
+
+def test_every_by_name_exclusion_names_a_file_that_exists() -> None:
+    # A key left behind when its file moves excludes nothing and hides nothing today, and
+    # stops excluding the day the moved file carries an old address again.
+    missing = [path for path in NAMESPACE_EXCLUSIONS if not (REPO_ROOT / path).is_file()]
+    assert missing == []
 
 
 def test_injected_old_import_in_an_unexcluded_subject_is_detected_RED() -> None:

@@ -329,7 +329,7 @@ never returns an empty value), and `kernel/runtime/checkpoint.py` stamps/checks
 refused rather than guessed.
 
 **Tests** (`tests/`, tier folders `unit` / `repo` / `integration` / `architecture` / `e2e` / `fault` /
-`live`; the folder says the kind. RETRACTED 2026-11-28: "pytest markers `unit` / `integration`"
+`live` / `identity`; the folder says the kind. RETRACTED 2026-11-28: "pytest markers `unit` / `integration`"
 as the selectors. The `unit` marker is gone; `slow` marks cost, `integration` marks a need for a
 DVC payload or the live stack, and gates select through `scripts/suite_stages.py`) check the vendored κ-math
 against geoopt and pin the numerics invariants above.

@@ -858,7 +858,7 @@ The reader identity's LABEL, named once (FOR-1550). It was an inline literal
 inside _reader_identity() below, which left the door
 docs/identity/read-old-table.md freezes after p4 -- label + module-set shape,
 never the digest values (ruling R-PIN) -- with no importable name for its
-label half, so tests/unit/core/observation/test_identity_epoch.py could pin the
+label half, so tests/identity/test_identity_epoch.py could pin the
 composed digest but not the label that composes it.
 _READER_IDENTITY_LABEL = "h-checkpoint-reader-v2"
 
@@ -878,7 +878,7 @@ so the policy those members enforce is bound into this identity: 52 members.
 DOOR AMENDMENT (rung B, operator ruling 2026-10-27 "option B"; member set ruled by the
 conductor 2026-10-28 per the plan's door D6): + ladder.run.run_authority, the sealed run
 authority the port verifies and whose manifest is part of every scientific worker request:
-53 members. Regime rows re-pinned in tests/unit/core/observation/test_identity_epoch.py
+53 members. Regime rows re-pinned in tests/identity/test_identity_epoch.py
 (DG-A commit).
 DOOR AMENDMENT 2026-10-31 (FOR-1692, h1-l4a, door D6): + ladder.run.codec_handoff, the member
 that materializes a pair recipient from its donor's warm-up-final seal and verifies the pair;
@@ -900,10 +900,6 @@ therefore 57; the source family stays 7.
 
 from __future__ import annotations
 
-import json
-import sys
-
-import repo_paths
 from entropic_substrate.composition import reader_root
 from entropic_substrate.core.observation.byte_codec import ByteObservationCodec
 from entropic_substrate.core.observation.permuted_byte_codec import PermutedByteObservationCodec
@@ -1204,120 +1200,4 @@ class TestReaderIdentityDoorShape:
         live = reader_root.load_readers().manifest_digest
         assert live == _PINNED_MANIFEST_DIGEST, (
             "the regime-free manifest digest moved; a member edit re-pins this one value"
-        )
-
-
-# ---------------------------------------------------------------------------
-# D1, mapping coverage (architect ruling, generalized 2026-09-19): tools/mapping.json's
-# coverage assertion is graph-nodes SUBSET-OF mapping-entries, one directional, never set
-# equality. Admissible exclusions (ruling): (1) any subpackage of a landed layer
-# (`entropic_substrate.kernel`, `entropic_substrate.kernel.runtime`, etc.), derived at
-# test time from mapping.json's `layers` key; (2) any node that after stripping exactly
-# one `entropic_substrate.__legacy.` prefix resolves to (1) or is a mapping entry.
-# Never a hand-written ignore list, so a sixth unmapped top-level package outside
-# layers still goes RED while the five ruled layer markers do not.
-# ---------------------------------------------------------------------------
-
-_REPO_ROOT = repo_paths.REPO_ROOT
-
-
-def _graph_module_names() -> set[str]:
-    tools_dir = _REPO_ROOT / "tools"
-    if str(tools_dir) not in sys.path:
-        sys.path.insert(0, str(tools_dir))
-    from import_graph import build_graph  # local import: tools/ is not a package
-
-    mods, _edges = build_graph(_REPO_ROOT / "src" / "entropic_substrate", "entropic_substrate")
-    return set(mods.keys())
-
-
-def _mapping() -> dict:
-    with (_REPO_ROOT / "tools" / "mapping.json").open() as f:
-        return json.load(f)
-
-
-def _is_layer_or_subpackage(node: str, layers: set[str]) -> bool:
-    """Check if node is a landed layer marker or a subpackage of one."""
-    for layer in layers:
-        layer_prefix = f"entropic_substrate.{layer}"
-        if node == layer_prefix or node.startswith(f"{layer_prefix}."):
-            return True
-    return False
-
-
-def _canonicalize_node(node: str) -> str:
-    """Strip exactly one leading __legacy. segment if present."""
-    legacy_prefix = "entropic_substrate.__legacy."
-    if node.startswith(legacy_prefix):
-        return "entropic_substrate." + node[len(legacy_prefix) :]
-    return node
-
-
-class TestMappingCoversEveryGraphNodeAtThisEpoch:
-    def test_mapping_is_committed_with_zero_edits_to_it(self) -> None:
-        mapping = _mapping()
-        assert set(mapping.keys()) >= {"layers", "modules"}
-        assert mapping["layers"] == ["kernel", "core", "ladder", "historical", "composition"]
-
-    def test_graph_nodes_are_a_subset_of_mapping_entries_modulo_layer_markers(self) -> None:
-        mapping = _mapping()
-        mapping_entries = set(mapping["modules"].keys())
-        layers = set(mapping["layers"])
-        graph_nodes = _graph_module_names()
-
-        # A node is covered if:
-        # 1. It is in the mapping, OR
-        # 2. It is a layer marker or subpackage of one, OR
-        # 3. It is the bare quarantine root (entropic_substrate.__legacy), OR
-        # 4. After stripping one __legacy. prefix, it meets condition 1 or 2
-        uncovered = set()
-        for node in graph_nodes:
-            # Check condition 1: in mapping
-            if node in mapping_entries:
-                continue
-            # Check condition 2: is a layer or subpackage
-            if _is_layer_or_subpackage(node, layers):
-                continue
-            # Check condition 3: bare quarantine root is always covered
-            if node == "entropic_substrate.__legacy":
-                continue
-            # Check condition 4: strip __legacy. and recheck
-            canonical = _canonicalize_node(node)
-            if canonical != node:
-                if canonical in mapping_entries or _is_layer_or_subpackage(canonical, layers):
-                    continue
-            uncovered.add(node)
-
-        assert not uncovered, f"graph nodes not covered by tools/mapping.json: {sorted(uncovered)}"
-
-    def test_exclusion_set_is_derived_from_the_layers_key_not_hand_written(self) -> None:
-        """The base layer-marker set that seeds `_is_layer_or_subpackage` and
-        `_canonicalize_node` is exactly the five entries of `layers`, no
-        more -- both helpers are derived from this set at test time, never a
-        hand-written ignore list, so a sixth unmapped top-level package
-        (with or without a `__legacy.` prefix) still goes RED."""
-        mapping = _mapping()
-        layers = set(mapping["layers"])
-        excluded = {f"entropic_substrate.{layer}" for layer in layers}
-        assert excluded == {
-            "entropic_substrate.kernel",
-            "entropic_substrate.core",
-            "entropic_substrate.ladder",
-            "entropic_substrate.historical",
-            "entropic_substrate.composition",
-        }
-        # A synthetic sixth "unmapped package" is NOT in this set, so it
-        # would surface as uncovered rather than being silently absorbed --
-        # neither directly nor via a __legacy. strip.
-        assert "entropic_substrate.probe_unmapped_sixth_package" not in excluded
-        assert not _is_layer_or_subpackage(
-            "entropic_substrate.probe_unmapped_sixth_package", layers
-        )
-        # A subpackage of a landed layer IS covered, one level deep.
-        assert _is_layer_or_subpackage("entropic_substrate.kernel.probe", layers)
-        # Exactly one leading __legacy. segment is stripped -- a second
-        # occurrence is left in place, never recursively unwrapped.
-        assert (
-            _canonicalize_node("entropic_substrate.__legacy.__legacy.x")
-            == "entropic_substrate.__legacy.x"
         )
