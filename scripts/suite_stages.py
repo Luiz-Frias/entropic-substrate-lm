@@ -332,16 +332,22 @@ def identity_door_folder(*, members: Sequence[Member] = member_table.MEMBERS) ->
     return folders[0]
 
 
-def door_import_sources(
+def door_import_candidates(
     *, root: Path, members: Sequence[Member] = member_table.MEMBERS
 ) -> tuple[str, ...]:
-    """The first-party source files the door folder imports directly, sorted.
+    """Every path a door import COULD be, whether or not a file is there, sorted.
+
+    The commit scope selects on these, not on ``door_import_sources``. The hook reads the
+    working tree, where a staged deletion is already gone: asking "does the imported file
+    exist" would drop exactly the path being deleted. MEASURED 2026-12-04 (CodeRabbit on pull
+    request 484): a staged deletion of core/observation/byte_codec.py selected its mirror
+    folder and not the door, whose test imports it. A candidate that never was a file (the
+    spelling of a class or a constant as a module) can never be a changed path, so it selects
+    nothing.
 
     Read as data, never imported: every Python file under the door folder is parsed, nested
     folders and a ``conftest.py`` included, and every import statement is resolved through
-    the member table to the module or package file that exists
-    under ``root``. A name that is no file (a class, a constant, a name under no import root)
-    adds nothing. The door pins what these files build, so an edit of one selects the door.
+    the member table to the two files a dotted name can be.
     """
     door = identity_door_folder(members=members)
     found: set[str] = set()
@@ -355,12 +361,24 @@ def door_import_sources(
             else:
                 continue
             for dotted in names:
-                found.update(
-                    path
-                    for path in member_table.module_files(dotted, members=members)
-                    if (root / path).is_file()
-                )
+                found.update(member_table.module_files(dotted, members=members))
     return tuple(sorted(found))
+
+
+def door_import_sources(
+    *, root: Path, members: Sequence[Member] = member_table.MEMBERS
+) -> tuple[str, ...]:
+    """The first-party source files the door folder imports directly, sorted.
+
+    The candidates above that exist as files under ``root``. A name that is no file (a class,
+    a constant, a name under no import root) adds nothing. The door pins what these files
+    build, so an edit of one selects the door.
+    """
+    return tuple(
+        path
+        for path in door_import_candidates(root=root, members=members)
+        if (root / path).is_file()
+    )
 
 
 # The two scripts that decide which folders the commit stage runs. The hook executes the
@@ -448,7 +466,8 @@ def unit_scope(
     every unit tier, so the widened tier does not hold it. A widened set is the
     door folder first, then the unit tier of every member in member order; a
     widened set with no such path is exactly that unit tier. The door's own direct
-    imports (door_import_sources) select it too: their digests are the door's pins.
+    imports (door_import_candidates, so a staged deletion counts) select it too: their
+    digests are the door's pins.
     """
     prefixes = deferred_prefixes(members=members)
     door_prefixes = tuple(
@@ -463,7 +482,7 @@ def unit_scope(
         if identity is None:
             identity = frozenset(reader_identity_inputs(root=root, members=members))
         if imported is None:
-            imported = frozenset(door_import_sources(root=root, members=members))
+            imported = frozenset(door_import_candidates(root=root, members=members))
         if (
             path in identity
             or path in imported
