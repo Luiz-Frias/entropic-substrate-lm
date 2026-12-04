@@ -6,10 +6,29 @@ by AST, and this module holds the lint that reads it:
 
 * DRIFT: the committed catalog equals what the generator makes from the tree.
 * RESET: a family in the reset set is written exactly once under ``scripts``,
-  ``src`` and ``tools``. This is the only rule a regeneration cannot clear.
+  ``src`` and ``tools``, in its home file.
 * RATCHET: no family is written more often than the committed catalog records, so
   a count may fall and may not rise, and a name the catalog does not hold fails
-  until the catalog is regenerated.
+  until the catalog is regenerated. A hand-held table of ceilings holds what a
+  regeneration cannot clear.
+
+WHAT THE RESET RULE IS A GUARD AGAINST, AND WHERE IT STOPS. It guards against an
+honest second spelling: a family written again by someone who did not know it had
+a home. Four review rounds (2026-12-04, pull request 485) each found one more way
+to PUT A NAME TOGETHER that a shape-matching scan missed: an empty f-string field,
+a version that mixes digits and fields, a percent conversion, a builder whose
+version comes from a variable, a builder nested in a chain, a nested format spec.
+Each is pinned below. The rule that does not depend on recognising a construction
+is the STEM rule: the family's name without its version appears in exactly one
+string or bytes constant under the roots, its definition. Every form above keeps
+that stem whole in some constant, so the stem rule catches all of them at once.
+
+ACCEPTED RESIDUE, recorded and not scanned: a name whose stem is itself split
+across pieces (``"reader-" + "manifest" + suffix``), or that comes from data, an
+encoding or another process. That is code written to hide a spelling, not an
+honest second definition, and no static scan of string constants can be complete
+against it. The builder rules below catch some split forms; they are a second
+line, not a promise.
 
 Each rule is ONE pure function over in-memory values (the scan, the committed
 counts, the reset set). The real-tree test calls it once, and the synthetic tests
@@ -28,6 +47,7 @@ import json
 import re
 import shutil
 import stat
+import string
 import subprocess  # nosec B404 -- fixed argv with sys.executable, no shell
 import sys
 from collections.abc import Collection, Mapping, Sequence
@@ -225,17 +245,35 @@ _BUILT_NAME = catalog._TEMPLATE  # pyright: ignore[reportPrivateUsage] -- the ge
 _PERCENT_FIELD = re.compile(
     r"%(?:\([^)]*\))?[-#0 +]*(?:\*|[0-9]+)?(?:\.(?:\*|[0-9]+))?[hlL]?[diouxXeEfFgGcrsa]"
 )
-_BRACE_FIELD = re.compile(r"\{[^{}]*\}")
+
+
+def _format_text(text: str) -> str:
+    """A ``str.format`` template with each OUTER field written ``{}``.
+
+    ``string.Formatter().parse`` returns a field's spec unparsed, so a nested field inside a
+    spec (``{suffix:{width}}``) stays inside its outer field and is replaced with it. A
+    template the formatter refuses is returned as written: it then matches no shape.
+    """
+    try:
+        pieces = list(string.Formatter().parse(text))
+    except ValueError:
+        return text
+    return "".join(literal + ("{}" if field is not None else "") for literal, field, _, _ in pieces)
 
 
 def _parts(node: ast.expr) -> list[str] | None:
-    """A ``+`` chain as text parts, ``{}`` for each part that is not a string constant."""
+    """A ``+`` chain as text parts, ``{}`` for each part whose text is not known.
+
+    An operand that is itself a builder (``%``, ``str.format``, ``str.join``) keeps the text it
+    builds: reducing it to one unknown field threw away the very name it spelled.
+    """
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         left, right = _parts(node.left), _parts(node.right)
         return None if left is None or right is None else left + right
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else None
-    return ["{}"]
+    nested = _built(node)
+    return ["{}"] if nested is None else [nested]
 
 
 def _built(node: ast.AST) -> str | None:
@@ -258,7 +296,7 @@ def _built(node: ast.AST) -> str | None:
     ):
         text = node.func.value.value
         if node.func.attr == "format":
-            return _BRACE_FIELD.sub("{}", text)
+            return _format_text(text)
         if (
             node.func.attr == "join"
             and len(node.args) == 1
@@ -440,6 +478,63 @@ def skeleton_reset_violations(skeletons: Sites, reset: Collection[str]) -> list[
             for name in sorted(reset)
             if re.fullmatch(shape, name)
         )
+    return found
+
+
+def _stem_pattern(name: str) -> re.Pattern[str]:
+    """The family's name without its version, as a whole word of a name.
+
+    Not preceded by a name character and not running on into a longer name: ``reader-manifest``
+    is found in ``reader-manifest-v1``, ``reader-manifest{x}`` and ``reader-manifest-v%d``, and
+    not in ``reader-manifests-v1`` or ``reader-manifest-shard-v1``.
+    """
+    stem = name.rsplit("-v", 1)[0]
+    return re.compile(rf"(?<![a-z0-9-]){re.escape(stem)}(?![a-z0-9])(?!-[a-uw-z0-9])")
+
+
+def stem_sites(
+    root: Path, reset: Collection[str], *, roots: Sequence[str] = catalog.ROOTS
+) -> dict[str, list[catalog.Site]]:
+    """Every string or bytes constant under the roots that holds a reset family's stem.
+
+    Any constant: a whole literal, a part of an f-string, a format string, an operand of a
+    chain, a docstring. It does not ask how the constant is used, so it does not depend on
+    recognising one more way to put a name together.
+    """
+    patterns = {name: _stem_pattern(name) for name in sorted(reset)}
+    found: dict[str, list[catalog.Site]] = {name: [] for name in patterns}
+    for member_root in roots:
+        for file in sorted((root / member_root).rglob("*.py")):
+            tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+            relative = file.relative_to(root).as_posix()
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Constant) or not isinstance(node.value, (str, bytes)):
+                    continue
+                value = node.value
+                text = value.decode("ascii", "replace") if isinstance(value, bytes) else value
+                for name, pattern in patterns.items():
+                    if pattern.search(text):
+                        found[name].append(catalog.Site(relative, node.lineno))
+    for held in found.values():
+        held.sort(key=lambda site: (site.path, site.line))
+    return found
+
+
+def stem_violations(sites: Sites, homes: Mapping[str, str]) -> list[str]:
+    """One constant holds a reset family's stem, and it sits in the family's home file."""
+    found: list[str] = []
+    for name in sorted(homes):
+        held = sites.get(name, ())
+        if len(held) != 1:
+            found.append(
+                f"the stem of reset family {name} is written in {len(held)} constants and the "
+                f"rule is one, its definition: {_where(held)}"
+            )
+        elif held[0].path != homes[name]:
+            found.append(
+                f"the stem of reset family {name} is written in {held[0].path}, not in its "
+                f"home {homes[name]}"
+            )
     return found
 
 
@@ -1269,3 +1364,84 @@ def test_no_builder_under_the_roots_can_build_a_reset_family_beyond_the_pinned_s
     # The pinned sites are the exception this rule makes, so the exception must be real:
     # without it the four of them are named.
     assert len(builder_reset_violations(ROOT, RESET_FAMILIES, pinned={})) == 1
+
+
+# ---------------------------------------------------------------------------- review round 4
+
+_NESTED_BUILDERS = """
+A = ("reader-manifest-v%d" % version) + suffix
+B = "reader-{}".format("manifest") + suffix
+C = "reader-manifest{suffix:{width}}".format(suffix=suffix, width=3)
+D = "-".join(("reader", kind)) + "-v1"
+PLAIN = ("saw %s" % name) + tail
+"""
+
+
+def test_a_builder_nested_in_a_chain_or_in_a_format_spec_keeps_its_text(tmp_path: Path) -> None:
+    # MEASURED 2026-12-04 (Codex and CodeRabbit on pull request 485): a ``%``, ``.format`` or
+    # ``.join`` builder used as an operand of ``+`` was reduced to one unknown field and then
+    # skipped as part of the chain, and a nested field in a format spec left stray braces, so
+    # none of these three reached the reset comparison.
+    tree = make_tree(tmp_path, {"tools/built.py": _NESTED_BUILDERS})
+    texts = {text for _, _, text in _builder_expressions(tree, catalog.ROOTS)}
+    assert texts == {
+        "reader-manifest-v{}{}",
+        "reader-{}{}",
+        "reader-manifest{}",
+        "reader-{}-v1",
+        "saw {}{}",
+    }
+    assert builder_reset_violations(tree, {"reader-manifest-v1"}, pinned={}) == [
+        "builder reader-manifest-v{}{} can build reset family reader-manifest-v1: tools/built.py:2",
+        "builder reader-manifest{} can build reset family reader-manifest-v1: tools/built.py:4",
+        "builder reader-{}-v1 can build reset family reader-manifest-v1: tools/built.py:5",
+        "builder reader-{}{} can build reset family reader-manifest-v1: tools/built.py:3",
+    ]
+
+
+_STEM_SOURCE = """
+HOME = "reader-manifest-v1"
+A = f"reader-manifest{suffix}"
+B = ("reader-manifest-v%d" % version) + suffix
+C = "reader-manifest{suffix:{width}}".format(suffix=suffix, width=3)
+D = b"reader-manifest"
+E = "the reader-manifest digest moved"
+LONGER = "reader-manifests-v1"
+OTHER = "reader-manifest-shard-v1"
+SPLIT = "reader-" + "manifest" + suffix
+"""
+
+
+def test_the_stem_of_a_reset_family_sits_in_one_constant_and_any_other_is_red(
+    tmp_path: Path,
+) -> None:
+    # THE backstop of the reset rule, and the one that does not depend on recognising how a
+    # name is put together: the family's name without its version appears in exactly one
+    # string or bytes constant under the roots, its definition. Every form four review rounds
+    # found (an f-string, a format string, a nested spec, a builder inside a chain) keeps that
+    # stem whole in some constant.
+    tree = make_tree(tmp_path, {"src/home.py": _STEM_SOURCE})
+    sites = stem_sites(tree, {"reader-manifest-v1"})
+    assert [site.line for site in sites["reader-manifest-v1"]] == [2, 3, 4, 5, 6, 7]
+    assert stem_violations(sites, {"reader-manifest-v1": "src/home.py"}) == [
+        "the stem of reset family reader-manifest-v1 is written in 6 constants and the rule is "
+        "one, its definition: src/home.py:2, src/home.py:3, src/home.py:4, src/home.py:5, "
+        "src/home.py:6, src/home.py:7"
+    ]
+    once = make_tree(tmp_path / "once", {"src/home.py": 'HOME = "reader-manifest-v1"\n'})
+    assert (
+        stem_violations(
+            stem_sites(once, {"reader-manifest-v1"}), {"reader-manifest-v1": "src/home.py"}
+        )
+        == []
+    )
+    assert (
+        stem_violations(
+            stem_sites(once, {"reader-manifest-v1"}), {"reader-manifest-v1": "src/elsewhere.py"}
+        )
+        != []
+    )
+
+
+def test_every_reset_family_stem_sits_in_one_constant_in_its_home() -> None:
+    assert stem_violations(stem_sites(ROOT, RESET_FAMILIES), RESET_HOMES) == []
