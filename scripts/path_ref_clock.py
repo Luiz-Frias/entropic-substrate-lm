@@ -46,6 +46,7 @@ Standard library only.
 from __future__ import annotations
 
 import os
+import stat
 import subprocess  # nosec B404 -- fixed git argv, no shell
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -54,11 +55,14 @@ from typing import IO, Protocol
 
 FILE_MODES = frozenset({"100644", "100755"})  # a regular file, as a tree lists it
 
-# Where git looks instead of at the directory it runs in. A hook exports these, and the
-# checkout to read is the one at the root the sweep was given.
+# Where git looks instead of at the directory it runs in, or how far up from it. A hook
+# exports these, and the checkout to read is the one at the root the sweep was given.
+# MEASURED 2026-12-04 at ``f5df6898``, Codex on pull request 483 (FOR-1854): with a ceiling
+# naming a bare repository kept in the tree, git asked in a folder of it found none.
 _ELSEWHERE = frozenset(
     {
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CEILING_DIRECTORIES",
         "GIT_COMMON_DIR",
         "GIT_DIR",
         "GIT_INDEX_FILE",
@@ -148,6 +152,36 @@ class GitClock:
         """Whether the tree lists a file at ``path`` or anything beneath it."""
         listing = self._listing(revision)
         return path in listing or any(name.startswith(f"{path}/") for name in listing)
+
+    def inside_git_directory(self) -> bool:
+        """Git's own answer at the root, read with the variables a hook exports set aside.
+
+        Only a plain ``false``, or git finding no repository at all, is a "no". Anything
+        else is read on the safe side, as metadata: MEASURED 2026-12-03 at ``a35f3a89``,
+        where every non-answer was a "no", a root of ``.git`` was swept under
+        ``safe.bareRepository=explicit``, under a dubious-ownership refusal, and with a
+        trace printed on stdout above the ``true``. The refusal is told from "no
+        repository" by git's own English, hence ``LC_ALL``, and by how the FIRST line it
+        prints begins: a refusal quotes the path it refuses, which may hold those very
+        words, and a line break before them (MEASURED 2026-12-04 at ``f5df6898``,
+        CodeRabbit on pull request 483, FOR-1855, where any line counted: such a path was
+        swept; and with ``GIT_TRACE2`` on stderr a trace of the refusal quotes the path
+        above git's own ``fatal:`` line). So a trace printed ahead of a "no repository"
+        leaves it unread, and nothing below a ``HEAD`` is swept while one is on.
+        """
+        try:
+            done = subprocess.run(  # nosec B603 B607 -- git from PATH by design; argv, no shell
+                ["git", "rev-parse", "--is-inside-git-dir"],
+                cwd=self.root,
+                env={**self._env(), "LC_ALL": "C"},
+                check=False,
+                capture_output=True,
+            )
+        except OSError:  # no git on PATH: nobody to ask about a folder a HEAD stands over
+            return True
+        if done.returncode == 0:
+            return done.stdout.strip() != b"false"
+        return not done.stderr.startswith(b"fatal: not a git repository")
 
     def close(self) -> None:
         if self._reader is not None:
@@ -280,6 +314,118 @@ class GitClock:
             )
         except OSError:  # no git on PATH, or the root is not a directory: no clock
             return subprocess.CompletedProcess(["git", *args], 127, b"", b"")
+
+
+def inside_git_directory(folder: Path) -> bool:
+    """True when git, asked at ``folder``, places it inside a git directory (FOR-1837).
+
+    Git is asked, never imitated. MEASURED 2026-12-03 on a cut that read a git directory
+    from its ``HEAD``, ``objects`` and ``refs`` entries, by an independent review: the
+    folder a crashed ``git init`` leaves inside ``.git`` read as a work tree where git
+    reads metadata, a folder holding a ``HEAD`` that says ``hello`` read as a git
+    directory where git finds no repository, and a ``.git`` that cannot be searched raised
+    PermissionError where ``1adcfc7b`` swept the tree beside it. It is asked only when a
+    folder at or above ``folder`` holds a ``HEAD`` git would read one from, a file or a
+    link, which every git directory does, so a sweep of an ordinary tree starts no process
+    for this. MEASURED at ``a35f3a89``, where any entry of that name counted: a FIFO named
+    ``HEAD`` above an ordinary tree hung the sweep, since git opens what it finds. The
+    folders climbed are those above where ``folder`` really is, as git climbs them.
+    MEASURED at ``c2511068``, CodeRabbit on pull request 483, where the spelled ones were
+    climbed: under a link into the depths of a bare repository no ``HEAD`` was met, git
+    was never asked, and a file there was rewritten.
+    """
+    real = above = os.path.realpath(folder)
+    while not _holds_head(above):
+        parent = os.path.dirname(above)
+        if parent == above:
+            return False
+        above = parent
+    if _would_block_git(real):  # no answer can be had: the safe side, as for a refusal
+        return True
+    return GitClock(folder).inside_git_directory()
+
+
+_HEADS = ("HEAD", os.path.join(".git", "HEAD"))
+_POINTER = b"gitdir: "  # how the one line of a `.git` file begins (gitrepository-layout)
+_POINTER_READ = 1 << 16  # far past any path a kernel opens
+
+
+def _would_block_git(folder: str) -> bool:
+    """True when git, started at ``folder``, would open something that never answers.
+
+    On its way up git opens the ``HEAD`` of every folder and of every ``.git`` in one, to
+    see whether a git directory stands there, and a FIFO or a device of that name blocks
+    the open for ever. MEASURED 2026-12-03 at ``d0bbb416``, Codex on pull request 483: a
+    file named ``HEAD`` above and a FIFO of that name in the folder swept hung the sweep,
+    with no repository anywhere. A link is only read as a link, and a folder fails at once.
+
+    Where ``.git`` is a FILE git goes no further up: it follows the pointer or refuses, and
+    opens no ``HEAD`` beside the file or above it (MEASURED 2026-12-04, git 2.56.0). So the
+    climb ends there, on the ``HEAD`` the file points at. MEASURED the same day at
+    ``f5df6898``, CodeRabbit on pull request 483, where the climb went on to the top and
+    the pointer was not read: a FIFO named ``HEAD`` above a bare clone had the clone's
+    linked worktree read as metadata (FOR-1857), and a ``.git`` file naming a folder whose
+    ``HEAD`` is a FIFO hung the sweep (FOR-1856).
+
+    Known limits. Only a ``HEAD`` is looked at: a FIFO named ``commondir`` or ``config`` in
+    a git directory blocks git as well and is not seen here (MEASURED 2026-12-04, git
+    2.56.0: the sweep of a folder in such a bare repository hung; FOR-1888). And the climb
+    does not end at a real repository whose ``.git`` is a folder, since telling one would
+    be imitating git, so a FIFO named ``HEAD`` above a checkout still has a folder of it,
+    below a file of that name, read as metadata where git answers ``false`` (MEASURED the
+    same day; FOR-1889).
+    """
+    while True:
+        pointed = _pointer_blocks(folder)
+        if pointed is not None:
+            return pointed
+        if any(_blocks(os.path.join(folder, held)) for held in _HEADS):
+            return True
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return False
+        folder = parent
+
+
+def _pointer_blocks(folder: str) -> bool | None:
+    """Whether the ``HEAD`` a ``.git`` FILE in ``folder`` points at would block git; None
+    where no such file can be read.
+
+    The line is read as git reads it: a path from the folder unless it is a full one, the
+    line ending of either system left off, the file found through a link (MEASURED
+    2026-12-04, git 2.56.0: with CRLF, a full path, no line ending, or the file behind a
+    link, a pointer at a bare repository is followed, the path taken from the folder that
+    holds the link). A file that is no pointer is not told apart: what it says is taken as
+    a path all the same. Git refuses such a file without opening a ``HEAD``, and a refusal
+    is read as metadata, so the sweep is answered alike either way.
+    """
+    pointer = os.path.join(folder, ".git")
+    try:
+        if not stat.S_ISREG(os.stat(pointer).st_mode):
+            return None
+        with open(pointer, "rb") as held:
+            said = held.read(_POINTER_READ)
+    except (OSError, ValueError):
+        return None
+    named = os.fsdecode(said.removeprefix(_POINTER).rstrip(b"\r\n"))
+    return _blocks(os.path.join(folder, named, "HEAD"))
+
+
+def _blocks(path: str) -> bool:
+    """True when opening ``path`` never returns: a FIFO or a device. Links are not followed."""
+    try:
+        mode = os.lstat(path).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISCHR(mode) or stat.S_ISBLK(mode)
+
+
+def _holds_head(folder: str) -> bool:
+    try:
+        mode = os.lstat(os.path.join(folder, "HEAD")).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 
 
 def _pipes(reader: subprocess.Popen[bytes]) -> tuple[IO[bytes], IO[bytes]]:

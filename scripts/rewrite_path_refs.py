@@ -70,8 +70,8 @@ left alone (pinned by tests/repo/test_rewrite_path_refs.py).
 Git metadata is never swept (FOR-1834): a ``.git`` entry and everything beneath one,
 below the root swept, is neither read nor written, whatever target reaches it. A target
 named inside one is refused in one line on stderr and changes no exit code. Other tools'
-metadata under a target is still swept (FOR-1836), and so is a root that is itself inside
-a git directory (FOR-1837): name the trees, from the top of a checkout.
+metadata under a target is still swept (FOR-1836): name the trees, never the repository
+root. A folder that git places inside a git directory holds nothing but metadata (FOR-1837).
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ from path_ref_checks import (
     text_spans,
     unread_initializer,
 )
-from path_ref_clock import SHORT, Clock, GitClock, NoClock, Started
+from path_ref_clock import SHORT, Clock, GitClock, NoClock, Started, inside_git_directory
 from path_ref_imports import (
     AmbiguousPackageMoveError,
     InvalidModuleNameError,
@@ -863,8 +863,12 @@ def _git_metadata(root: Path) -> Callable[[Path], bool]:
     moved to ``pkg/new.py`` on a branch named ``pkg``, and three more files beside it;
     ``docs/cfg`` linked to ``../.git/config`` wrote the config under the link's name; and
     the target ``.GIT/config`` wrote it on a filesystem that ignores case, where the
-    resolved path keeps the case typed. Only what is below the root is judged: a root
-    that is itself inside a git directory is swept as before (known limit, pinned, FOR-1837).
+    resolved path keeps the case typed. Names are judged below the root only; beyond
+    them each folder swept is put to git, and one git places inside a git directory holds
+    nothing but metadata (FOR-1837; MEASURED the same day, at ``1adcfc7b`` as well: a root
+    of ``.git`` swept ``config`` with exit 0). A linked worktree kept at ``.git/wt`` is a
+    work tree to git and is swept, from any root (MEASURED at ``a35f3a89``, which asked git
+    once, for the root: a bare clone's worktree named from the clone was refused).
 
     A folder is judged once and a file in it costs one ``lstat``, unless the file is a
     link (MEASURED on a first cut that resolved every file: 7.1 s for the walk of 20,000
@@ -881,20 +885,27 @@ def _git_metadata(root: Path) -> Callable[[Path], bool]:
     def reaches_git(name: str) -> bool:
         return any(_names_git(each, real) for each in _names_through_links(name))
 
+    def held_by_git(folder: str) -> bool:
+        if folder not in folders:
+            folders[folder] = reaches_git(folder) or inside_git_directory(Path(folder))
+        return folders[folder]
+
     def inside(path: Path) -> bool:
         name = os.fspath(path)
         if _names_git(os.path.abspath(name), spelled):
             return True
         try:
-            link = stat.S_ISLNK(os.lstat(name).st_mode)
+            mode = os.lstat(name).st_mode
         except (OSError, ValueError):  # nothing the kernel will open
             return False
-        folder, leaf = os.path.split(name)
-        if link or leaf == os.pardir:
-            return reaches_git(name)
-        if folder not in folders:
-            folders[folder] = reaches_git(folder)
-        return folders[folder]
+        if stat.S_ISLNK(mode):
+            if reaches_git(name):
+                return True
+            if not os.path.exists(name):
+                return False
+            found = os.path.realpath(name)
+            return held_by_git(found if os.path.isdir(found) else os.path.dirname(found))
+        return held_by_git(name if stat.S_ISDIR(mode) else os.path.dirname(name))
 
     return inside
 
