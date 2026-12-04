@@ -66,6 +66,12 @@ reviews of a first cut that did found wrong writes in every way it told lines ap
 A reference is rewritten only as a whole token. ``tests/test_a.py`` inside
 ``src/tests/test_a.py`` or ``tests/test_a.pyc`` is a different path and is
 left alone (pinned by tests/repo/test_rewrite_path_refs.py).
+
+Git metadata is never swept (FOR-1834): a ``.git`` entry and everything beneath one,
+below the root swept, is neither read nor written, whatever target reaches it. A target
+named inside one is refused in one line on stderr and changes no exit code. Other tools'
+metadata under a target is still swept (FOR-1836), and so is a root that is itself inside
+a git directory (FOR-1837): name the trees, from the top of a checkout.
 """
 
 from __future__ import annotations
@@ -75,12 +81,14 @@ import ast
 import bisect
 import fnmatch
 import json
+import os
 import re
+import stat
 import subprocess  # nosec B404 -- fixed git argv, validated revisions, no shell
 import sys
 import tokenize
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -765,16 +773,146 @@ def _text_only(before: str, after: str, rules: Sequence[Rule], dater: _Dater) ->
     return True
 
 
+def _names_git(path: str, top: str) -> bool:
+    """True when a ``.git`` component stands in ``path`` below ``top``, both absolute.
+
+    Only what is below ``top`` counts, so a tree kept beneath a folder named ``.git`` is
+    still swept; a path that is not below ``top`` at all is judged by all of its components.
+    Letter case is ignored, as git itself refuses ``.GIT`` in a tree on every platform.
+    Text, not ``pathlib``: MEASURED 2026-12-03 on a cut that asked ``PurePath.is_relative_to``
+    of every file, 4.4 s of a 7.7 s walk of 20,000 files went to it.
+    """
+    below = _below(path, top)
+    parts = (path if below is None else below).split(os.sep)
+    return any(part.casefold() == ".git" for part in parts)
+
+
+def _below(path: str, top: str) -> str | None:
+    """What ``path`` holds below ``top``, or None when it is not below it.
+
+    A path that does not start with ``top`` as text may still be below it, where the
+    filesystem ignores case and a link spells the root another way, so the filesystem is
+    asked (MEASURED 2026-12-03 on a first cut that compared text alone, root ``.git/wt``:
+    a link spelled through ``.git/WT`` was dropped from the sweep in silence).
+    """
+    if path == top:
+        return ""
+    lead = top.rstrip(os.sep) + os.sep
+    if path.startswith(lead):
+        return path[len(lead) :]
+    pieces, depth = path.split(os.sep), len(top.split(os.sep))
+    if len(pieces) >= depth and _same_file(os.sep.join(pieces[:depth]) or os.sep, top):
+        return os.sep.join(pieces[depth:])
+    return None
+
+
+def _same_file(one: str, other: str) -> bool:
+    try:
+        return os.path.samefile(one, other)
+    except (OSError, ValueError):  # one of them is not there: not the same file
+        return False
+
+
+_LINKS = 40  # no kernel follows more links than this in one path (32 on macOS, 40 on Linux)
+
+
+def _names_through_links(name: str) -> Iterator[str]:
+    """Each further name a path takes as the kernel follows one link after another.
+
+    A link is replaced by the text it holds, ``..`` steps back from where the links so
+    far have led, and nothing is folded ahead of its turn; a path with no link in it has
+    no further name. MEASURED 2026-12-03 at
+    ``8883c5eb``, CodeRabbit on pull request 482: with ``repo/.git`` a link to ``../store``
+    and ``docs/cfg`` a link to ``../.git/config``, a sweep of ``docs`` rewrote
+    ``store/config``. The name as spelled and the name fully resolved hold no ``.git``;
+    the one in between, ``repo/.git/config``, does.
+    """
+    pending = (name if os.path.isabs(name) else os.path.join(os.getcwd(), name)).split(os.sep)
+    done: list[str] = []
+    links = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", os.curdir):
+            continue
+        if part == os.pardir:
+            del done[-1:]
+            continue
+        try:
+            held = os.readlink(os.sep + os.sep.join([*done, part]))
+        except (OSError, ValueError):  # no link: a folder, a file, or nothing there
+            done.append(part)
+            continue
+        links += 1
+        if links > _LINKS:  # a loop, or a chain the kernel gives up on as well
+            return
+        if os.path.isabs(held):
+            done = []
+        pending = held.split(os.sep) + pending
+        yield os.path.normpath(os.sep + os.sep.join(each for each in (*done, *pending) if each))
+
+
+def _git_metadata(root: Path) -> Callable[[Path], bool]:
+    """The test for git metadata under ``root``: a ``.git`` entry, or anything beneath one.
+
+    A ``.git`` entry is a directory, or the one-line file a linked worktree and a submodule
+    hold. A path is judged under every name it has: as spelled, with ``..`` folded so
+    ``.git/../docs/a.md`` stays an ordinary file, and under each name it takes as the kernel
+    follows one link after another, down to the real one, since every one of them reaches
+    the same bytes. MEASURED 2026-12-03 at ``1adcfc7b`` (FOR-1834), each with ``--apply``:
+    a sweep of ``.`` rewrote ``.git/config`` to ``[branch "pkg.new"]`` after ``pkg.py``
+    moved to ``pkg/new.py`` on a branch named ``pkg``, and three more files beside it;
+    ``docs/cfg`` linked to ``../.git/config`` wrote the config under the link's name; and
+    the target ``.GIT/config`` wrote it on a filesystem that ignores case, where the
+    resolved path keeps the case typed. Only what is below the root is judged: a root
+    that is itself inside a git directory is swept as before (known limit, pinned, FOR-1837).
+
+    A folder is judged once and a file in it costs one ``lstat``, unless the file is a
+    link (MEASURED on a first cut that resolved every file: 7.1 s for the walk of 20,000
+    files, 0.5 s before, 0.8 s as built). No more links are followed than a kernel follows:
+    nothing is read or written through a longer chain, and resolving one of 994 links
+    raised RecursionError on that first cut. Known limit, pinned (FOR-1836): a git
+    directory under another name, a bare repository or the folder a ``.git`` file points
+    to, is not recognised below the root, and neither is any other tool's metadata.
+    """
+    spelled = os.path.abspath(root)
+    real = os.path.realpath(root) if os.path.exists(root) else spelled
+    folders: dict[str, bool] = {}
+
+    def reaches_git(name: str) -> bool:
+        return any(_names_git(each, real) for each in _names_through_links(name))
+
+    def inside(path: Path) -> bool:
+        name = os.fspath(path)
+        if _names_git(os.path.abspath(name), spelled):
+            return True
+        try:
+            link = stat.S_ISLNK(os.lstat(name).st_mode)
+        except (OSError, ValueError):  # nothing the kernel will open
+            return False
+        folder, leaf = os.path.split(name)
+        if link or leaf == os.pardir:
+            return reaches_git(name)
+        if folder not in folders:
+            folders[folder] = reaches_git(folder)
+        return folders[folder]
+
+    return inside
+
+
 def _files(root: Path, targets: Sequence[Path]) -> list[Path]:
+    """Every file a target names or holds, less byte-code caches and git metadata."""
+    in_git = _git_metadata(root)
     found: list[Path] = []
     for target in targets:
         path = root / target
-        if path.is_file():
-            found.append(path)
-        else:
-            found.extend(
+        held = (
+            [path]
+            if path.is_file()
+            else [
                 p for p in sorted(path.rglob("*")) if p.is_file() and "__pycache__" not in p.parts
-            )
+            ]
+        )
+        found.extend(p for p in held if not in_git(p))
     return found
 
 
@@ -879,6 +1017,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (EmptyMappingError, path_ref_imports.MappingError) as error:
         print(f"rewrite_path_refs: {error}", file=sys.stderr)
         return 2
+    in_git = _git_metadata(root)
+    for target in args.targets:
+        if in_git(root / target):  # named by the caller, so never passed over in silence
+            print(f"rewrite_path_refs: {target}: git metadata is never swept", file=sys.stderr)
     clock = GitClock(root)
     try:
         report = run(
