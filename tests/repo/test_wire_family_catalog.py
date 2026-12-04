@@ -220,7 +220,11 @@ def ceiling_violations(live: Sites, ceilings: Mapping[str, int]) -> list[str]:
 
 
 _BUILT_NAME = catalog._TEMPLATE  # pyright: ignore[reportPrivateUsage] -- the generator's own shape
-_PERCENT_FIELD = re.compile(r"%[-#0 +]*[0-9*]*(?:\.[0-9*]+)?[sdrfxa]")
+# Every conversion Python's percent formatting takes: an optional mapping key, flags, a width,
+# a precision, a length modifier and one conversion type. ``%%`` is not a field.
+_PERCENT_FIELD = re.compile(
+    r"%(?:\([^)]*\))?[-#0 +]*(?:\*|[0-9]+)?(?:\.(?:\*|[0-9]+))?[hlL]?[diouxXeEfFgGcrsa]"
+)
 _BRACE_FIELD = re.compile(r"\{[^{}]*\}")
 
 
@@ -1164,3 +1168,23 @@ def test_any_f_string_of_name_characters_that_can_build_a_reset_family_is_red(
 
 def test_no_f_string_under_the_roots_can_build_a_reset_family() -> None:
     assert skeleton_reset_violations(name_skeletons(ROOT), RESET_FAMILIES) == []
+
+
+_PERCENT_FORMS = """
+A = "reader-manifest-v%i" % 1
+B = "reader-manifest-v%x" % 1
+C = "%(kind)s-step-v1" % {"kind": prefix}
+D = "reader-%-8s-v%03d" % (name, 1)
+E = "progress %d%%" % done
+"""
+
+
+def test_every_percent_conversion_of_a_versioned_name_is_found(tmp_path: Path) -> None:
+    # MEASURED 2026-12-04 (CodeRabbit on pull request 485): the scan knew ``%d`` and a few more
+    # and passed ``"reader-manifest-v%i" % 1``, which Python formats as a decimal.
+    tree = make_tree(tmp_path, {"tools/built.py": _PERCENT_FORMS})
+    assert built_name_sites(tree) == {
+        ("tools/built.py", "reader-manifest-v{}"): 2,
+        ("tools/built.py", "{}-step-v1"): 1,
+        ("tools/built.py", "reader-{}-v{}"): 1,
+    }
