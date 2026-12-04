@@ -782,3 +782,27 @@ def test_no_script_names_the_identity_folder_by_a_literal() -> None:
         if "/".join(("tests", "identity")) in script.read_text(encoding="utf-8")
     ]
     assert naming == []
+
+
+def test_a_staged_deletion_of_a_file_the_door_imports_still_selects_the_door(
+    tmp_path: Path,
+) -> None:
+    # The commit stage reads the working tree, where a staged deletion is already gone. A
+    # selection that asked "does the imported file exist" dropped the very path being deleted.
+    # MEASURED 2026-12-04 (CodeRabbit on pull request 484): deleting core/observation/
+    # byte_codec.py selected its mirror folder and not the door, whose test imports it.
+    source = "src/entropic_substrate/core/observation/byte_codec.py"
+    door = tmp_path / "tests" / "identity"
+    door.mkdir(parents=True)
+    (door / "test_pin.py").write_text(
+        "from entropic_substrate.core.observation.byte_codec import ByteObservationCodec\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "unit" / "core" / "observation").mkdir(parents=True)
+    assert not (tmp_path / source).exists()
+    assert stages.door_import_sources(root=tmp_path) == ()
+    assert source in stages.door_import_candidates(root=tmp_path)
+    assert stages.unit_scope([source], root=tmp_path) == (
+        "tests/identity",
+        "tests/unit/core/observation",
+    )

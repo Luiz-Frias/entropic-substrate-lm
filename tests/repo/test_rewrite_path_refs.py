@@ -3109,9 +3109,21 @@ def _tracked() -> tuple[Path, ...]:
     return tuple(Path(name) for name in listed.split("\0") if name)
 
 
+# The wire-family catalog names every file that writes a family, so a sweep that moves one of
+# those files would find a stale path in it. It is GENERATED, never rewritten: the moving change
+# regenerates it (python scripts/wire_family_catalog.py) and its drift test fails until it does.
+# MEASURED 2026-12-03 (FOR-1820): with the catalog swept, the worker-command proof below counted
+# 9 files, not the 8 it pins.
+GENERATED_CATALOG = "scripts/wire_family_catalog.json"
+
+
 def _live() -> list[Path]:
-    """Tracked files that are code or config, not prose records (docs, briefs)."""
-    return [p for p in _tracked() if p.parts[0] not in ("docs", ".claude")]
+    """Tracked files that are code or config, not prose records (docs, briefs) or generated."""
+    return [
+        p
+        for p in _tracked()
+        if p.parts[0] not in ("docs", ".claude") and p.as_posix() != GENERATED_CATALOG
+    ]
 
 
 @functools.cache
