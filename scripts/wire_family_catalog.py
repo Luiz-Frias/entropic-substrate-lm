@@ -63,7 +63,10 @@ ROOTS: Final = ("scripts", "src", "tools")
 PATTERN: Final = r"[a-z][a-z0-9]*(-[a-z0-9]+)*-v[0-9]+"
 _NAME: Final = re.compile(PATTERN)
 # A template: an f-string whose text, each formatted field written ``{}``, is a versioned name.
-_TEMPLATE: Final = re.compile(r"(?:[a-z0-9]|\{\})(?:[a-z0-9-]|\{\})*-v(?:[0-9]+|\{\})")
+# The version may mix digits and fields in any order (``-v{major}1``, ``-v{a}{b}``): MEASURED
+# 2026-12-04 (Codex on pull request 485), "digits OR one field" left ``f"x-v{prefix}1"`` neither
+# a literal nor a template.
+_TEMPLATE: Final = re.compile(r"(?:[a-z0-9]|\{\})(?:[a-z0-9-]|\{\})*-v(?:[0-9]|\{\})+")
 
 # The names the pattern matches that are not wire families, each by exact name with its reason.
 # Read from the site of each use (2026-12-03). A name that reads two ways stays a family.

@@ -348,6 +348,62 @@ def template_reset_violations(templates: Sites, reset: Collection[str]) -> list[
     return found
 
 
+_NAME_SHAPED = re.compile(r"(?:[a-z0-9-]|\{\})+")
+# Fewer literal characters than this and an f-string is too generic to pin on one family:
+# ``f"{a}-{b}"`` can build any name at all.
+_LEAST_LITERAL = 6
+
+
+def name_skeletons(
+    root: Path, *, roots: Sequence[str] = catalog.ROOTS
+) -> dict[str, list[catalog.Site]]:
+    """Every f-string under the roots made only of name characters and fields, by skeleton.
+
+    Wider than the catalog's template group on purpose: it does not ask for a version at the
+    end. A format specification is not an f-string of its own and is skipped.
+    """
+    found: dict[str, list[catalog.Site]] = {}
+    for member_root in roots:
+        for file in sorted((root / member_root).rglob("*.py")):
+            tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+            specs = {
+                id(node.format_spec)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.FormattedValue) and node.format_spec is not None
+            }
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.JoinedStr) or id(node) in specs:
+                    continue
+                skeleton = catalog._skeleton(node)  # pyright: ignore[reportPrivateUsage]
+                if (
+                    "{}" in skeleton
+                    and skeleton.replace("{}", "")
+                    and _NAME_SHAPED.fullmatch(skeleton)
+                ):
+                    site = catalog.Site(file.relative_to(root).as_posix(), node.lineno)
+                    found.setdefault(skeleton, []).append(site)
+    return found
+
+
+def skeleton_reset_violations(skeletons: Sites, reset: Collection[str]) -> list[str]:
+    """An f-string that can build a reset family is a second spelling, whatever its shape.
+
+    The catalog files an f-string as a template only when it ends in a version. This rule
+    does not depend on that shape: each field may be anything, the empty string included.
+    """
+    found: list[str] = []
+    for skeleton in sorted(skeletons):
+        if len(skeleton.replace("{}", "")) < _LEAST_LITERAL:
+            continue
+        shape = ".*".join(re.escape(part) for part in skeleton.split("{}"))
+        found.extend(
+            f"f-string {skeleton} can build reset family {name}: {_where(skeletons[skeleton])}"
+            for name in sorted(reset)
+            if re.fullmatch(shape, name)
+        )
+    return found
+
+
 # ---------------------------------------------------------------------------- fixtures
 
 
@@ -1052,3 +1108,59 @@ def test_the_generator_finds_its_checkout_from_its_own_path_not_the_working_dire
 def test_a_catalog_that_is_not_one_is_refused_at_the_boundary(text: str) -> None:
     with pytest.raises((ValueError, TypeError)):
         catalog.catalog_counts(text)
+
+
+# ---------------------------------------------------------------------------- review round 2
+
+
+def test_a_version_suffix_that_mixes_digits_and_fields_is_a_template_and_reaches_the_reset_rule(
+    tmp_path: Path,
+) -> None:
+    # MEASURED 2026-12-04 (Codex on pull request 485): the template shape ended in digits OR
+    # one field, so ``f"reader-manifest-v{prefix}1"`` was neither a literal nor a template and
+    # never reached the reset rule, with or without a regeneration.
+    tree = make_tree(
+        tmp_path,
+        {
+            "tools/built.py": (
+                'A = f"reader-manifest-v{prefix}1"\n'
+                'B = f"reader-manifest-v{major}{minor}"\n'
+                'C = f"alpha-v{major}0{minor}"\n'
+            )
+        },
+    )
+    templates = catalog.scan_tree(tree).templates
+    assert set(templates) == {"reader-manifest-v{}1", "reader-manifest-v{}{}", "alpha-v{}0{}"}
+    assert template_reset_violations(templates, {"reader-manifest-v1"}) == [
+        "template reader-manifest-v{}1 can build reset family reader-manifest-v1: tools/built.py:1",
+        "template reader-manifest-v{}{} can build reset family reader-manifest-v1: tools/built.py:2",
+    ]
+
+
+_SKELETON_SOURCE = """
+A = f"reader-manifest{suffix}"
+B = f"reader-{kind}"
+C = f"{a}-{b}"
+D = f"alpha-{name}-v1"
+E = f"reader-manifest-v1 was refused for {reason}"
+F = f"{n:06d}"
+"""
+
+
+def test_any_f_string_of_name_characters_that_can_build_a_reset_family_is_red(
+    tmp_path: Path,
+) -> None:
+    # The reset rule must not depend on the SHAPE the catalog files a template under: an
+    # f-string that does not end in a version, ``f"reader-manifest{suffix}"``, builds the
+    # family with ``suffix = "-v1"`` and was no template at all.
+    tree = make_tree(tmp_path, {"tools/built.py": _SKELETON_SOURCE})
+    skeletons = name_skeletons(tree)
+    assert set(skeletons) == {"reader-manifest{}", "reader-{}", "{}-{}", "alpha-{}-v1"}
+    assert skeleton_reset_violations(skeletons, {"reader-manifest-v1"}) == [
+        "f-string reader-manifest{} can build reset family reader-manifest-v1: tools/built.py:2",
+        "f-string reader-{} can build reset family reader-manifest-v1: tools/built.py:3",
+    ]
+
+
+def test_no_f_string_under_the_roots_can_build_a_reset_family() -> None:
+    assert skeleton_reset_violations(name_skeletons(ROOT), RESET_FAMILIES) == []
