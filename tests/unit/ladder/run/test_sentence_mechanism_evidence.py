@@ -23,6 +23,7 @@ from entropic_substrate.ladder.run.journal import (
     write_json,
 )
 from entropic_substrate.ladder.run.seals import read_seal
+from reader_helpers import live_readers
 
 
 @pytest.mark.parametrize("consumer", ["fisher", "isotropic"])
@@ -32,6 +33,7 @@ def test_step_records_actual_dynamics_and_journal_replays_it(tmp_path: Path, con
         replace(template.profile, consumer=consumer),
         template.source_root,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert run.advance()["mechanism"]["reason"] == "codec_warmup"
     run.advance()
@@ -45,7 +47,12 @@ def test_step_records_actual_dynamics_and_journal_replays_it(tmp_path: Path, con
     assert measured["states"]["dtype"] == "torch.float32"
     assert measured["sample"]["count"] == run.profile.schedule.batch_size
     artifact = write_journal(
-        tmp_path, "measured.json", run, (row,), parent=None, max_bytes=1_000_000
+        tmp_path,
+        "measured.json",
+        run,
+        (row,),
+        parent=None,
+        max_bytes=1_000_000,
     )
     loaded = read_journal(
         tmp_path,
@@ -54,6 +61,7 @@ def test_step_records_actual_dynamics_and_journal_replays_it(tmp_path: Path, con
         run.source_root,
         max_bytes=1_000_000,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert loaded["schema"] == "h-journal-shard-v2"
     assert loaded["rows"][0]["mechanism"] == measured
@@ -71,7 +79,12 @@ def test_step_records_actual_dynamics_and_journal_replays_it(tmp_path: Path, con
             forged["mechanism"]["solver"]["max_residual_ratio"] = 0
         with pytest.raises(ValueError, match=message):
             write_journal(
-                tmp_path, f"forged-{index}.json", run, (forged,), parent=None, max_bytes=1_000_000
+                tmp_path,
+                f"forged-{index}.json",
+                run,
+                (forged,),
+                parent=None,
+                max_bytes=1_000_000,
             )
 
 
@@ -160,7 +173,14 @@ def test_zero_carrier_measurements_are_retained_without_inventing_unit_norm() ->
 def test_legacy_journal_is_readable_but_cannot_authorize_current_resume(tmp_path: Path) -> None:
     run = engine(tmp_path)
     rows = (run.advance(), run.advance())
-    current = write_journal(tmp_path, "current.json", run, rows, parent=None, max_bytes=1_000_000)
+    current = write_journal(
+        tmp_path,
+        "current.json",
+        run,
+        rows,
+        parent=None,
+        max_bytes=1_000_000,
+    )
     value = read_json(tmp_path, current, max_bytes=1_000_000)
     value["schema"] = "h-journal-shard-v1"
     for row in value["rows"]:
@@ -175,6 +195,7 @@ def test_legacy_journal_is_readable_but_cannot_authorize_current_resume(tmp_path
             run.source_root,
             max_bytes=1_000_000,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )["schema"]
         == "h-journal-shard-v1"
     )
@@ -189,6 +210,7 @@ def test_legacy_journal_is_readable_but_cannot_authorize_current_resume(tmp_path
         run_identity=run.profile.identity,
         measurement=legacy.content_hash,
         max_bytes=10_000_000,
+        readers=live_readers(),
     )
     seal = write_json(
         tmp_path,
@@ -211,6 +233,7 @@ def test_legacy_journal_is_readable_but_cannot_authorize_current_resume(tmp_path
             run.source_root,
             max_bytes=10_000_000,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 

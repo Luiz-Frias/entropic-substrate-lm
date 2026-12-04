@@ -21,6 +21,7 @@ from entropic_substrate.ladder.run.worker_completion import (
 )
 from entropic_substrate.ladder.run.worker_request import ProbeRequest
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 
 def test_external_completion_admission_matches_one_worker_lineage(tmp_path: Path) -> None:
@@ -29,7 +30,9 @@ def test_external_completion_admission_matches_one_worker_lineage(tmp_path: Path
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    terminal = run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     host = tmp_path / "host"
     host.mkdir()
     admitted = receive_worker_completion(
@@ -90,7 +93,9 @@ def _complete_fixture(
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    terminal = run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     return request, terminal, dict(objects.values)
 
 
@@ -202,7 +207,9 @@ def test_a_pair_result_v2_is_refused_by_name_at_the_single_profile_completion(
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    terminal = run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     host = tmp_path / "host-honest"
     host.mkdir()
     # control: the single-profile result is admitted when it is what the worker wrote

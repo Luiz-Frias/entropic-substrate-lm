@@ -52,6 +52,7 @@ from entropic_substrate.ladder.run.object_worker import run_object_worker
 from entropic_substrate.ladder.run.worker.h_probe_log_events import checkpoint_steps
 from entropic_substrate.ladder.run.worker_request import TransferLimits
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 SOURCE = content_identity(("h1-pilot-fixture-source",))
 STEPS = 1000
@@ -436,7 +437,7 @@ def test_object_floor_matches_a_real_tiny_object_worker_run(
     base = span_fixture.profile
     monkeypatch.setattr(span_fixture, "profile", lambda: _with_continuations(base(), continuations))
     request, objects, marker, root = _worker(tmp_path)
-    run_object_worker(objects, marker, root, max_request_bytes=MAX_REQUEST)
+    run_object_worker(objects, marker, root, max_request_bytes=MAX_REQUEST, readers=live_readers())
     assert request.profile.schedule.generation_continuations == continuations
     written = {key for key in objects.publishes if "/outputs/" in key}
     assert required_checkpoint_floor(request.profile.schedule).max_objects == len(written) + 1
@@ -533,7 +534,7 @@ def measured_final_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Measure
     1,181,538 against 1,181,501 on two runs).
     """
     request, objects, marker, root = _worker(tmp_path_factory.mktemp("real-final-snapshot"))
-    run_object_worker(objects, marker, root, max_request_bytes=MAX_REQUEST)
+    run_object_worker(objects, marker, root, max_request_bytes=MAX_REQUEST, readers=live_readers())
     outputs = f"{request.prefix}/outputs/"
     sizes = {
         key.removeprefix(outputs): len(payload)
@@ -629,7 +630,9 @@ def test_a_real_worker_refuses_a_cell_sized_without_the_allowance_at_its_final_s
     root = tmp_path / "object-worker"
     root.mkdir()
     with pytest.raises(ExceptionGroup) as raised:
-        run_object_worker(objects, marker, root, max_request_bytes=MAX_REQUEST)
+        run_object_worker(
+            objects, marker, root, max_request_bytes=MAX_REQUEST, readers=live_readers()
+        )
     # The worker failure and the failure snapshot's delivery fail the same byte check.
     assert [str(error) for error in raised.value.exceptions] == [
         "worker snapshot byte budget exceeded"

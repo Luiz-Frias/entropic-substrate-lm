@@ -30,6 +30,7 @@ from entropic_substrate.ladder.capture.reader.capture_results import (
     dvc_commands,
 )
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
+from reader_helpers import live_readers
 
 ADMISSIBLE = json.dumps({"event": "eval", "step": 200, "nats_per_byte": 0.77}) + "\n"
 INADMISSIBLE = json.dumps({"event": "train", "step": 10}) + "\n"
@@ -1492,6 +1493,7 @@ def test_the_local_tracer_run_is_excluded_by_default_and_refused_when_opted_in(
         max_source_bytes=LIMIT,
         max_artifact_bytes=LIMIT,
         sink_builder=builder,
+        readers=live_readers(),
     )
     descriptor = builder.calls[0]["descriptor"]
     step_only = json.dumps(

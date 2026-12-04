@@ -5,7 +5,7 @@ progress-line builder and the checkpoint schedule arithmetic; every emission is
 a direct ``logger.bind(event=..., **fields)`` call at the milestone it narrates
 (``kernel.runtime.logging.logger``), so the human stderr line and the structured
 JSON record come from the one call. It is deliberately NOT a member of
-``checkpoint._READER_MODULES``: wording edits here must not re-pin the reader
+a reader member: wording edits here must not re-pin the reader
 identity, and it is disjoint from ``worker_log_events.H_WORKER_LOG_EVENTS``
 (every name here starts with ``host.``).
 

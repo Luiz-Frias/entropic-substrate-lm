@@ -14,6 +14,10 @@ from entropic_substrate.kernel.artifacts import (
     normalize_d1_artifact_root,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json, write_json
 from entropic_substrate.ladder.run.seals import CorpusMemo, SealMemo
@@ -139,6 +143,7 @@ def verify_native_capture(
     max_source_bytes: int,
     max_total_bytes: int,
     max_artifacts: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> ArtifactIdentity:
@@ -149,6 +154,7 @@ def verify_native_capture(
     It must never be the ``/run`` root's memo (see ``read_model_trace``). ``corpora`` (FOR-1693,
     DH-41) is the CAPTURE root's own corpus memo, forwarded the same way.
     """
+    readers = admit_readers(readers, parameter="readers")
     _request(request_id)
     output, captured = (
         normalize_d1_artifact_root(output_root),
@@ -174,7 +180,9 @@ def verify_native_capture(
         return receipt
     started = time.perf_counter()
     try:
-        manifest = read_model_trace(captured, capture, **limits, memo=memo, corpora=corpora)
+        manifest = read_model_trace(
+            captured, capture, **limits, readers=readers, memo=memo, corpora=corpora
+        )
         custody = inspect_model_custody(captured, capture, **limits)
         device = custody["declared_training_device"]
         accelerator = None

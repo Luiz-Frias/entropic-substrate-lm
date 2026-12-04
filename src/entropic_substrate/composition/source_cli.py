@@ -20,6 +20,9 @@ from entropic_substrate.kernel.artifacts import (
     normalize_d1_artifact_root,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.capture.capture import (
     read_prepared_corpus,
@@ -42,7 +45,7 @@ def _integer(value: object) -> int:
     return value
 
 
-def cmd_source(args: argparse.Namespace) -> int:
+def cmd_source(args: argparse.Namespace, readers: ReaderIdentity) -> int:
     """Require every policy field and re-read the sealed source before returning."""
     stage = "validation"
     try:
@@ -104,13 +107,13 @@ def cmd_source(args: argparse.Namespace) -> int:
                 stream_fineweb_documents(max_documents=spec.candidate_limit, name=name)
             ) as documents:
                 corpus = prepare_documents(documents, spec)
-            source = write_prepared_corpus(output, corpus, max_bytes=limit)
+            source = write_prepared_corpus(output, corpus, max_bytes=limit, readers=readers)
         else:
             source = artifact_from_mapping(row["source"])
             if source.path != "prepared-corpus.json" or source.content_hash.algorithm != "sha256":
                 raise ValueError("source inspection requires the canonical SHA-256 capture")
             stage = "execution"
-        corpus = read_prepared_corpus(output, source.content_hash, max_bytes=limit)
+        corpus = read_prepared_corpus(output, source.content_hash, max_bytes=limit, readers=readers)
         result = {
             "status": "source_verified",
             "scientific_authority": "none",

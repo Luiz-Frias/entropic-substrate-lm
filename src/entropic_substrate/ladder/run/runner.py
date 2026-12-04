@@ -12,6 +12,10 @@ from entropic_substrate.core.sentence.numerics import UndefinedDirection
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.kernel.artifacts import artifact_from_mapping, normalize_d1_artifact_root
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.capture.ports.metric_sink import MetricSink
@@ -226,6 +230,7 @@ def read_training_progress(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     expected: ReceiptBinding | None = None,
     corpora: CorpusMemo | None = None,
@@ -255,6 +260,7 @@ def read_training_progress(
     and it was measured to cut five repeats of the 880 s completion walk.
     The mid-training, per-checkpoint call passes the invocation's memo.
     """
+    readers = admit_readers(readers, parameter="readers")
     if memo is None:
         return _read_training_progress(
             root,
@@ -263,6 +269,7 @@ def read_training_progress(
             source_root,
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_artifact_bytes,
+            readers=readers,
             memo=None,
             expected=expected,
             corpora=corpora,
@@ -275,6 +282,7 @@ def read_training_progress(
             source_root,
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_artifact_bytes,
+            readers=readers,
             memo=memo,
             expected=expected,
             corpora=corpora,
@@ -289,6 +297,7 @@ def _read_training_progress(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     expected: ReceiptBinding | None = None,
     corpora: CorpusMemo | None = None,
@@ -318,6 +327,7 @@ def _read_training_progress(
         source_root,
         max_bytes=max_artifact_bytes,
         max_source_bytes=max_source_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -381,6 +391,7 @@ def _read_training_progress(
             source_root,
             max_bytes=max_artifact_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -394,6 +405,7 @@ def _read_training_progress(
             source_root,
             max_bytes=max_artifact_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -445,6 +457,7 @@ def run_probe_training(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     resume: ArtifactIdentity | None = None,
     stop_after_seal: Callable[[str, int], bool] | None = None,
     on_checkpoint: Callable[[ArtifactIdentity], None] | None = None,
@@ -542,6 +555,7 @@ def run_probe_training(
                 source_root,
                 max_source_bytes=max_source_bytes,
                 max_artifact_bytes=max_artifact_bytes,
+                readers=readers,
                 expected=binding,
                 corpora=corpora,
             )
@@ -553,7 +567,11 @@ def run_probe_training(
             profile_artifact = artifact_from_mapping(previous["profile"])
             evaluations = cast(list[dict[str, object]], previous["evaluations"]).copy()
         execution = SentenceExecution(
-            profile, source_root, max_source_bytes=max_source_bytes, corpora=corpora
+            profile,
+            source_root,
+            max_source_bytes=max_source_bytes,
+            readers=readers,
+            corpora=corpora,
         )
         if last_seal is not None:
             resume_seal(root, last_seal, execution, max_bytes=max_artifact_bytes)
@@ -646,6 +664,7 @@ def run_probe_training(
                     source_root,
                     max_bytes=max_artifact_bytes,
                     max_source_bytes=max_source_bytes,
+                    readers=readers,
                     memo=memo,
                     corpora=corpora,
                 )
@@ -717,6 +736,7 @@ def run_probe_training(
                         source_root,
                         max_source_bytes=max_source_bytes,
                         max_artifact_bytes=max_artifact_bytes,
+                        readers=readers,
                         memo=memo if completion is None else completion,
                         expected=binding,
                         corpora=corpora,

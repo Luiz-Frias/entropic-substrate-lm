@@ -18,10 +18,20 @@ type Samples = tuple[SentenceExecution, SpanStateSet, SpanStateSet]
 def probe_samples(tmp_path: Path) -> Samples:
     run = model(tmp_path)
     train = collect_span_states(
-        run, "checkpoint", split="train", count=8, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint",
+        split="train",
+        count=8,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     heldout = collect_span_states(
-        run, "checkpoint", split="validation", count=8, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint",
+        split="validation",
+        count=8,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     return run, train, heldout
 

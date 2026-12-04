@@ -46,6 +46,10 @@ from entropic_substrate.kernel.artifacts import (
     publish_d1_atomic_bytes,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.ladder.capture.resource.resource_meter_models import ResourcePhase
 from entropic_substrate.ladder.run.execution import SentenceExecution
@@ -200,6 +204,7 @@ def _trained(
     source: Path,
     source_limit: int,
     artifact_limit: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> tuple[SentenceExecution, dict[str, object]]:
@@ -210,6 +215,7 @@ def _trained(
         source,
         max_source_bytes=source_limit,
         max_artifact_bytes=artifact_limit,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -217,7 +223,7 @@ def _trained(
         raise ValueError("generation requires complete training")
     with torch.random.fork_rng(devices=[0] if profile.device == "cuda" else []):
         execution = SentenceExecution(
-            profile, source, max_source_bytes=source_limit, corpora=corpora
+            profile, source, max_source_bytes=source_limit, readers=readers, corpora=corpora
         )
         resume_seal(
             root,
@@ -423,11 +429,21 @@ def read_generation(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]:
+    readers = admit_readers(readers, parameter="readers")
     execution, _ = _trained(
-        root, training, profile, source_root, max_source_bytes, max_artifact_bytes, memo, corpora
+        root,
+        training,
+        profile,
+        source_root,
+        max_source_bytes,
+        max_artifact_bytes,
+        readers,
+        memo,
+        corpora,
     )
     return _load(root, artifact, training, execution, max_artifact_bytes)[0]
 
@@ -467,6 +483,7 @@ def run_probe_generation(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
     resume: ArtifactIdentity | None = None,
     pause_after: int | None = None,
     memo: SealMemo | None = None,
@@ -488,8 +505,17 @@ def run_probe_generation(
     """
     if pause_after is not None and (type(pause_after) is not int or pause_after < 1):
         raise ValueError("generation pause must be a positive observation count")
+    readers = admit_readers(readers, parameter="readers")
     execution, _ = _trained(
-        root, training, profile, source_root, max_source_bytes, max_artifact_bytes, memo, corpora
+        root,
+        training,
+        profile,
+        source_root,
+        max_source_bytes,
+        max_artifact_bytes,
+        readers,
+        memo,
+        corpora,
     )
     count = profile.schedule.generation_continuations
     carried: list[_Started] = []

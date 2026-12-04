@@ -18,6 +18,7 @@ from entropic_substrate.ladder.run.trace_capture import (
     capture_model_trace,
     read_model_trace,
 )
+from reader_helpers import live_readers
 
 
 @pytest.mark.slow
@@ -33,6 +34,7 @@ def test_public_span_diagnostic_round_trip(
         root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     profile = write_json(tmp_path, "profile.json", template.profile.manifest, max_bytes=1_000_000)
     command = {
@@ -62,6 +64,7 @@ def test_public_span_diagnostic_round_trip(
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     destination = tmp_path / "capture"
     destination.mkdir()
@@ -89,7 +92,7 @@ def test_public_span_diagnostic_round_trip(
         == 0
     )
     captured = artifact_from_mapping(json.loads(capsys.readouterr().out)["capture"])
-    relocated = read_model_trace(destination, captured, **limits)
+    relocated = read_model_trace(destination, captured, **limits, readers=live_readers())
     assert len(relocated["diagnostic_roots"]) == 1
     assert relocated["schema"] == "h-model-trace-capture-v2"
     forged = read_json(root, artifact_from_mapping(result["receipt"]), max_bytes=10_000_000)
@@ -107,6 +110,7 @@ def test_public_span_diagnostic_round_trip(
             refused,
             diagnostic_roots=(invalid_receipt,),
             **limits,
+            readers=live_readers(),
         )
     assert not list(refused.iterdir())
     del command["config"]["learning_rate"]

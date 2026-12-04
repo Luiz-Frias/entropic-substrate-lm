@@ -20,7 +20,7 @@ a host with no CUDA device:
   empty, and ``tests/unit/ladder/run/test_h_host_pair_verifier.py`` pins a synthetic non-empty tuple.
 
 ``codec_handoff`` is a checkpoint-reader member and is NOT touched here (FOR-1717 owns its
-frame replays); this module is not a member and is not in ``_READER_MODULES``. The two private
+frame replays); this module is not a reader member. The two private
 helpers it mirrors (``_walk`` and ``_same_value``) are copied, not imported, and are named below.
 
 Scope of the claim: equal to ``admit_codec_pair`` on every refusal the pair check names
@@ -49,6 +49,10 @@ import torch
 from entropic_substrate.core.sentence.profile import HProfile
 from entropic_substrate.core.sentence.recovery_state import recovery_record
 from entropic_substrate.kernel.artifacts import artifact_from_mapping, read_d1_artifact_bytes
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity
 from entropic_substrate.ladder.run.codec_handoff import (
     CodecHandoffDefect,
@@ -200,6 +204,7 @@ def admit_codec_pair_on_host(
     *,
     max_source_bytes: int,
     max_artifact_bytes: int,
+    readers: ReaderIdentity,
 ) -> VerifiedHandoff:
     """Prove, on a host without CUDA, that the recipient's codec is the donor's warm-up.
 
@@ -211,6 +216,7 @@ def admit_codec_pair_on_host(
     then the construction guard, then the donor's and the recipient's payload digests against the
     record's. Pure reader: writes nothing.
     """
+    readers = admit_readers(readers, parameter="readers")
     require_pair(donor_profile, recipient_profile)
 
     def walk(root: Path, seal: ArtifactIdentity, profile: HProfile) -> SealedStep:
@@ -221,6 +227,7 @@ def admit_codec_pair_on_host(
             source_root,
             max_bytes=max_artifact_bytes,
             max_source_bytes=max_source_bytes,
+            readers=readers,
         )
 
     recipient = walk(recipient_root, recipient_seal, recipient_profile)

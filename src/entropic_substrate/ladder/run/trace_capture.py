@@ -13,6 +13,10 @@ from entropic_substrate.kernel.artifacts import (
     read_d1_artifact_bytes,
     snapshot_d1_artifact,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.run.generation import read_generation
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json, write_json
@@ -129,6 +133,7 @@ def capture_model_trace(
     max_artifacts: int,
     forensic_roots: tuple[ArtifactIdentity, ...] = (),
     diagnostic_roots: tuple[ArtifactIdentity, ...] = (),
+    readers: ReaderIdentity,
 ) -> ArtifactIdentity: ...
 
 
@@ -147,6 +152,7 @@ def capture_model_trace(
     max_artifacts: int,
     forensic_roots: tuple[ArtifactIdentity, ...] = (),
     diagnostic_roots: tuple[ArtifactIdentity, ...] = (),
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     corpora: CorpusMemo | None = None,
 ) -> ArtifactIdentity: ...
@@ -166,6 +172,7 @@ def capture_model_trace(
     max_artifacts: int,
     forensic_roots: tuple[ArtifactIdentity, ...] = (),
     diagnostic_roots: tuple[ArtifactIdentity, ...] = (),
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> ArtifactIdentity:
@@ -179,6 +186,7 @@ def capture_model_trace(
     reads receives a memo of its own, never this one. ``corpora`` (FOR-1693, DH-41) is the process's
     corpus memo of ``source_root`` (the memo ARGUMENT only).
     """
+    readers = admit_readers(readers, parameter="readers")
     _limits(max_bytes, max_source_bytes, max_total_bytes, max_artifacts)
     target = normalize_d1_artifact_root(destination)
     if any(target.iterdir()):
@@ -190,6 +198,7 @@ def capture_model_trace(
         source_root,
         max_source_bytes=max_source_bytes,
         max_artifact_bytes=max_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -203,6 +212,7 @@ def capture_model_trace(
         source_root,
         max_source_bytes=max_source_bytes,
         max_artifact_bytes=max_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -219,6 +229,7 @@ def capture_model_trace(
             source_root,
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -410,6 +421,7 @@ def read_model_trace(
     max_source_bytes: int,
     max_total_bytes: int,
     max_artifacts: int,
+    readers: ReaderIdentity,
 ) -> dict[str, object]: ...
 
 
@@ -422,6 +434,7 @@ def read_model_trace(
     max_source_bytes: int,
     max_total_bytes: int,
     max_artifacts: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]: ...
@@ -435,6 +448,7 @@ def read_model_trace(
     max_source_bytes: int,
     max_total_bytes: int,
     max_artifacts: int,
+    readers: ReaderIdentity,
     memo: SealMemo | None = None,
     corpora: CorpusMemo | None = None,
 ) -> dict[str, object]:
@@ -447,6 +461,7 @@ def read_model_trace(
     ``corpora`` (FOR-1693, DH-41) belongs to the capture root's own ``source/`` likewise: the
     memo ARGUMENT only, never the workspace source root's memo.
     """
+    readers = admit_readers(readers, parameter="readers")
     inventory = _trace_inventory(
         root,
         artifact,
@@ -463,6 +478,7 @@ def read_model_trace(
         root / "source",
         max_source_bytes=max_source_bytes,
         max_artifact_bytes=max_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -474,6 +490,7 @@ def read_model_trace(
         root / "source",
         max_source_bytes=max_source_bytes,
         max_artifact_bytes=max_bytes,
+        readers=readers,
         memo=memo,
         corpora=corpora,
     )
@@ -488,6 +505,7 @@ def read_model_trace(
             root / "source",
             max_source_bytes=max_source_bytes,
             max_artifact_bytes=max_bytes,
+            readers=readers,
             memo=memo,
             corpora=corpora,
         )
@@ -509,6 +527,7 @@ def read_model_trace(
                     root / "source",
                     max_source_bytes=max_source_bytes,
                     max_artifact_bytes=max_bytes,
+                    readers=readers,
                     memo=memo,
                     corpora=corpora,
                 )

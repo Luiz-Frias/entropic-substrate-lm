@@ -31,6 +31,7 @@ from entropic_substrate.ladder.run.evaluation_records import read_evaluation
 from entropic_substrate.ladder.run.journal import read_json, write_json
 from entropic_substrate.ladder.run.runner import read_training_progress, run_probe_training
 from entropic_substrate.ladder.run.seals import SealMemo, narrated_admission
+from reader_helpers import fixed_readers, live_readers
 
 LIMIT = 10_000_000
 SOURCE_LIMIT = 1_000_000
@@ -51,6 +52,7 @@ class _Run:
             self.output,
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
+            readers=live_readers(),
         )
         self.receipt = result.receipt
         roster = read_json(self.output, self.receipt, max_bytes=LIMIT)["evaluations"]
@@ -68,6 +70,7 @@ class _Run:
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
             memo=memo,
+            readers=live_readers(),
         )
 
     def evaluation(self, artifact: ArtifactIdentity, memo: SealMemo | None) -> dict[str, object]:
@@ -79,6 +82,7 @@ class _Run:
             max_bytes=LIMIT,
             max_source_bytes=SOURCE_LIMIT,
             memo=memo,
+            readers=live_readers(),
         )
 
 
@@ -252,3 +256,28 @@ def test_the_remembered_record_is_the_one_read_back_from_disk(tmp_path: Path) ->
     run.evaluation(run.artifacts[0], memo)
     remembered = memo.get_evaluation(run.artifacts[0])
     assert remembered == read_json(run.output, run.artifacts[0], max_bytes=LIMIT)
+
+
+@pytest.mark.slow
+def test_a_memo_hit_is_refused_under_a_second_reader_identity(tmp_path: Path) -> None:
+    """A hit does no filesystem access, so a second identity must not be served from the memo.
+
+    Guard teeth: ``read_evaluation`` binds the memo before the evaluation hit path; without that
+    bind this call returns the remembered record instead of refusing.
+    """
+    run = _Run(tmp_path)
+    memo = SealMemo()
+    run.evaluation(run.artifacts[0], memo)
+    assert memo.get_evaluation(run.artifacts[0]) is not None
+    with pytest.raises(ValueError, match="exactly one reader identity"):
+        read_evaluation(
+            run.output,
+            run.artifacts[0],
+            run.profile,
+            run.source_root,
+            max_bytes=LIMIT,
+            max_source_bytes=SOURCE_LIMIT,
+            memo=memo,
+            readers=fixed_readers(),
+        )
+    assert memo.evaluations_memo_hits == 0

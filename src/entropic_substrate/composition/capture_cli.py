@@ -14,6 +14,9 @@ from entropic_substrate.kernel.artifacts import (
     normalize_d1_artifact_root,
     read_d1_artifact_bytes,
 )
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.ladder.run.journal import artifact_reference, read_json
 from entropic_substrate.ladder.run.trace_capture import (
@@ -34,7 +37,7 @@ def add_capture_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         parser.add_argument("--manifest", required=True)
 
 
-def cmd_capture(args: argparse.Namespace) -> int:
+def cmd_capture(args: argparse.Namespace, readers: ReaderIdentity) -> int:
     try:
         root = normalize_d1_artifact_root(args.root)
         _, _, digest = read_d1_artifact_bytes(
@@ -72,11 +75,14 @@ def cmd_capture(args: argparse.Namespace) -> int:
                 raise ValueError("capture budgets must be positive integers")
             limits[name] = count
         if inspect:
-            reader = inspect_model_custody if custody else read_model_trace
-            result = reader(
-                normalize_d1_artifact_directory(root, row["capture_root"], label=_DIRECTORY_LABEL),
-                artifact_from_mapping(row["capture"]),
-                **limits,
+            captured_root = normalize_d1_artifact_directory(
+                root, row["capture_root"], label=_DIRECTORY_LABEL
+            )
+            capture = artifact_from_mapping(row["capture"])
+            result = (
+                inspect_model_custody(captured_root, capture, **limits)
+                if custody
+                else read_model_trace(captured_root, capture, readers=readers, **limits)
             )
         else:
             profile = HProfile.from_manifest(
@@ -103,8 +109,9 @@ def cmd_capture(args: argparse.Namespace) -> int:
                 forensic_roots=tuple(artifact_from_mapping(item) for item in extra),
                 diagnostic_roots=tuple(artifact_from_mapping(item) for item in diagnostics),
                 **limits,
+                readers=readers,
             )
-            read_model_trace(destination, captured, **limits)
+            read_model_trace(destination, captured, **limits, readers=readers)
             result = {
                 "status": "model_trace_captured",
                 "scientific_authority": "none",

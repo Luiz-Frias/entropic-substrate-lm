@@ -15,6 +15,9 @@ from entropic_substrate.core.sentence.runtime_precision import (
     require_observed_execution_precision,
 )
 from entropic_substrate.kernel.artifacts import artifact_from_mapping, read_d1_artifact_bytes
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.kernel.runtime.paths import source_root
@@ -128,6 +131,7 @@ def execute_probe_request(
     request: AnyProbeRequest,
     root: Path,
     *,
+    readers: ReaderIdentity,
     repo_root: Path | None = None,
     on_checkpoint: Callable[[ArtifactIdentity], None] | None = None,
     on_start: Callable[[dict[str, object]], None] | None = None,
@@ -189,6 +193,7 @@ def execute_probe_request(
         return _execute_pair(
             request,
             root,
+            readers=readers,
             repo_root=repo_root,
             on_start=on_start,
             cells=cells,
@@ -214,11 +219,17 @@ def execute_probe_request(
     )
     if source_corpora is None:
         read_prepared_corpus(
-            source, ContentHash("sha256", profile.source_digest), max_bytes=limits.max_object_bytes
+            source,
+            ContentHash("sha256", profile.source_digest),
+            max_bytes=limits.max_object_bytes,
+            readers=readers,
         )
     else:
         source_corpora.read(
-            source, ContentHash("sha256", profile.source_digest), max_bytes=limits.max_object_bytes
+            source,
+            ContentHash("sha256", profile.source_digest),
+            max_bytes=limits.max_object_bytes,
+            readers=readers,
         )
     if on_start is not None:
         on_start(runtime)
@@ -260,6 +271,7 @@ def execute_probe_request(
         publication_timing=publication_timing,
         authority=request.authority,
         corpora=source_corpora,
+        readers=readers,
     )
     # FOR-1662: ONE fresh full-chain admission walk per artifact root per process.
     # The runner's completion/pause walk populated this memo for the /run root;
@@ -281,6 +293,7 @@ def execute_probe_request(
             max_artifact_bytes=limits.max_object_bytes,
             memo=run_memo,
             corpora=source_corpora,
+            readers=readers,
         )
     result: dict[str, object] = {
         "schema": "h-probe-worker-result-v1",
@@ -309,6 +322,7 @@ def execute_probe_request(
             max_artifact_bytes=limits.max_object_bytes,
             memo=run_memo,
             corpora=source_corpora,
+            readers=readers,
         )
     with (
         narrated_stage("span_diagnostics"),
@@ -324,6 +338,7 @@ def execute_probe_request(
             max_artifact_bytes=limits.max_object_bytes,
             memo=run_memo,
             corpora=source_corpora,
+            readers=readers,
         )
     capture_root = root / "capture"
     capture_root.mkdir()
@@ -342,6 +357,7 @@ def execute_probe_request(
             diagnostic_roots=(diagnostic,),
             memo=run_memo,
             corpora=source_corpora,
+            readers=readers,
         )
     verification_root = root / "verification"
     verification_root.mkdir()
@@ -363,6 +379,7 @@ def execute_probe_request(
             corpora=None
             if corpus_memos is None
             else corpus_memos.setdefault("capture", CorpusMemo()),
+            readers=readers,
         )
     result.update(
         status="probe_workload_complete",
@@ -555,6 +572,7 @@ def _execute_pair(
     request: PairProbeRequest,
     root: Path,
     *,
+    readers: ReaderIdentity,
     repo_root: Path | None,
     on_start: Callable[[dict[str, object]], None] | None,
     cells: CellObserver | None,
@@ -606,9 +624,13 @@ def _execute_pair(
     )
     donor_digest = ContentHash("sha256", request.donor.source_digest)
     if source_corpora is None:
-        read_prepared_corpus(source, donor_digest, max_bytes=limits.max_object_bytes)
+        read_prepared_corpus(
+            source, donor_digest, max_bytes=limits.max_object_bytes, readers=readers
+        )
     else:
-        source_corpora.read(source, donor_digest, max_bytes=limits.max_object_bytes)
+        source_corpora.read(
+            source, donor_digest, max_bytes=limits.max_object_bytes, readers=readers
+        )
     if on_start is not None:
         on_start(runtime)
     donor, recipient = (_Cell(cell.token, cell.profile) for cell in request.cells)
@@ -657,6 +679,7 @@ def _execute_pair(
             authority=request.authority,
             scope=CellScope(request.binding.block_id, request.binding.pair_id, cell.token),
             corpora=source_corpora,
+            readers=readers,
         )
         return trained, operator_stopped
 
@@ -700,6 +723,7 @@ def _execute_pair(
                         max_artifact_bytes=limits.max_object_bytes,
                         expected=binding_of(cell),
                         corpora=source_corpora,
+                        readers=readers,
                     )["successful_optimizer_steps"],
                 )
             if scientific and record["last_seal"] is not None:
@@ -718,6 +742,7 @@ def _execute_pair(
                     max_bytes=limits.max_object_bytes,
                     max_source_bytes=limits.max_object_bytes,
                     corpora=source_corpora,
+                    readers=readers,
                 ).warmup_final
             )
             cell.outcome = "scientific_gap"
@@ -756,6 +781,7 @@ def _execute_pair(
                 memo=memo,
                 expected=binding_of(cell),
                 corpora=source_corpora,
+                readers=readers,
             )
         cell.steps = cast(int, training["successful_optimizer_steps"])
         cell.training = _cell_reference(root, "run", cell.token, trained.receipt)
@@ -774,6 +800,7 @@ def _execute_pair(
                 max_artifact_bytes=limits.max_object_bytes,
                 memo=memo,
                 corpora=source_corpora,
+                readers=readers,
             )
         with (
             narrated_stage("span_diagnostics"),
@@ -789,6 +816,7 @@ def _execute_pair(
                 max_artifact_bytes=limits.max_object_bytes,
                 memo=memo,
                 corpora=source_corpora,
+                readers=readers,
             )
         capture_root = root / "capture" / cell.token
         capture_root.mkdir(parents=True)
@@ -807,6 +835,7 @@ def _execute_pair(
                 diagnostic_roots=(diagnostic,),
                 memo=memo,
                 corpora=source_corpora,
+                readers=readers,
             )
         verification_root = root / "verification" / cell.token
         verification_root.mkdir(parents=True)
@@ -828,6 +857,7 @@ def _execute_pair(
                 corpora=None
                 if corpus_memos is None
                 else corpus_memos.setdefault(f"capture/{cell.token}", CorpusMemo()),
+                readers=readers,
             )
         cell.outcome = "complete"
         cell.generation = _cell_reference(root, "run", cell.token, generated.receipt)
@@ -911,6 +941,7 @@ def _execute_pair(
                     max_bytes=limits.max_object_bytes,
                     max_source_bytes=limits.max_object_bytes,
                     corpora=source_corpora,
+                    readers=readers,
                 ).warmup_final
             )
             if warmed is None:
@@ -925,6 +956,7 @@ def _execute_pair(
                 max_source_bytes=limits.max_object_bytes,
                 max_artifact_bytes=limits.max_object_bytes,
                 binding=binding_of(recipient),
+                readers=readers,
             )
         except Exception as handoff_error:
             recipient.outcome = "execution_defect"

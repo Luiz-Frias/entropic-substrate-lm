@@ -28,6 +28,10 @@ from entropic_substrate.core.sentence.sampling import (
 )
 from entropic_substrate.core.sentence.scoring import importance_evaluate
 from entropic_substrate.core.sentence.spine import CarrierBlock
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+    admit_readers,
+)
 from entropic_substrate.kernel.lifecycle import ContentHash
 from entropic_substrate.ladder.capture.capture import read_prepared_corpus
 from entropic_substrate.ladder.capture.resource.resource_meter_models import ResourcePhase
@@ -73,9 +77,11 @@ class SentenceExecution:
         source_root: Path,
         *,
         max_source_bytes: int,
+        readers: ReaderIdentity,
         corpora: "CorpusMemo | None" = None,
     ) -> None:
         require_execution_precision()
+        self.readers = admit_readers(readers, parameter="readers")
         self.profile = profile
         self.source_root, self.max_source_bytes = source_root, max_source_bytes
         # FOR-1693 (DH-41): the process's memo of this source root, when the caller owns one.
@@ -86,10 +92,14 @@ class SentenceExecution:
         self._verified: VerifiedCorpus | None = (
             None
             if corpora is None
-            else corpora.read(source_root, expected, max_bytes=max_source_bytes)
+            else corpora.read(
+                source_root, expected, max_bytes=max_source_bytes, readers=self.readers
+            )
         )
         self.corpus: PreparedCorpus = (
-            read_prepared_corpus(source_root, expected, max_bytes=max_source_bytes)
+            read_prepared_corpus(
+                source_root, expected, max_bytes=max_source_bytes, readers=self.readers
+            )
             if self._verified is None
             else self._verified.corpus
         )
@@ -196,6 +206,7 @@ class SentenceExecution:
             phase=phase,
             run_identity=self.profile.identity,
             max_bytes=max_bytes,
+            readers=self.readers,
             expected_measurement=measurement,
         )
         self.model, self.optimizer, self.sampler, self.step = (

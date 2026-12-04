@@ -10,6 +10,7 @@ from entropic_substrate.ladder.gate.ladder_campaign import artifact_from_mapping
 from entropic_substrate.ladder.run.evaluation_records import read_evaluation
 from entropic_substrate.ladder.run.journal import read_json, write_json
 from entropic_substrate.ladder.run.runner import run_probe_training
+from reader_helpers import live_readers
 
 
 def evaluation(root: Path):
@@ -22,6 +23,7 @@ def evaluation(root: Path):
         output,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     progress = read_json(output, result.receipt, max_bytes=10_000_000)
     artifact = artifact_from_mapping(progress["evaluations"][0]["artifact"])
@@ -37,6 +39,7 @@ def test_read_evaluation_reconstructs_the_recorded_sample_statistics(tmp_path: P
         run.source_root,
         max_bytes=10_000_000,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     assert observed["step"] == 2
     assert len(observed["examples"]) == run.profile.schedule.evaluation_batches
@@ -55,6 +58,7 @@ def test_evaluation_record_spans_the_curve_and_the_diagnostic_count(tmp_path: Pa
         run.source_root,
         max_bytes=10_000_000,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     for example in observed["examples"]:
         assert set(example["by_sample_count"]) == {str(k) for k in schedule.evaluated_samples}
@@ -85,6 +89,7 @@ def test_a_record_that_omits_the_diagnostic_rows_cannot_be_admitted(
             run.source_root,
             max_bytes=10_000_000,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )
 
 
@@ -134,4 +139,5 @@ def test_rehashed_invalid_evaluation_cannot_be_admitted(tmp_path: Path, mutation
             run.source_root,
             max_bytes=10_000_000,
             max_source_bytes=1_000_000,
+            readers=live_readers(),
         )

@@ -49,6 +49,7 @@ from entropic_substrate.ladder.run.worker_request import (
     PairProbeRequest,
     pair_identity,
 )
+from reader_helpers import live_readers
 
 MAX_BYTES = 10_000_000
 
@@ -728,6 +729,7 @@ def test_a_fresh_donor_run_root_must_not_pre_exist_in_the_workspace(
         objects=objects,
         stdout=output,
         stderr=errors,
+        readers=live_readers(),
     )
     assert status != 0, "a pre-existing run/donor was adopted"
     report = collect(tmp_path, objects, request, "raced")
@@ -867,7 +869,9 @@ def test_a_single_profile_collection_stays_v1_with_exactly_its_key_set(tmp_path:
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "executed"
     worker.mkdir()
-    object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    object_worker.run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     destination = tmp_path / "collected"
     destination.mkdir()
     report = collect_probe_terminal(
@@ -906,7 +910,9 @@ def test_a_single_profile_collection_refuses_a_destination_that_is_not_fresh_and
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "executed"
     worker.mkdir()
-    object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    object_worker.run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     occupied = tmp_path / "occupied"
     occupied.mkdir()
     (occupied / "earlier.txt").write_text("already here")
@@ -1458,7 +1464,8 @@ def test_the_k3_script_reads_a_pairs_cells_from_its_parsed_request_file(
             "metrics": [str(files["donor"]), str(files["recipient"])],
             "request_digests": [],
             "pair_requests": [str(path)],
-        }
+        },
+        live_readers(),
     )
     assert verdict.verdict == "PASS", verdict.reasons
     assert request.digest in json.dumps(verdict.to_json())
@@ -1467,12 +1474,14 @@ def test_the_k3_script_reads_a_pairs_cells_from_its_parsed_request_file(
 
     single.write_bytes(single_request().payload)
     with pytest.raises(ValueError, match="names a single-profile request"):
-        module.CHECKS["k3"]({"metrics": [], "request_digests": [], "pair_requests": [str(single)]})
+        module.CHECKS["k3"](
+            {"metrics": [], "request_digests": [], "pair_requests": [str(single)]}, live_readers()
+        )
     # K1 and K2 read single-profile arms: a pair request is refused by name, with the way to K3
     with pytest.raises(ValueError, match="K1 and K2 read single-profile arms"):
-        module.CHECKS["k2"]({"records": [], "requests": [str(path)]})
+        module.CHECKS["k2"]({"records": [], "requests": [str(path)]}, live_readers())
     with pytest.raises(ValueError, match=r"K3 check is keyed per \(request, cell\) through"):
-        module.CHECKS["k2"]({"records": [], "requests": [str(path)]})
+        module.CHECKS["k2"]({"records": [], "requests": [str(path)]}, live_readers())
 
 
 def test_a_non_text_request_digest_in_a_metrics_file_fails_k3_instead_of_raising(

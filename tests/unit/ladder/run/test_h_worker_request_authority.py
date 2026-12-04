@@ -28,6 +28,7 @@ from entropic_substrate.ladder.run.worker_request import (
     REQUEST_SCHEMA_V2,
     parse_probe_request,
 )
+from reader_helpers import fixed_readers
 
 
 def _reencode(row: dict[str, object]) -> bytes:
@@ -131,7 +132,7 @@ def test_a_smoke_request_with_an_authority_is_refused_at_construction() -> None:
 # FOR-1693: the v3 pair fixtures' digests, frozen inline (there is no separate fixture file). A
 # change to either is a change to the pair wire bytes: re-freeze it only as a ruled event.
 V3_SMOKE_PAIR_DIGEST = (
-    "59cb1ab7fc8d2fee4494a4a87c2d4a8d83343af8b20f8b889597310657e4fd3d"  # pragma: allowlist secret
+    "b8f195d86e603091cb7498cb528a5cf2db4c85ea5f81d1933ae3a98ccd5f5c58"  # pragma: allowlist secret
 )
 V3_PILOT_PAIR_DIGEST = (
     "3831af41aa04287952b4d406d7c43116d8299d6fe5ee37edb15e549c0d48e723"  # pragma: allowlist secret
@@ -142,7 +143,9 @@ def test_the_v3_pair_digests_are_frozen(tmp_path: Path) -> None:
     from tests.unit.ladder.run.test_h_codec_handoff import make_pair
     from tests.unit.ladder.run.test_h_pair_request import pair_request, pilot_pair
 
-    smoke = pair_request(make_pair(tmp_path))
+    # built from a capture written under a FIXED identity: the wire digest below depends on the
+    # payload fields only, never on the bytes of a reader member or on the host's regime
+    smoke = pair_request(make_pair(tmp_path, fixed_readers()))
     assert smoke.digest == V3_SMOKE_PAIR_DIGEST
     assert smoke.manifest["schema"] == "h-probe-worker-request-v3"
     pilot = pilot_pair()

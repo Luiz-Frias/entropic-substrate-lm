@@ -90,7 +90,7 @@ PRINT_ALLOWLIST: frozenset[str] = frozenset(
 CONFORMING_ENTRYPOINTS: frozenset[str] = frozenset(
     {
         "entropic_substrate.composition.entrypoints.cli",
-        "entropic_substrate.ladder.run.worker_command",
+        "entropic_substrate.composition.entrypoints.pod_worker",
         "entropic_substrate.ladder.capture.reader.telemetry",
         # DN-OBS-CONF (operator 2026-10-13; FOR-1645, conductor DN-1645-CONTROLLER-ENTRY = B,
         # 2026-10-16): the four H host ENTRY POINTS join the universe as CONFORMING. The

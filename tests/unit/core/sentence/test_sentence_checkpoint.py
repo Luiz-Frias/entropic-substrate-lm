@@ -8,6 +8,7 @@ import torch
 from tests.unit.core.sentence.test_sentence_model import tiny_model
 from tests.unit.core.sentence.test_sentence_sampling import sampler
 
+from entropic_substrate.composition import reader_root
 from entropic_substrate.core.sentence.codec import CodecSpec
 from entropic_substrate.core.sentence.model import SentencePredictor
 from entropic_substrate.core.sentence.objective import prediction_loss
@@ -21,6 +22,7 @@ from entropic_substrate.ladder.run.training import (
     apply_sentence_step,
     build_sentence_optimizer,
 )
+from reader_helpers import live_readers
 
 RUN_ID = content_identity(("excluded-checkpoint-fixture",))
 LIMIT = 10_000_000
@@ -65,6 +67,7 @@ def test_disk_resume_reproduces_next_training_transaction(tmp_path: Path) -> Non
         step=1,
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     expected_batch, expected_result = step(model, optimizer, source)
     restored = load_checkpoint(
@@ -77,6 +80,7 @@ def test_disk_resume_reproduces_next_training_transaction(tmp_path: Path) -> Non
         phase="prediction",
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert restored.model is not model and restored.optimizer is not optimizer
     assert restored.step == restored.sampler.cursor == 1
@@ -102,6 +106,7 @@ def test_disk_resume_preserves_pending_rollout_and_shadow(tmp_path: Path) -> Non
         run_identity=RUN_ID,
         rollout=state,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     expected = advance_rollout(model, state, source.codec)
     restored = load_checkpoint(
@@ -114,6 +119,7 @@ def test_disk_resume_preserves_pending_rollout_and_shadow(tmp_path: Path) -> Non
         phase="prediction",
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert restored.rollout is not None and not restored.model.training
     actual = advance_rollout(restored.model, restored.rollout, source.codec)
@@ -134,6 +140,7 @@ def test_hash_and_identity_rejections_leave_running_state_unchanged(tmp_path: Pa
         step=0,
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     weights = [p.detach().clone() for p in model.parameters()]
     rng = torch.get_rng_state()
@@ -152,6 +159,7 @@ def test_hash_and_identity_rejections_leave_running_state_unchanged(tmp_path: Pa
                 phase="prediction",
                 run_identity=run,
                 max_bytes=LIMIT,
+                readers=live_readers(),
             )
         torch.testing.assert_close(torch.get_rng_state(), rng, atol=0, rtol=0)
         for p, original in zip(model.parameters(), weights, strict=True):
@@ -171,6 +179,7 @@ def test_save_refuses_uncommitted_cursor_and_occupied_or_small_outputs(tmp_path:
             step=1,
             run_identity=RUN_ID,
             max_bytes=LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -190,6 +199,7 @@ def test_rehashed_incompatible_payload_is_rejected(tmp_path: Path, mutation: str
         step=1,
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     payload = torch.load(tmp_path / "good.pt", weights_only=True)
     if mutation == "precision":
@@ -225,6 +235,7 @@ def test_rehashed_incompatible_payload_is_rejected(tmp_path: Path, mutation: str
             phase="prediction",
             run_identity=RUN_ID,
             max_bytes=LIMIT,
+            readers=live_readers(),
         )
     torch.testing.assert_close(torch.get_rng_state(), before, atol=0, rtol=0)
 
@@ -242,6 +253,7 @@ def test_small_and_occupied_outputs_preserve_existing_artifacts(tmp_path: Path) 
             step=0,
             run_identity=RUN_ID,
             max_bytes=10,
+            readers=live_readers(),
         )
     assert not list(tmp_path.iterdir())
     save_checkpoint(
@@ -254,6 +266,7 @@ def test_small_and_occupied_outputs_preserve_existing_artifacts(tmp_path: Path) 
         step=0,
         run_identity=RUN_ID,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     with pytest.raises(ValueError, match="occupied"):
         save_checkpoint(
@@ -266,6 +279,7 @@ def test_small_and_occupied_outputs_preserve_existing_artifacts(tmp_path: Path) 
             step=0,
             run_identity=RUN_ID,
             max_bytes=LIMIT,
+            readers=live_readers(),
         )
 
 
@@ -283,6 +297,7 @@ def test_checkpoint_requires_the_same_external_measurement_identity(tmp_path: Pa
         run_identity=RUN_ID,
         measurement=measurement,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     with pytest.raises(ValueError, match="measurement"):
         load_checkpoint(
@@ -295,6 +310,7 @@ def test_checkpoint_requires_the_same_external_measurement_identity(tmp_path: Pa
             phase="prediction",
             run_identity=RUN_ID,
             max_bytes=LIMIT,
+            readers=live_readers(),
         )
     restored = load_checkpoint(
         tmp_path,
@@ -307,5 +323,87 @@ def test_checkpoint_requires_the_same_external_measurement_identity(tmp_path: Pa
         run_identity=RUN_ID,
         expected_measurement=measurement,
         max_bytes=LIMIT,
+        readers=live_readers(),
     )
     assert restored.step == 0
+
+
+def _saved_checkpoint(tmp_path: Path) -> tuple[ContentHash, tuple[object, ...]]:
+    model, optimizer, source = setup_run()
+    artifact = save_checkpoint(
+        tmp_path,
+        "step-0.pt",
+        model,
+        optimizer,
+        source,
+        phase="prediction",
+        step=0,
+        run_identity=RUN_ID,
+        max_bytes=LIMIT,
+        readers=live_readers(),
+    )
+    return artifact.content_hash, (model, optimizer, source)
+
+
+def _load(
+    tmp_path: Path, digest: ContentHash, parts: tuple[object, ...], **options: object
+) -> object:
+    model, optimizer, source = parts
+    return load_checkpoint(
+        tmp_path,
+        "step-0.pt",
+        digest,
+        model,  # type: ignore[arg-type]
+        optimizer,  # type: ignore[arg-type]
+        source,  # type: ignore[arg-type]
+        phase="prediction",
+        run_identity=RUN_ID,
+        max_bytes=LIMIT,
+        **options,  # type: ignore[arg-type]
+    )
+
+
+def test_a_checkpoint_written_under_one_identity_is_refused_under_another(tmp_path: Path) -> None:
+    digest, parts = _saved_checkpoint(tmp_path)
+    live = reader_root.measure_regime()
+    other = reader_root.compose_readers(
+        python=live.python, torch=live.torch + "+other", pysbd=live.pysbd
+    )
+    assert other.checkpoint_id != live_readers().checkpoint_id
+    with pytest.raises(ValueError, match="checkpoint version or reader identity is incompatible"):
+        _load(tmp_path, digest, parts, readers=other)
+    # the control: the same bytes under the live identity are admitted
+    assert _load(tmp_path, digest, parts, readers=live_readers()) is not None
+
+
+def test_a_checkpoint_does_not_bind_the_pysbd_string(tmp_path: Path) -> None:
+    digest, parts = _saved_checkpoint(tmp_path)
+    live = reader_root.measure_regime()
+    pysbd_moved = reader_root.compose_readers(
+        python=live.python, torch=live.torch, pysbd=live.pysbd + "+other"
+    )
+    assert pysbd_moved.checkpoint_id == live_readers().checkpoint_id
+    assert _load(tmp_path, digest, parts, readers=pysbd_moved) is not None
+
+
+def test_the_checkpoint_reader_requires_the_identity_and_its_type(tmp_path: Path) -> None:
+    digest, parts = _saved_checkpoint(tmp_path)
+    with pytest.raises(TypeError, match="readers"):
+        _load(tmp_path, digest, parts)
+    for wrong in (live_readers().checkpoint_id, None, live_readers().source_id):
+        with pytest.raises(TypeError, match="readers must be a ReaderIdentity"):
+            _load(tmp_path, digest, parts, readers=wrong)
+    model, optimizer, source = parts
+    with pytest.raises(TypeError, match="readers must be a ReaderIdentity"):
+        save_checkpoint(
+            tmp_path,
+            "step-0b.pt",
+            model,  # type: ignore[arg-type]
+            optimizer,  # type: ignore[arg-type]
+            source,  # type: ignore[arg-type]
+            phase="prediction",
+            step=0,
+            run_identity=RUN_ID,
+            max_bytes=LIMIT,
+            readers=live_readers().checkpoint_id,  # type: ignore[arg-type]
+        )

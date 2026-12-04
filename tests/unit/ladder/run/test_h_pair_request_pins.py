@@ -48,6 +48,7 @@ from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _Ob
 
 import repo_paths
 from entropic_substrate.kernel.lifecycle import ArtifactIdentity, ContentHash
+from reader_helpers import live_readers
 
 
 @pytest.fixture
@@ -182,6 +183,7 @@ def test_a_scientific_receipt_must_name_its_authority_and_a_smoke_receipt_must_n
             max_source_bytes=SOURCE_LIMIT,
             max_artifact_bytes=LIMIT,
             **kwargs,
+            readers=live_readers(),
         )
 
     bound = ReceiptBinding.of(CellScope(BLOCK, PAIR_ID_FIXTURE, "donor"), authority)
@@ -437,7 +439,9 @@ def test_the_disk_derivation_pins_each_cells_steps_failure_record_and_capture_li
     workspace = tmp_path / "honest-copy"
     shutil.copytree(honest.workspace, workspace)
     request, result = honest.request, honest.result
-    assert _admit_pair_result(workspace, request, result, {}, None) == result  # control
+    assert (
+        _admit_pair_result(workspace, request, result, {}, None, readers=live_readers()) == result
+    )  # control
 
     def cell(index: int, **fields: Any) -> dict[str, Any]:
         cells = copy.deepcopy(result["cells"])
@@ -461,7 +465,13 @@ def test_the_disk_derivation_pins_each_cells_steps_failure_record_and_capture_li
         ("diagnostics-are-another-file", cell(0, diagnostics=donor["training"]), lineage),
         ("training-is-an-identical-copy-under-another-name", cell(0, training=copied), lineage),
     ):
-        refused(case, message, lambda f=forged: _admit_pair_result(workspace, request, f, {}, None))
+        refused(
+            case,
+            message,
+            lambda f=forged: _admit_pair_result(
+                workspace, request, f, {}, None, readers=live_readers()
+            ),
+        )
 
     # ---- a scientific gap: the failure record's identity, schema and status
     gap = gapped.result
@@ -469,7 +479,12 @@ def test_the_disk_derivation_pins_each_cells_steps_failure_record_and_capture_li
     root = tmp_path / "gap"
     root.mkdir()
     base_workspace, base_result = with_failure(gapped, root)  # an unchanged copy: the control
-    assert _admit_pair_result(base_workspace, gapped.request, base_result, {}, None) == base_result
+    assert (
+        _admit_pair_result(
+            base_workspace, gapped.request, base_result, {}, None, readers=live_readers()
+        )
+        == base_result
+    )
     for case, changes, message in (
         (
             "failure-of-another-run",
@@ -494,7 +509,7 @@ def test_the_disk_derivation_pins_each_cells_steps_failure_record_and_capture_li
             case,
             message,
             lambda w=forged_workspace, r=forged_result: _admit_pair_result(
-                w, gapped.request, r, {}, None
+                w, gapped.request, r, {}, None, readers=live_readers()
             ),
         )
 
@@ -645,6 +660,7 @@ def test_a_pair_is_handed_cell_sinks_and_a_single_profile_request_is_not(
             workspace,
             max_request_bytes=1_000_000,
             sink=JsonlSink(tmp_path / "one-sink.jsonl"),
+            readers=live_readers(),
         ),
     )
     assert request.prefix in marker.key and not any(workspace.iterdir())  # refused before any work
@@ -664,6 +680,7 @@ def test_a_pair_is_handed_cell_sinks_and_a_single_profile_request_is_not(
             single_workspace,
             max_request_bytes=1_000_000,
             cell_sinks=cast(Any, object()),
+            readers=live_readers(),
         ),
     )
     assert not any(single_workspace.iterdir())
@@ -861,7 +878,14 @@ def test_a_failed_cells_run_is_finished_failed_through_the_pair_observer_end(
     sinks = Sinks()
     workspace = tmp_path / "ws"
     workspace.mkdir()
-    run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000, cell_sinks=sinks)
+    run_object_worker(
+        objects,
+        marker,
+        workspace,
+        max_request_bytes=1_000_000,
+        cell_sinks=sinks,
+        readers=live_readers(),
+    )
     assert sinks.finished == [("donor", "FAILED")]
 
 
@@ -985,7 +1009,9 @@ def test_a_failed_handoff_that_left_a_progress_receipt_is_refused_by_name(
     workspace = tmp_path / "ws"
     workspace.mkdir()
     with pytest.raises(ValueError, match="a failed hand-off left a progress receipt behind"):
-        run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000)
+        run_object_worker(
+            objects, marker, workspace, max_request_bytes=1_000_000, readers=live_readers()
+        )
     assert failure_terminal(objects, request)["status"] == "execution_defect"
 
 

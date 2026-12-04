@@ -53,6 +53,7 @@ from entropic_substrate.composition.entrypoints.h_analysis_cli import (
     cmd_charts_h,
     cmd_eval_h,
 )
+from entropic_substrate.composition.reader_root import load_readers
 from entropic_substrate.core.substrate.fisher import build_fisher_init, save_init
 from entropic_substrate.historical.e_series.field_pretrain import (
     add_field_pretrain_parser,
@@ -63,6 +64,7 @@ from entropic_substrate.historical.e_series.train import (
     resolve_device,
     resolve_results_path,
 )
+from entropic_substrate.kernel.identity.reader_manifest import ReaderIdentity
 from entropic_substrate.kernel.runtime.checkpoint import CheckpointFormatError, normalize_checkpoint
 from entropic_substrate.kernel.runtime.config import (
     EXPERIMENTS,
@@ -520,9 +522,7 @@ def cmd_init_fisher(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    """Handle ``eval``."""
-    if getattr(args, "eval_lane", None) == H_LANE:
-        return cmd_eval_h(args, _emit_h_document)
+    """Handle ``eval`` on the E-series ``--ckpt`` lane; the ``h`` lane is routed in ``main``."""
     if args.ckpt is None:
         # K2: the compensation for --ckpt no longer being argparse-required. Same exit
         # code (2) as argparse's own refusal; only the text and mechanism differ.
@@ -927,10 +927,33 @@ def main(
     from entropic_substrate.composition.wiring.d_ladder_cli import cmd_d_probe
     from entropic_substrate.composition.wiring.d_ladder_probe_cli import cmd_score_gain
 
+    def with_readers(handler: Callable[[argparse.Namespace, ReaderIdentity], int]) -> _Handler:
+        # The one place a process composes the reader identity: here, at the main, when the
+        # chosen command runs. A command that reads no reader-bound artifact never pays for it.
+        def run(namespace: argparse.Namespace) -> int:
+            return handler(namespace, load_readers())
+
+        return run
+
+    eval_reader_bound_command = with_readers(
+        lambda namespace, readers: cmd_eval_h(namespace, _emit_h_document, readers)
+    )
+
+    def eval_command(namespace: argparse.Namespace) -> int:
+        # Only the ``h`` lane reads reader-bound artifacts; the ``--ckpt`` lane never composes.
+        if getattr(namespace, "eval_lane", None) == H_LANE:
+            return eval_reader_bound_command(namespace)
+        return cmd_eval(namespace)
+
+    sentence_command = with_readers(cmd_sentence)
+    capture_command = with_readers(cmd_capture)
+    span_command = with_readers(cmd_span)
+    source_command = with_readers(cmd_source)
+
     handlers: dict[str, _Handler] = {
         "train": cmd_train,
         "init-fisher": cmd_init_fisher,
-        "eval": cmd_eval,
+        "eval": eval_command,
         "capture-results": cmd_capture_results,
         "mlflow-aggregate": cmd_mlflow_aggregate,
         "charts": cmd_charts,
@@ -938,17 +961,17 @@ def main(
         "field-pretrain": cmd_field_pretrain,
         "d-probe": cmd_d_probe,
         "d-score-gain": cmd_score_gain,
-        "h-train-probe": cmd_sentence,
-        "h-inspect-training": cmd_sentence,
-        "h-generate-probe": cmd_sentence,
-        "h-inspect-generation": cmd_sentence,
-        "h-capture-model": cmd_capture,
-        "h-inspect-model": cmd_capture,
-        "h-inspect-custody": cmd_capture,
-        "h-diagnose-spans": cmd_span,
-        "h-inspect-spans": cmd_span,
-        "h-prepare-source": cmd_source,
-        "h-inspect-source": cmd_source,
+        "h-train-probe": sentence_command,
+        "h-inspect-training": sentence_command,
+        "h-generate-probe": sentence_command,
+        "h-inspect-generation": sentence_command,
+        "h-capture-model": capture_command,
+        "h-inspect-model": capture_command,
+        "h-inspect-custody": capture_command,
+        "h-diagnose-spans": span_command,
+        "h-inspect-spans": span_command,
+        "h-prepare-source": source_command,
+        "h-inspect-source": source_command,
     }
     try:
         return handlers[args.command](args)

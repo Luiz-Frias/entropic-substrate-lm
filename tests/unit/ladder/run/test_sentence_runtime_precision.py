@@ -19,6 +19,7 @@ from entropic_substrate.ladder.run import execution as runtime
 from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.runner import run_probe_training
 from entropic_substrate.ladder.run.worker_execution import _runtime
+from reader_helpers import live_readers
 
 
 def test_precision_admission_is_read_only_and_accepts_explicit_disable(
@@ -68,7 +69,12 @@ def test_initialization_refuses_before_rng_change_and_records_failure(
     rng = torch.get_rng_state().clone()
     monkeypatch.setattr(torch, "get_default_dtype", lambda: torch.float64)
     with pytest.raises(ValueError, match="precision"):
-        SentenceExecution(template.profile, template.source_root, max_source_bytes=1_000_000)
+        SentenceExecution(
+            template.profile,
+            template.source_root,
+            max_source_bytes=1_000_000,
+            readers=live_readers(),
+        )
     torch.testing.assert_close(torch.get_rng_state(), rng, atol=0, rtol=0)
     output = tmp_path / "run"
     output.mkdir()
@@ -79,6 +85,7 @@ def test_initialization_refuses_before_rng_change_and_records_failure(
             output,
             max_source_bytes=1_000_000,
             max_artifact_bytes=10_000_000,
+            readers=live_readers(),
         )
     failure = json.loads(next(output.glob("*-failure.json")).read_text())
     assert failure["phase"] == "initialization" and failure["step"] == 0
@@ -172,6 +179,7 @@ def test_training_driver_retains_evaluation_gap_classification(
             output,
             max_source_bytes=1_000_000,
             max_artifact_bytes=10_000_000,
+            readers=live_readers(),
         )
     failure = json.loads(next(output.glob("*-failure.json")).read_text())
     assert failure["status"] == "scientific_gap"

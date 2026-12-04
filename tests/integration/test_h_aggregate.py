@@ -32,6 +32,7 @@ from entropic_substrate.ladder.analyze.h_aggregate import (
 from entropic_substrate.ladder.analyze.h_report import build_h_report
 from entropic_substrate.ladder.capture.reader.telemetry import TelemetryGap
 from entropic_substrate.ladder.run.h_metric_extractor import HTrainingStepExtractor
+from reader_helpers import live_readers
 
 IDENTITY_A = "0" * 63 + "1"
 IDENTITY_B = "0" * 63 + "2"
@@ -1330,6 +1331,7 @@ def test_the_real_worker_emits_the_scientific_stop_the_loader_keys_on(
         objects=objects,
         stdout=StringIO(),
         stderr=StringIO(),
+        readers=live_readers(),
     )
     assert status == 2
     observability = tmp_path / "command-worker.observability"

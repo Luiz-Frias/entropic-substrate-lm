@@ -101,10 +101,18 @@ def collect_span_states(
     # only); without it the corpus is read and replayed here exactly as before.
     expected = ContentHash("sha256", execution.profile.source_digest)
     corpus = (
-        read_prepared_corpus(execution.source_root, expected, max_bytes=execution.max_source_bytes)
+        read_prepared_corpus(
+            execution.source_root,
+            expected,
+            max_bytes=execution.max_source_bytes,
+            readers=execution.readers,
+        )
         if execution.corpora is None
         else execution.corpora.read(
-            execution.source_root, expected, max_bytes=execution.max_source_bytes
+            execution.source_root,
+            expected,
+            max_bytes=execution.max_source_bytes,
+            readers=execution.readers,
         ).corpus
     )
     quotas = [count // len(lags) + int(index < count % len(lags)) for index in range(len(lags))]

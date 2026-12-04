@@ -838,62 +838,151 @@ unit suite under that venv was 1 regime failure plus 2 packet-assembly
 failures that are an instrument artifact (the assembler shells out to
 ``ruff``, absent from PATH when the venv's python is invoked directly; both
 pass with the venv on PATH, as every repo gate runs them).
+
+M2 SLICE 2, 2026-12-02 (FOR-1818, operator rulings D29 and D30): THE REGIME TABLES ARE RETIRED.
+The two per-regime digest tables, their per-regime tests and the unmeasured-regime class left
+this file. What it pins now is the SHAPE the readers bind (families, layers, members, order,
+recorded exclusions) and ONE regime-free manifest digest. The two ids written into artifacts
+still hash their regime strings (Python and torch for a checkpoint, Python and pysbd for a
+source capture); golden vectors in tests/unit/kernel/identity/test_reader_manifest.py pin both
+id functions on fixed inputs and tests/unit/composition/test_reader_root.py pins the regime
+isolation. The retired tables are not deleted silently: their rows were measured digests of the
+old label families, which no artifact can carry any more because a new family never reuses an
+old name (R18).
+
+Membership history, moved here from the comment blocks that sat above the two member tuples in
+ladder/run/checkpoint.py and ladder/capture/capture.py (they named the old labels, so they
+cannot stay in the source tree), verbatim in substance:
+
+The reader identity's LABEL, named once (FOR-1550). It was an inline literal
+inside _reader_identity() below, which left the door
+docs/identity/read-old-table.md freezes after p4 -- label + module-set shape,
+never the digest values (ruling R-PIN) -- with no importable name for its
+label half, so tests/unit/core/observation/test_identity_epoch.py could pin the
+composed digest but not the label that composes it.
+_READER_IDENTITY_LABEL = "h-checkpoint-reader-v2"
+
+Faithful restatement (ruling E-2) of the pre-move member set at their landed
+dotted names: the 45 already-landed sentence_prediction.* leaves (the H
+domain's 18 core.sentence modules, 22 ladder.run modules, 1 ladder.capture
+module, 4 composition CLI modules, 1 core.probe module), this reader's own
+file (ladder.run.checkpoint), the landed package member (core.sentence,
+resolving to its own __init__.py rather than the pre-move bare
+"sentence_prediction" name, per the p4 design-gate package-member
+constraint), and the 4 reader-closure rail modules (kernel.artifacts,
+kernel.lifecycle, core.latent.metric, core.latent.dynamics). 51 members,
+reconciled against tools/mapping.json and docs/identity/read-old-table.md.
+DOOR AMENDMENT 2026-10-27 (operator ruling "Handoff route + amend the door"):
++ ladder.run.admission, the run-class admission port every gate member reads,
+so the policy those members enforce is bound into this identity: 52 members.
+DOOR AMENDMENT (rung B, operator ruling 2026-10-27 "option B"; member set ruled by the
+conductor 2026-10-28 per the plan's door D6): + ladder.run.run_authority, the sealed run
+authority the port verifies and whose manifest is part of every scientific worker request:
+53 members. Regime rows re-pinned in tests/unit/core/observation/test_identity_epoch.py
+(DG-A commit).
+DOOR AMENDMENT 2026-10-31 (FOR-1692, h1-l4a, door D6): + ladder.run.codec_handoff, the member
+that materializes a pair recipient from its donor's warm-up-final seal and verifies the pair;
+the seal walk this identity binds now admits its hand-off seal as a chain root: 54 members.
+The label and the checkpoint payload are unchanged; the bytes of members seals, runner,
+trace_capture and checkpoint move too. Regime rows re-pinned by the DG-A commit.
+
+Source family (7, unchanged): core.sentence, core.sentence.records, core.sentence.segmentation,
+core.sentence.corpus, ladder.capture.capture, kernel.artifacts, kernel.lifecycle; the package
+member resolves to core.sentence (its own __init__.py) per the p4 design-gate package-member
+constraint.
+
+M2 SLICE 2 D32 REVIEW (membership change, operator reviews before the door commit): three modules
+a checkpoint member imports directly were ruled members because a rule or value in their own
+bytes decides an artifact the reader writes or admits: core.probe.predictive_probe,
+core.probe.predictive_score_gain and ladder.capture.custody.fineweb. The checkpoint family is
+therefore 57; the source family stays 7.
 """
 
 from __future__ import annotations
 
 import json
-import platform
 import sys
-from importlib import metadata
-
-import pytest
-import torch
 
 import repo_paths
+from entropic_substrate.composition import reader_root
 from entropic_substrate.core.observation.byte_codec import ByteObservationCodec
 from entropic_substrate.core.observation.permuted_byte_codec import PermutedByteObservationCodec
+from entropic_substrate.kernel.identity import reader_manifest as rm
 from entropic_substrate.kernel.runtime.checkpoint import _TAU_ERAS, CHECKPOINT_FORMAT_VERSION
-from entropic_substrate.ladder.capture.capture import (
-    _READER_MODULES as _SOURCE_READER_MODULES,
-)
-from entropic_substrate.ladder.capture.capture import (
-    _reader_identity as _source_reader_identity,
-)
-from entropic_substrate.ladder.run.checkpoint import (
-    _READER_IDENTITY_LABEL as _CHECKPOINT_READER_IDENTITY_LABEL,
-)
-from entropic_substrate.ladder.run.checkpoint import (
-    _READER_MODULES as _CHECKPOINT_READER_MODULES,
-)
-from entropic_substrate.ladder.run.checkpoint import (
-    _reader_identity as _checkpoint_reader_identity,
-)
 
 # ---------------------------------------------------------------------------
 # Source-derived components (regime-free): frozen at p0, byte-exact -- except
 # the D1 closure count/digest below, re-pinned at p1 (see module docstring).
 # ---------------------------------------------------------------------------
 
-_FROZEN_SOURCE_READER_MODULES = (
+# The reader-identity door (operator rulings D29 and D30, 2026-12-02): the declared SHAPE of
+# what each reader binds. Literals, never derived from the manifests they check. The checkpoint
+# family is the 54 names at the M2 slice-1 tip plus the three modules the D32 import review
+# ruled members; the source family is the 7. Both lists are in composed order: layers
+# composition, core, kernel, ladder, rows ascending by dotted name.
+_FROZEN_CHECKPOINT_MEMBERS = (
+    "composition.capture_cli",
+    "composition.cli",
+    "composition.source_cli",
+    "composition.span_cli",
+    "core.latent.dynamics",
+    "core.latent.metric",
+    "core.probe.predictive_probe",
+    "core.probe.predictive_score_gain",
+    "core.probe.score_gain",
     "core.sentence",
-    "core.sentence.records",
-    "core.sentence.segmentation",
+    "core.sentence.boundary",
+    "core.sentence.codec",
+    "core.sentence.consumer",
     "core.sentence.corpus",
-    "ladder.capture.capture",
+    "core.sentence.head",
+    "core.sentence.law",
+    "core.sentence.model",
+    "core.sentence.numerics",
+    "core.sentence.objective",
+    "core.sentence.profile",
+    "core.sentence.records",
+    "core.sentence.recovery_state",
+    "core.sentence.rollout",
+    "core.sentence.runtime_precision",
+    "core.sentence.sampling",
+    "core.sentence.scoring",
+    "core.sentence.segmentation",
+    "core.sentence.spine",
     "kernel.artifacts",
     "kernel.lifecycle",
+    "ladder.capture.capture",
+    "ladder.capture.custody.fineweb",
+    "ladder.run.admission",
+    "ladder.run.checkpoint",
+    "ladder.run.codec_handoff",
+    "ladder.run.evaluation_records",
+    "ladder.run.execution",
+    "ladder.run.generation",
+    "ladder.run.journal",
+    "ladder.run.mechanism_evidence",
+    "ladder.run.native_verification",
+    "ladder.run.object_worker",
+    "ladder.run.run_authority",
+    "ladder.run.runner",
+    "ladder.run.seals",
+    "ladder.run.span_diagnostics",
+    "ladder.run.span_probe",
+    "ladder.run.span_probe_artifacts",
+    "ladder.run.span_states",
+    "ladder.run.trace_capture",
+    "ladder.run.training",
+    "ladder.run.worker_command",
+    "ladder.run.worker_completion",
+    "ladder.run.worker_execution",
+    "ladder.run.worker_request",
+    "ladder.run.worker_snapshot",
+    "ladder.run.worker_transport",
 )
 
-# FOR-1550: the h-checkpoint-reader-v2 DOOR itself -- label + module-set shape,
-# the two things docs/identity/read-old-table.md freezes after p4 (ruling R-PIN:
-# "frozen_after freezes label + shape, not digest values"). Until this phase the
-# checkpoint reader's label lived only as an inline literal inside
-# _reader_identity() and its 51-member tuple had no frozen counterpart here, so
-# the source reader's shape was pinned and the checkpoint reader's was not.
-_FROZEN_CHECKPOINT_READER_IDENTITY_LABEL = "h-checkpoint-reader-v2"
-
-_FROZEN_CHECKPOINT_READER_MODULES = (
+# The 54 checkpoint members at the parent tip (D29: membership unchanged unless the D32 table
+# rules a non-member in), in the order the old tuple carried them.
+_FROZEN_PARENT_TIP_MEMBERS = (
     "composition.capture_cli",
     "composition.cli",
     "composition.source_cli",
@@ -950,6 +1039,59 @@ _FROZEN_CHECKPOINT_READER_MODULES = (
     "ladder.run.worker_transport",
 )
 
+_FROZEN_SOURCE_MEMBERS = (
+    "core.sentence",
+    "core.sentence.corpus",
+    "core.sentence.records",
+    "core.sentence.segmentation",
+    "kernel.artifacts",
+    "kernel.lifecycle",
+    "ladder.capture.capture",
+)
+
+_FROZEN_LAYER_ORDER = ("composition", "core", "kernel", "ladder")
+_FROZEN_LAYER_MEMBER_COUNTS = {"composition": 4, "core": 24, "kernel": 2, "ladder": 27}
+
+# The D32 review's recorded exclusions: dotted name and reason category. The reasons live in
+# the manifests; the categories are the part a reviewer rules on.
+_FROZEN_EXCLUSIONS = (
+    ("kernel.identity.reader_manifest", "port"),
+    ("kernel.runtime.logging", "logging"),
+    ("kernel.runtime.paths", "host-side value off the read path"),
+    ("ladder.capture.adapters.composite", "tracking mirror"),
+    ("ladder.capture.ports.metric_sink", "port"),
+    ("ladder.capture.ports.run_descriptor", "tracking mirror"),
+    ("ladder.capture.reader.sinks", "tracking mirror"),
+    ("ladder.capture.resource.resource_meter_models", "names-only vocabulary"),
+    ("ladder.capture.resource.resource_meter_runtime", "host-side value off the read path"),
+    ("ladder.register.h_preservation", "names-only vocabulary"),
+    ("ladder.run.campaign.d1_operator_values", "host-side value off the read path"),
+    ("ladder.run.h_metric_extractor", "tracking mirror"),
+    ("ladder.run.pair_run_tags", "names-only vocabulary"),
+    ("ladder.run.transport.d1_dvc_remote_config", "transport of digest-addressed bytes"),
+    ("ladder.run.transport.d1_trainer_mailbox_contracts", "transport of digest-addressed bytes"),
+    ("ladder.run.transport.d1_trainer_object_transport", "port"),
+    ("ladder.run.transport.d1_trainer_s3_object_adapter", "transport of digest-addressed bytes"),
+    ("ladder.run.worker.d1_predecessor_loader", "transport of digest-addressed bytes"),
+    ("ladder.run.worker.hardware", "host-side value off the read path"),
+    ("ladder.run.worker_log_events", "logging"),
+)
+
+# The D32 members that CHANGE what the checkpoint reader binds (operator reviews before the door
+# commit): each is imported only by checkpoint-only members.
+_D32_ADDED_MEMBERS = (
+    "core.probe.predictive_probe",
+    "core.probe.predictive_score_gain",
+    "ladder.capture.custody.fineweb",
+)
+
+# The ONE pin of this door: the regime-free digest of the declared shape and every member's
+# bytes. A lane never edits it: a change that moves it is handed to the conductor, who recomputes
+# the value with ``tools/regime_rows.py`` and an encoder written apart from the shipped one.
+_PINNED_MANIFEST_DIGEST = (
+    "dc4cc42255ea67c13de867ec28bc27a41ec49ffbd5f6c823a9005669bd9f6a76"  # pragma: allowlist secret
+)
+
 _FROZEN_CHECKPOINT_FORMAT_VERSION = 1
 _FROZEN_TAU_ERAS = ("softplus", "temperature")
 
@@ -965,67 +1107,9 @@ _FROZEN_PERMUTED_BYTE_CODEC_CONSTRUCTION_DIGEST = (
     "b1b23d918cb4b13b763a7b8243508972d9a905a36e21810407b35fba02de58f5"
 )
 
-# ---------------------------------------------------------------------------
-# Regime table: composed digest per (measured environment inputs) -> digest.
-# Each row names EXACTLY the inputs that identity hashes (measured, not the
-# same key for both readers -- see ruling above).
-# ---------------------------------------------------------------------------
-
-_CHECKPOINT_REGIME_TABLE: dict[tuple[str, str], str] = {
-    (
-        "3.12.13",
-        "2.13.0",
-    ): "ba7d139dc3ae206ee79f654d143d83741752b417c6e06025a09b1d85e912c290",  # pragma: allowlist secret
-    (
-        "3.12.14",
-        "2.13.0+cpu",
-    ): "20216135723ac9b8682f164d05c7116b2ade70030872b03750f713682b45e01e",  # pragma: allowlist secret
-    (
-        "3.12.15",
-        "2.13.0",
-    ): "258ec53bb9c9ee76064094761fa70071d8e58d83dbd45ef23a85fd3df1b486e7",  # pragma: allowlist secret
-    (
-        "3.12.15",
-        "2.13.0+cpu",
-    ): "f0bfdafdec2c6240006aed65ab979e7fe1d34e9d603a75a3387869acdc597cf3",  # pragma: allowlist secret
-    # MEASURED 2026-10-27: the floating `uv python install 3.12` in ci.yaml resolved CPython
-    # 3.12.16 on the runners after the Actions budget was restored (runs 40519114224,
-    # 40538710441, 40540752238), the third drift of this kind; ci.yaml now pins 3.12.15 to
-    # match mise, and this row keeps the 3.12.16 regime real for anyone running that patch.
-    # Computed with tools/regime_rows.py --python 3.12.16 --torch 2.13.0+cpu --pysbd 0.3.4,
-    # whose control reproduced the two 3.12.15 rows above exactly.
-    (
-        "3.12.16",
-        "2.13.0+cpu",
-    ): "4b3376e2ffedc565b80cacf59d21294f7a14ec823772e36622501083cf049fa0",  # pragma: allowlist secret
-}
-
-_SOURCE_REGIME_TABLE: dict[tuple[str, str], str] = {
-    (
-        "3.12.13",
-        "0.3.4",
-    ): "26e69cb31a74ec62cb2eab0c575c3c57e612511cf61b84e322f050fa96794c89",  # pragma: allowlist secret
-    (
-        "3.12.14",
-        "0.3.4",
-    ): "68f002a0e044724c0c102f06cad398bdaf5d36246d56ed1dcee7d7351a76f6b5",  # pragma: allowlist secret
-    (
-        "3.12.15",
-        "0.3.4",
-    ): "2e140f6e277307d61a1c02a1a4563e85c49dae51e6731a69ce6fd03b304a5af5",  # pragma: allowlist secret
-    # MEASURED 2026-10-27: companion of the 3.12.16 checkpoint row above, same instrument run.
-    (
-        "3.12.16",
-        "0.3.4",
-    ): "7b3ffeb3f83dadab93f6b2f87ee308f918fe5f914da3d7924129b2e4d120902f",  # pragma: allowlist secret
-}
-
 
 class TestSourceDerivedComponentsFrozenAtP0:
     """These assertions carry no regime key -- they are pure source facts."""
-
-    def test_source_reader_module_tuple_is_frozen(self) -> None:
-        assert _SOURCE_READER_MODULES == _FROZEN_SOURCE_READER_MODULES
 
     def test_checkpoint_format_version_is_frozen(self) -> None:
         assert CHECKPOINT_FORMAT_VERSION == _FROZEN_CHECKPOINT_FORMAT_VERSION
@@ -1045,68 +1129,82 @@ class TestSourceDerivedComponentsFrozenAtP0:
         assert codec.construction_digest == _FROZEN_PERMUTED_BYTE_CODEC_CONSTRUCTION_DIGEST
 
 
-class TestComposedDigestsPerMeasuredRegime:
-    """The composed H digests key on DIFFERENT regime inputs (measured):
-    checkpoint reader keys on (python, torch); source reader keys on
-    (python, pysbd). Neither shares a key with the other."""
-
-    def test_checkpoint_reader_label_and_module_set_are_frozen(self) -> None:
-        """Carries NO regime key, deliberately, and sits next to the digest row
-        it governs (FOR-1550): the door frozen after p4 is the LABEL and the
-        module-set SHAPE, while the composed digest below re-measures on every
-        phase that edits a member's bytes (ruling R-PIN). Pinning the two here
-        is what makes a silent label bump or a dropped/added member a named
-        failure instead of a digest mismatch indistinguishable from an
-        ordinary byte move."""
-        assert _CHECKPOINT_READER_IDENTITY_LABEL == _FROZEN_CHECKPOINT_READER_IDENTITY_LABEL
-        assert _CHECKPOINT_READER_MODULES == _FROZEN_CHECKPOINT_READER_MODULES
-
-    def test_checkpoint_reader_digest_matches_measured_regime_row(self) -> None:
-        regime = (platform.python_version(), str(torch.__version__))
-        expected = _CHECKPOINT_REGIME_TABLE.get(regime)
-        if expected is None:
-            pytest.fail(
-                f"h-checkpoint-reader-v2 has no fixture row for regime {regime!r}. "
-                "Add the row: measure _reader_identity() under this exact "
-                "(python_version, torch.__version__) pair and pin it in "
-                "_CHECKPOINT_REGIME_TABLE -- do not skip this test."
-            )
-        assert _checkpoint_reader_identity() == expected
-
-    def test_source_reader_digest_matches_measured_regime_row(self) -> None:
-        regime = (platform.python_version(), metadata.version("pysbd"))
-        expected = _SOURCE_REGIME_TABLE.get(regime)
-        if expected is None:
-            pytest.fail(
-                f"h-source-reader-v3 has no fixture row for regime {regime!r}. "
-                "Add the row: measure _reader_identity() under this exact "
-                "(python_version, pysbd version) pair and pin it in "
-                "_SOURCE_REGIME_TABLE -- do not skip this test."
-            )
-        assert _source_reader_identity() == expected
+def _families(name: str) -> tuple[str, ...]:
+    for manifest in reader_root.MANIFESTS:
+        for row, dotted in zip(manifest.members, manifest.member_names, strict=True):
+            if dotted == name:
+                return row.families
+    raise AssertionError(name)
 
 
-class TestUnmeasuredRegimeFailsLoudNeverSkips:
-    """Isolated from the frozen assertions above (house rule: an unmeasured
-    regime's failure must never mask or block the source-derived pins)."""
+class TestReaderIdentityDoorShape:
+    """The shape the door freezes: families, layers, members and their order."""
 
-    def test_checkpoint_regime_absent_from_table_raises_named_failure(self) -> None:
-        bogus_regime = ("9.9.9", "0.0.0-does-not-exist")
-        assert bogus_regime not in _CHECKPOINT_REGIME_TABLE
-        with pytest.raises(AssertionError):
-            expected = _CHECKPOINT_REGIME_TABLE.get(bogus_regime)
-            assert expected is not None, (
-                f"h-checkpoint-reader-v2 has no fixture row for regime {bogus_regime!r}"
+    def test_the_composed_layer_order_is_frozen(self) -> None:
+        assert reader_root.LAYER_ORDER == _FROZEN_LAYER_ORDER
+
+    def test_the_checkpoint_family_is_the_frozen_members_in_composed_order(self) -> None:
+        composed = tuple(
+            name
+            for manifest in reader_root.MANIFESTS
+            for row, name in zip(manifest.members, manifest.member_names, strict=True)
+            if rm.CHECKPOINT_FAMILY in row.families
+        )
+        assert composed == _FROZEN_CHECKPOINT_MEMBERS
+        assert len(composed) == 57
+        assert composed == tuple(sorted(composed))
+
+    def test_the_source_family_is_the_frozen_seven_in_composed_order(self) -> None:
+        composed = tuple(
+            name
+            for manifest in reader_root.MANIFESTS
+            for row, name in zip(manifest.members, manifest.member_names, strict=True)
+            if rm.SOURCE_FAMILY in row.families
+        )
+        assert composed == _FROZEN_SOURCE_MEMBERS
+        assert len(composed) == 7
+
+    def test_every_member_belongs_to_the_checkpoint_family(self) -> None:
+        assert all(rm.CHECKPOINT_FAMILY in _families(name) for name in _FROZEN_CHECKPOINT_MEMBERS)
+
+    def test_each_layer_declares_only_its_own_members_in_the_frozen_counts(self) -> None:
+        counts = {m.layer: len(m.members) for m in reader_root.MANIFESTS}
+        assert counts == _FROZEN_LAYER_MEMBER_COUNTS
+        for manifest in reader_root.MANIFESTS:
+            assert all(
+                name.startswith(f"{manifest.layer}.")
+                for name in (*manifest.member_names, *manifest.exclusion_names)
             )
 
-    def test_source_regime_absent_from_table_raises_named_failure(self) -> None:
-        bogus_regime = ("9.9.9", "0.0.0-does-not-exist")
-        assert bogus_regime not in _SOURCE_REGIME_TABLE
-        with pytest.raises(AssertionError):
-            expected = _SOURCE_REGIME_TABLE.get(bogus_regime)
-            assert expected is not None, (
-                f"h-source-reader-v3 has no fixture row for regime {bogus_regime!r}"
-            )
+    def test_the_d32_added_members_are_the_only_growth_over_the_parent_tip(self) -> None:
+        grown = set(_FROZEN_CHECKPOINT_MEMBERS) - set(_FROZEN_PARENT_TIP_MEMBERS)
+        assert grown == set(_D32_ADDED_MEMBERS)
+        assert set(_FROZEN_PARENT_TIP_MEMBERS) <= set(_FROZEN_CHECKPOINT_MEMBERS)
+        assert len(_FROZEN_PARENT_TIP_MEMBERS) == 54
+
+    def test_the_recorded_exclusions_are_the_frozen_rows_with_their_categories(self) -> None:
+        recorded = tuple(
+            (name, row.category)
+            for manifest in reader_root.MANIFESTS
+            for row, name in zip(manifest.exclusions, manifest.exclusion_names, strict=True)
+        )
+        assert recorded == _FROZEN_EXCLUSIONS
+        assert len(recorded) == 20
+        assert not {name for name, _ in recorded} & set(_FROZEN_CHECKPOINT_MEMBERS)
+
+    def test_no_manifest_module_and_not_the_value_module_is_a_member(self) -> None:
+        # Read the LIVE manifests: a frozen literal cannot fail when a manifest changes.
+        members = {name for manifest in reader_root.MANIFESTS for name in manifest.member_names}
+        for layer in _FROZEN_LAYER_ORDER:
+            assert f"{layer}.reader_members" not in members
+        assert "kernel.identity.reader_manifest" not in members
+        assert "composition.reader_root" not in members
+
+    def test_the_manifest_digest_is_pinned(self) -> None:
+        live = reader_root.load_readers().manifest_digest
+        assert live == _PINNED_MANIFEST_DIGEST, (
+            "the regime-free manifest digest moved; a member edit re-pins this one value"
+        )
 
 
 # ---------------------------------------------------------------------------

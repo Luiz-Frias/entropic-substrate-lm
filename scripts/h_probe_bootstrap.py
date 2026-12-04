@@ -22,7 +22,10 @@ from pathlib import Path, PurePosixPath
 # else below is derived from it; `hardware.SOURCE_PREFIXES` in the package is pinned to its
 # prefixes by tests/unit/ladder/run/worker/test_source_attestation.py.
 SOURCE_ATTESTATION: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("src/entropic_substrate", ("src/entropic_substrate/ladder/run/worker_command.py",)),
+    (
+        "src/entropic_substrate",
+        ("src/entropic_substrate/composition/entrypoints/pod_worker.py",),
+    ),
     ("configs", ()),
     ("scripts", ()),
     ("pyproject.toml", ("pyproject.toml",)),

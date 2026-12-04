@@ -703,8 +703,11 @@ class TestEvalH:
     ) -> None:
         received: list[argparse.Namespace] = []
 
-        def fake_sentence(args: argparse.Namespace) -> int:
+        handed: list[object] = []
+
+        def fake_sentence(args: argparse.Namespace, readers: object) -> int:
             received.append(args)
+            handed.append(readers)
             print(json.dumps({"status": "complete", "scientific_authority": "none"}))
             return 0
 
@@ -730,12 +733,14 @@ class TestEvalH:
         assert received[0].command == "h-inspect-training"
         assert received[0].root == tmp_path
         assert received[0].manifest == "inspect.json"
+        # the identity composed at the main rides down to the delegate it inspects through
+        assert [type(item).__name__ for item in handed] == ["ReaderIdentity"]
 
     def test_a_refusing_delegate_makes_the_command_exit_with_its_code(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        def refusing(args: argparse.Namespace) -> int:
-            del args
+        def refusing(args: argparse.Namespace, readers: object) -> int:
+            del args, readers
             print(json.dumps({"status": "invalid_request"}))
             return 2
 

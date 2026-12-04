@@ -43,6 +43,7 @@ from entropic_substrate.ladder.run.worker_request import (
     pair_identity,
     parse_probe_request,
 )
+from reader_helpers import live_readers
 
 BLOCK = "b" * 64
 LIMITS = TransferLimits(10_000_000, 400_000_000, 500)
@@ -119,6 +120,7 @@ def run_command(
         objects=objects,
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     return status, error.getvalue(), workspace, tmp_path / f"{name}.observability"
 
@@ -441,6 +443,7 @@ def trained_cell(pair: Pair, subject: Any, root: Path, scope: Any = None, **opti
         max_artifact_bytes=LIMIT,
         scope=scope,
         **options,
+        readers=live_readers(),
     )
 
 
@@ -457,6 +460,7 @@ def read_receipt(
         max_source_bytes=SOURCE_LIMIT,
         max_artifact_bytes=LIMIT,
         **kw,
+        readers=live_readers(),
     )
 
 
@@ -911,7 +915,14 @@ def test_a_handoff_failure_is_the_recipients_reader_refusal_and_leaves_no_recipi
     workspace.mkdir()
     sinks = RemovingSinks(tmp_path / "obs", workspace)
     with pytest.raises(ValueError):
-        run_object_worker(objects, marker, workspace, max_request_bytes=1_000_000, cell_sinks=sinks)
+        run_object_worker(
+            objects,
+            marker,
+            workspace,
+            max_request_bytes=1_000_000,
+            cell_sinks=sinks,
+            readers=live_readers(),
+        )
     assert sinks.begun == ["donor"]  # the recipient has no sink, no MLflow run, no metrics, no log
     assert sinks.finished == [("donor", "FINISHED")]
     assert not (tmp_path / "obs" / "recipient").exists()
@@ -1254,7 +1265,9 @@ def test_a_single_profile_request_still_produces_v1_bytes_and_refuses_a_result_v
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    terminal = run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    terminal = run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     result = json.loads((worker / "worker/result.json").read_text())
     assert result["schema"] == "h-probe-worker-result-v1"
     assert set(result) == {
@@ -1272,7 +1285,9 @@ def test_a_single_profile_request_still_produces_v1_bytes_and_refuses_a_result_v
     with pytest.raises(
         ValueError, match=r"h-probe-worker-result-v2.*admits h-probe-worker-result-v1"
     ):
-        _admit_result(worker, request, result | {"schema": "h-probe-worker-result-v2"})
+        _admit_result(
+            worker, request, result | {"schema": "h-probe-worker-result-v2"}, readers=live_readers()
+        )
     assert terminal.key.endswith("/complete.json")
 
 
@@ -1465,6 +1480,7 @@ def test_a_pair_is_published_by_the_verb_and_a_local_pair_is_still_no_launch(
         objects=store,
         stdout=output,
         stderr=error,
+        readers=live_readers(),
     )
     # RETRACTED 2026-11-02 (FOR-1694): this pinned "refused by name at the publish verb" (stage
     # request_publish, exit 2). The verb publishes a pair now: the request marker and its inputs
@@ -1548,8 +1564,8 @@ def test_the_memo_replays_a_corpus_once_per_digest_and_serves_the_proof_to_every
         lambda root, expected, **kw: reads.append(root) or real(root, expected, **kw),
     )
     memo = seals.CorpusMemo()
-    first = memo.read(source, digest, max_bytes=SOURCE_LIMIT)
-    second = memo.read(source, digest, max_bytes=SOURCE_LIMIT)
+    first = memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
+    second = memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
     assert type(first) is VerifiedCorpus and first is second
     assert (len(reads), memo.read_replays, memo.proof_replays, memo.hits) == (1, 1, 1, 1)
     # a sampler handed the proof replays nothing; one handed the bare corpus still does
@@ -1573,22 +1589,28 @@ def test_a_memo_hit_keeps_every_per_call_predicate_and_the_memo_serves_exactly_o
 
     source, digest = corpus_world(tmp_path)
     memo = CorpusMemo()
-    memo.read(source, digest, max_bytes=SOURCE_LIMIT)
+    memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
     with pytest.raises(ValueError, match="expected SHA-256 digest"):
-        memo.read(source, ContentHash("md5", "0" * 32), max_bytes=SOURCE_LIMIT)
+        memo.read(
+            source, ContentHash("md5", "0" * 32), max_bytes=SOURCE_LIMIT, readers=live_readers()
+        )
     for bad in (0, -1, True, 1.5):
         with pytest.raises(ValueError, match="positive byte limit"):
-            memo.read(source, digest, max_bytes=bad)  # type: ignore[arg-type]
+            memo.read(source, digest, max_bytes=bad, readers=live_readers())  # type: ignore[arg-type]
     with pytest.raises(D1ArtifactSnapshotError, match="exceeds its byte limit"):
-        memo.read(source, digest, max_bytes=10)  # a hit enforces the SAME limit the miss path does
+        memo.read(
+            source, digest, max_bytes=10, readers=live_readers()
+        )  # a hit enforces the SAME limit the miss path does
     other = tmp_path / "elsewhere"
     other.mkdir()
     with pytest.raises(ValueError, match="exactly one source root"):
-        memo.read(other, digest, max_bytes=SOURCE_LIMIT)
+        memo.read(other, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
     # a fresh memo (a fresh process) has nothing and still verifies against the file
     fresh = CorpusMemo()
     with pytest.raises(ValueError, match="does not match expected artifact"):
-        fresh.read(source, ContentHash("sha256", "0" * 64), max_bytes=SOURCE_LIMIT)
+        fresh.read(
+            source, ContentHash("sha256", "0" * 64), max_bytes=SOURCE_LIMIT, readers=live_readers()
+        )
     assert (fresh.read_replays, fresh.hits) == (0, 0)
 
 
@@ -1602,7 +1624,7 @@ def test_the_memo_is_keyed_by_the_prepared_digest_never_by_the_path(tmp_path: Pa
 
     source, digest = corpus_world(tmp_path)
     memo = CorpusMemo()
-    original = memo.read(source, digest, max_bytes=SOURCE_LIMIT)
+    original = memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
     base = corpus()
     smaller = prepare_documents(
         base.candidates[:20],
@@ -1613,12 +1635,17 @@ def test_the_memo_is_keyed_by_the_prepared_digest_never_by_the_path(tmp_path: Pa
         ),
     )
     (source / "prepared-corpus.json").unlink()
-    rewritten = write_prepared_corpus(source, smaller, max_bytes=SOURCE_LIMIT)
+    rewritten = write_prepared_corpus(
+        source, smaller, max_bytes=SOURCE_LIMIT, readers=live_readers()
+    )
     assert rewritten.content_hash.digest != digest.digest
-    other = memo.read(source, rewritten.content_hash, max_bytes=SOURCE_LIMIT)
+    other = memo.read(
+        source, rewritten.content_hash, max_bytes=SOURCE_LIMIT, readers=live_readers()
+    )
     assert other.corpus == smaller and other.corpus != original.corpus
     assert (
-        memo.read(source, digest, max_bytes=SOURCE_LIMIT).corpus == original.corpus
+        memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers()).corpus
+        == original.corpus
     )  # still keyed
 
 
@@ -1702,6 +1729,7 @@ def test_one_worker_run_replays_each_source_root_once_and_no_sampler_replays(
         inputs / "source",
         ContentHash("sha256", request.profile.source_digest),
         max_bytes=10_000_000,
+        readers=live_readers(),
     )
     assert roots == [("journal", "worker/source")]  # the control: the counter IS wired
     roots.clear()
@@ -1709,7 +1737,7 @@ def test_one_worker_run_replays_each_source_root_once_and_no_sampler_replays(
     marker = publish_probe_request(objects, request, inputs)
     worker = tmp_path / "object-worker"
     worker.mkdir()
-    run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    run_object_worker(objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers())
     by_root = {r: sum(1 for _, x in roots if x == r) for r in {x for _, x in roots}}
     assert by_root == {"object-worker/source": 1, "capture/source": 1}, roots
     assert replays == []
@@ -1908,13 +1936,16 @@ def test_a_forged_excluded_reason_passes_the_structure_check_and_the_derivation_
     assert code == 0, error
     result = json.loads((workspace / "worker/result.json").read_text())
     assert result["verdict"]["reason"] == "missing_endpoint"
-    assert _admit_pair_result(workspace, request, result, {}, None)["verdict"] == result["verdict"]
+    assert (
+        _admit_pair_result(workspace, request, result, {}, None, readers=live_readers())["verdict"]
+        == result["verdict"]
+    )
     # the reason is swapped for a member the structure admits (same cell, same outcome) and the
     # evidence does not derive: only the derivation layer can refuse it
     forged = result | {"verdict": result["verdict"] | {"reason": "nonfinite_endpoint"}}
     assert parse_pair_result(forged, request)["status"] == "pair_excluded"
     with pytest.raises(ValueError, match="verdict differs from the verdict its cells derive"):
-        _admit_pair_result(workspace, request, forged, {}, None)
+        _admit_pair_result(workspace, request, forged, {}, None, readers=live_readers())
 
 
 # ============================================ execution-defect stop evidence, pinned per source
@@ -2446,3 +2477,44 @@ def test_every_for_1718_residual_names_a_disposition_whose_pin_exists() -> None:
             assert f"def {name}(" in cited.read_text(encoding="utf-8"), name
     own = re.findall(r"by (test_[a-z0-9_]+)", FOR_1718["READER_REFUSAL dead write"])
     assert own and all(f"def {n}(" in Path(__file__).read_text() for n in own)
+
+
+def test_a_corpus_memo_binds_one_reader_identity_and_serves_no_hit_to_another(
+    tmp_path: Path,
+) -> None:
+    from entropic_substrate.composition import reader_root
+    from entropic_substrate.ladder.run import seals
+
+    source, digest = corpus_world(tmp_path)
+    memo = seals.CorpusMemo()
+    live = reader_root.measure_regime()
+    other = reader_root.compose_readers(
+        python=live.python, torch=live.torch, pysbd=live.pysbd + "+other"
+    )
+    admitted = memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers())
+    # a hit never skips the identity check: the entry was admitted under another identity
+    with pytest.raises(ValueError, match="a corpus memo serves exactly one reader identity"):
+        memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=other)
+    assert memo.hits == 0
+    # the control: the same identity is served the remembered proof
+    assert memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=live_readers()) is admitted
+    assert memo.hits == 1
+    with pytest.raises(TypeError, match="readers must be a ReaderIdentity"):
+        memo.read(source, digest, max_bytes=SOURCE_LIMIT, readers=None)  # type: ignore[arg-type]
+
+
+def test_a_seal_memo_binds_one_reader_identity() -> None:
+    from entropic_substrate.composition import reader_root
+    from entropic_substrate.ladder.run import seals
+
+    live = reader_root.measure_regime()
+    other = reader_root.compose_readers(
+        python=live.python, torch=live.torch + "+other", pysbd=live.pysbd
+    )
+    memo = seals.SealMemo()
+    memo.bind(live_readers())
+    memo.bind(live_readers())  # binding the same identity again is idempotent
+    with pytest.raises(ValueError, match="a seal memo serves exactly one reader identity"):
+        memo.bind(other)
+    with pytest.raises(TypeError, match="readers must be a ReaderIdentity"):
+        memo.bind("an id")  # type: ignore[arg-type]

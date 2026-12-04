@@ -21,6 +21,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from entropic_substrate.kernel.identity.reader_manifest import (
+    ReaderIdentity,
+)
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.capture.reader.sinks import MLFLOW_TRACKING_ENV
 from entropic_substrate.ladder.capture.reader.telemetry import EXIT_TELEMETRY_GAP, TelemetryGap
@@ -240,7 +243,9 @@ def cmd_charts_h(args: argparse.Namespace, emit: HEmit) -> int:
     return 0
 
 
-def _h_receipt_verdict(root: Path, manifest: str) -> tuple[dict[str, Any], int]:
+def _h_receipt_verdict(
+    root: Path, manifest: str, readers: ReaderIdentity
+) -> tuple[dict[str, Any], int]:
     """Delegate to the unedited ``h-inspect-training`` handler and capture its one JSON line."""
     import contextlib
     import io
@@ -250,7 +255,7 @@ def _h_receipt_verdict(root: Path, manifest: str) -> tuple[dict[str, Any], int]:
     captured = io.StringIO()
     delegate_args = argparse.Namespace(command="h-inspect-training", root=root, manifest=manifest)
     with contextlib.redirect_stdout(captured):
-        code = cmd_sentence(delegate_args)
+        code = cmd_sentence(delegate_args, readers)
     verdict = json.loads(captured.getvalue())
     if not isinstance(verdict, dict):
         msg = "h-inspect-training printed a non-object verdict"
@@ -258,7 +263,7 @@ def _h_receipt_verdict(root: Path, manifest: str) -> tuple[dict[str, Any], int]:
     return verdict, code  # pyright: ignore[reportUnknownVariableType]
 
 
-def cmd_eval_h(args: argparse.Namespace, emit: HEmit) -> int:
+def cmd_eval_h(args: argparse.Namespace, emit: HEmit, readers: ReaderIdentity) -> int:
     """Handle ``eval h``: one captured run, offline, one JSON document."""
     refused = _h_refuse_host_args(args, "eval", "eval_lane")
     if refused is not None:
@@ -272,7 +277,9 @@ def cmd_eval_h(args: argparse.Namespace, emit: HEmit) -> int:
         report = build_h_report(*args.h_run)
         code = 0
         if args.h_receipt_root is not None:
-            verdict, code = _h_receipt_verdict(args.h_receipt_root, args.h_receipt_manifest)
+            verdict, code = _h_receipt_verdict(
+                args.h_receipt_root, args.h_receipt_manifest, readers
+            )
             report["receipt_exit_code"] = code
             report["receipt_verdict"] = verdict
     except TelemetryGap as gap:

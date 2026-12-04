@@ -4,7 +4,7 @@ A LEAF module: standard library only. It holds names and one rendering
 helper; every emission is a direct ``logger.bind(event=..., **fields)`` call at
 the milestone it narrates (``kernel.runtime.logging.logger``), so the human
 stderr line and the structured ``worker-log.jsonl`` record come from the one
-call. It is deliberately NOT a member of ``checkpoint._READER_MODULES``: later
+call. It is deliberately NOT a reader member (it is a recorded exclusion in ``ladder/reader_members.py``): later
 wording edits here must not re-pin the reader identity.
 
 The human line is ``<event> <field>=<value> ...`` (the substrate prepends its

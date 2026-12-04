@@ -273,6 +273,58 @@ Unlike every earlier p14 rung, h-source-reader-v3 IS touched by p14-z-identity: 
 
 ---
 
+## The identity door (horizon M2, 2026-12-02): new families at `-v1`, no read-old adapter
+
+Ruling R18 of `docs/plans/series-plugin-topology.plan.md` resets every wire family to a new name
+at `-v1` with no read-old adapter. This section is that reset for the two reader identities. It
+is a ruled bump of the LABEL and of the composition, so it supersedes the frozen label and
+module-set shape recorded at the top of this file; the operator's rulings are register rows D29
+to D33 of that plan, with their words.
+
+| what | before (through trunk `ea7de7d42ba288329f475208e8b651fa96d6aa32`) | after (the door commit) |
+|---|---|---|
+| checkpoint reader family | `h-checkpoint-reader-v2` | `reader-identity-checkpoint-v1` |
+| source reader family | `h-source-reader-v3` | `reader-identity-source-v1` |
+| pinned value | one composed digest per measured regime, in two tables of the door test | ONE regime-free digest, family `reader-manifest-v1`, in `tests/unit/core/observation/test_identity_epoch.py::_PINNED_MANIFEST_DIGEST` |
+| who declares membership | the reader files, as two tuples of dotted names resolved by string import | one manifest module per layer (`composition`, `core`, `kernel`, `ladder`), rows as paths relative to their own package, composed once at `composition/reader_root.py` |
+| checkpoint members | 54 | 57: the 54, plus `core.probe.predictive_probe`, `core.probe.predictive_score_gain` and `ladder.capture.custody.fineweb` (ruling D32, table approved by the operator 2026-12-02) |
+| source members | 7 | the same 7, in composed order |
+| regime strings | hashed into the pinned value | hashed into the two written ids only: Python and torch for a checkpoint, Python and pysbd for a source capture |
+
+Values at the door commit, measured by the conductor with an encoder written apart from the
+shipped one and equal to what `tools/regime_rows.py` prints. Only the first 16 hex digits are
+quoted here; the full manifest digest is the pin named above.
+
+| value | regime | first 16 hex |
+|---|---|---|
+| `reader-manifest-v1` | none | `dc4cc42255ea67c1` |
+| `reader-identity-checkpoint-v1` | Python 3.12.15, torch 2.13.0 | `6c6cd00dd0aea24a` |
+| `reader-identity-checkpoint-v1` | Python 3.12.15, torch 2.13.0+cpu | `58147ef05c3b3fdc` |
+| `reader-identity-source-v1` | Python 3.12.15, pysbd 0.3.4 | `c4326d8730272e42` |
+
+The old per-regime values are not carried forward: they belong to the retired families and are
+read at the commit that pinned them, the two regime tables of the door test at
+`c6bf87a8b1eedc8c8c67ecbeb4dc209c3c4cdf64`.
+
+**Read-old window: none in the tree.** An H checkpoint or a prepared-corpus capture written
+before this commit carries an id of a retired family, and the readers refuse it by the same
+mismatch they always applied. Such evidence replays at the tag `epoch-pre-platform-refactor` by
+`docs/identity/replay-recipe.md`; nothing is migrated. The artifact schemas
+`h-training-checkpoint-v2` and `h-source-capture-v2` keep their names until the horizon that
+moves their codec.
+
+**What re-pins from here on.** Any byte of a member, any row, family or order of a manifest,
+and the order of the layers at the root move `reader-manifest-v1`, and each later horizon that
+touches a member appends one dated row below. A recorded exclusion's bytes move nothing; its use
+is guarded by the import review (`tests/architecture/test_reader_import_review.py`), and four
+judgment rows carry a review digest that asks for a dated re-review, never a re-pin.
+
+| date | horizon | reader | change | new `reader-manifest-v1`, first 16 hex |
+|---|---|---|---|---|
+| 2026-12-02 | M2 identity door (FOR-1818) | both families | the door itself: new families, manifests in code, composition at the root, 54 to 57 checkpoint members | `dc4cc42255ea67c1` |
+
+---
+
 ## Launch-manifest schema read-old (2026-10-16): NOT a reader identity bump
 
 This subsection documents an in-tree parse, not a checkpoint or source reader identity. Nothing above

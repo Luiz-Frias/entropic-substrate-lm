@@ -17,6 +17,7 @@ from entropic_substrate.core.sentence.segmentation import SegmentationPolicy
 from entropic_substrate.ladder.capture.capture import write_prepared_corpus
 from entropic_substrate.ladder.run.execution import SentenceExecution
 from entropic_substrate.ladder.run.span_states import collect_span_states
+from reader_helpers import live_readers
 
 
 def model(root: Path) -> SentenceExecution:
@@ -40,11 +41,12 @@ def model(root: Path) -> SentenceExecution:
             SplitPolicy(validation_buckets=2000, test_buckets=1000),
         ),
     )
-    artifact = write_prepared_corpus(source, prepared, max_bytes=1_000_000)
+    artifact = write_prepared_corpus(source, prepared, max_bytes=1_000_000, readers=live_readers())
     run = SentenceExecution(
         replace(profile(), source_digest=artifact.content_hash.digest),
         source,
         max_source_bytes=1_000_000,
+        readers=live_readers(),
     )
     run.advance()
     run.advance()
@@ -56,7 +58,12 @@ def test_collector_retains_all_lags_and_exact_causal_coordinates(tmp_path: Path)
     run = model(tmp_path)
     before_rng = torch.get_rng_state()
     result = collect_span_states(
-        run, "checkpoint-fixture", split="train", count=8, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint-fixture",
+        split="train",
+        count=8,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     assert result.before.shape == result.after.shape == (8, 8)
     assert not result.before.requires_grad and not result.after.requires_grad
@@ -80,11 +87,21 @@ def test_collector_retains_all_lags_and_exact_causal_coordinates(tmp_path: Path)
 def test_collection_is_deterministic_and_split_bound(tmp_path: Path) -> None:
     run = model(tmp_path)
     first = collect_span_states(
-        run, "checkpoint", split="validation", count=8, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint",
+        split="validation",
+        count=8,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     torch.randn(99)
     second = collect_span_states(
-        run, "checkpoint", split="validation", count=8, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint",
+        split="validation",
+        count=8,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     assert first.positions == second.positions
     torch.testing.assert_close(first.before, second.before, atol=0, rtol=0)
@@ -97,7 +114,12 @@ def test_collection_is_deterministic_and_split_bound(tmp_path: Path) -> None:
 def test_collector_states_match_direct_causal_prefixes(tmp_path: Path) -> None:
     run = model(tmp_path)
     result = collect_span_states(
-        run, "checkpoint", split="train", count=4, lags=(2, 4, 16, 64), seed=42
+        run,
+        "checkpoint",
+        split="train",
+        count=4,
+        lags=(2, 4, 16, 64),
+        seed=42,
     )
     records = {r.segmentation.document.identity: r.segmentation for r in run.corpus.records}
     run.model.eval()
@@ -118,7 +140,19 @@ def test_short_or_invalid_probe_population_never_silently_drops_lags(tmp_path: P
     run = model(tmp_path)
     with pytest.raises(ValueError, match="positions"):
         collect_span_states(
-            run, "checkpoint", split="validation", count=100000, lags=(2, 4, 16, 64), seed=42
+            run,
+            "checkpoint",
+            split="validation",
+            count=100000,
+            lags=(2, 4, 16, 64),
+            seed=42,
         )
     with pytest.raises(ValueError):
-        collect_span_states(run, "checkpoint", split="train", count=1, lags=(2, 4, 16, 64), seed=42)
+        collect_span_states(
+            run,
+            "checkpoint",
+            split="train",
+            count=1,
+            lags=(2, 4, 16, 64),
+            seed=42,
+        )

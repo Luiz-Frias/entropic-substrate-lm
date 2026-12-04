@@ -195,7 +195,7 @@ def test_command_runs_bound_worker_without_ssh_or_shared_volume() -> None:
         "exec",
         "python",
         "-m",
-        "entropic_substrate.ladder.run.worker_command",
+        "entropic_substrate.composition.entrypoints.pod_worker",
         "run",
     ]
     worker_flags = dict(zip(worker[5::2], worker[6::2], strict=True))
@@ -298,7 +298,7 @@ def test_shell_composition_executes_once_and_preserves_existing_workspace(
     assert result.returncode == 0 and workspace.is_dir()
     assert workspace.stat().st_mode & 0o777 == 0o700
     worker = json.loads(result.stdout)
-    assert worker[:3] == ["-m", "entropic_substrate.ladder.run.worker_command", "run"]
+    assert worker[:3] == ["-m", "entropic_substrate.composition.entrypoints.pod_worker", "run"]
     assert worker[worker.index("--workspace-root") + 1] == str(workspace)
     retained = workspace / "forensic.txt"
     retained.write_text("must survive")

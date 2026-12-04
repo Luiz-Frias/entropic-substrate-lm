@@ -10,6 +10,7 @@ from tests.unit.ladder.run.test_sentence_generation import trained
 from entropic_substrate.composition.entrypoints.cli import main
 from entropic_substrate.ladder.run.generation import run_probe_generation
 from entropic_substrate.ladder.run.journal import artifact_reference, write_json
+from reader_helpers import live_readers
 
 
 @pytest.mark.slow
@@ -25,6 +26,7 @@ def test_public_capture_and_relocated_inspection(
         template.source_root,
         max_source_bytes=1_000_000,
         max_artifact_bytes=10_000_000,
+        readers=live_readers(),
     )
     profile = write_json(tmp_path, "profile.json", template.profile.manifest, max_bytes=1_000_000)
     (tmp_path / "capture").mkdir()

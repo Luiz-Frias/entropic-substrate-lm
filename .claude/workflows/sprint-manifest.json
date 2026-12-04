@@ -374,7 +374,24 @@
         "tests/unit/core/observation/test_identity_epoch.py",
         "tests/unit/ladder/capture/test_regime_rows.py",
         "docs/identity/read-old-table.md",
-        "docs/h1/preregistration-skeleton.md"
+        "docs/h1/preregistration-skeleton.md",
+        "src/entropic_substrate/ladder/run/worker/hardware.py",
+        "src/entropic_substrate/ladder/run/h_probe_launch.py",
+        "scripts/entrypoints.env",
+        "tests/unit/historical/d_ladder/test_d_ladder_worker_runtime.py",
+        "tests/unit/historical/d_ladder/test_h_probe_bootstrap.py",
+        "tests/unit/ladder/run/worker/test_source_attestation.py",
+        "src/entropic_substrate/core/reader_members.py",
+        "src/entropic_substrate/kernel/reader_members.py",
+        "src/entropic_substrate/ladder/reader_members.py",
+        "scripts/suite_stages.py",
+        "tests/repo/test_suite_stages.py",
+        "tests/architecture/test_reader_door_hygiene.py",
+        "tests/architecture/test_reader_import_review.py",
+        "tests/architecture/test_string_import_ban.py",
+        "tests/support/reader_helpers.py",
+        "tests/unit/composition/**",
+        "tests/unit/kernel/identity/**"
       ],
       "conflict_edges": [
         {
@@ -410,7 +427,7 @@
       ],
       "parallel_group": null,
       "status": "active",
-      "notes": "HOLDS. 54 members at checkpoint.py:78-133; none is __init__. Door per R18, not review:350. Hub owner: checkpoint.py, capture.py, regime_rows.py, h_probe_bootstrap.py. Umbrella issue FOR-1731 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts."
+      "notes": "HOLDS. 54 members at checkpoint.py:78-133; none is __init__. Door per R18, not review:350. Hub owner: checkpoint.py, capture.py, regime_rows.py, h_probe_bootstrap.py. Umbrella issue FOR-1731 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. AMENDED 2026-12-02 by the M2 conductor: the touch set gains the files slice 1 (FOR-1817, attestation prefix table) changed and the launch string and entrypoints value that door ruling D31 moves. The door slice (FOR-1818) also reaches every module on the call chain to save_checkpoint, load_checkpoint, write_prepared_corpus and read_prepared_corpus; that chain is enumerated in .claude/workflows/briefs/m2-s2-identity-door.md, not here. AMENDED 2026-12-03 by the M2 conductor: the touch set gains the three layer manifests and the tests the door slice added, and scripts/suite_stages.py with tests/repo/test_suite_stages.py, PULLED FORWARD from the identity-tier contract: review round 2 of the door measured that the staged-scope commit stage never selected the door test on a member edit, so the commit-scope rule landed in the door's own slice (FOR-1818) and slice 3 (FOR-1819) keeps only the move to an identity tier and the mapping-coverage split."
     },
     {
       "id": "M3",
@@ -505,7 +522,9 @@
         "release-please-config.json",
         "tests/repo/test_packaging_identity.py",
         "tests/repo/test_repo_paths.py",
-        "tests/repo/test_run_container_test_config.py"
+        "tests/repo/test_run_container_test_config.py",
+        "src/entropic_substrate/ladder/run/worker/hardware.py",
+        "tests/unit/ladder/run/worker/test_source_attestation.py"
       ],
       "conflict_edges": [
         {
@@ -553,7 +572,7 @@
       ],
       "parallel_group": null,
       "status": "queued",
-      "notes": "PARTIAL. No workspace, platform.toml or strict loader today; D26 measurement not run. live gate provisional (Q7). Hub owner: pyproject, uv.lock, .importlinter, Containerfile, justfile, __init__.py, repo_paths. Umbrella issue FOR-1732 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts."
+      "notes": "PARTIAL. No workspace, platform.toml or strict loader today; D26 measurement not run. live gate provisional (Q7). Hub owner: pyproject, uv.lock, .importlinter, Containerfile, justfile, __init__.py, repo_paths. Umbrella issue FOR-1732 in Linear project P-FOR-45; lane issues are filed under the horizon milestone when it starts. AMENDED 2026-12-02 by the M2 conductor: when M3 changes an attested value it edits, in one cut, SOURCE_ATTESTATION in scripts/h_probe_bootstrap.py, SOURCE_PREFIXES in ladder/run/worker/hardware.py, the value pin in tests/unit/historical/d_ladder/test_h_probe_bootstrap.py and the _FILE_UNDER fixture in tests/unit/ladder/run/worker/test_source_attestation.py, which is keyed on the literal prefixes and raises KeyError on a rename (slice 1 review finding, M2)."
     },
     {
       "id": "M4",

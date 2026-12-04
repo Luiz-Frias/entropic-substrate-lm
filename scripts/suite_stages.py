@@ -51,6 +51,7 @@ prunes every record whose tree no branch points at any more.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import shutil
@@ -295,17 +296,110 @@ def _mirror(path: str, *, root: Path, members: Sequence[Member]) -> str | None:
     return None
 
 
+# --- a reader identity input also runs the identity door --------------------
+#
+# MEASURED 2026-12-03 (review round 2, real hook entry at 597d4f86): staging one
+# byte of the checkpoint-only member ladder/run/runner.py selected
+# tests/unit/ladder/run alone and exited 0, while the door test was red on that
+# tree; 57 of 57 member files, three of the four manifests, the kernel value
+# module and the root never selected the folder the door test lives in. The
+# door test is the tripwire for a changed reader identity, so the COMMIT stage
+# must run it. The rule only ever ADDS this folder.
+# The one place the door test's folder is named: the identity-tier slice that
+# moves the door test edits this line.
+IDENTITY_DOOR_TEST_FOLDER = "tests/unit/core/observation"
+# The two scripts that decide which folders the commit stage runs. The hook executes the
+# EDITED copy, so an edit that stopped the identity rule below from firing would hide a stale
+# pin. MEASURED 2026-12-03 (review round 3, real hook entry at a61cf37b): one byte of a member
+# plus such an edit selected no door folder and exited 0. An edit of either script therefore
+# selects the door folder through its own check, which does not read the identity set. A
+# selector that runs itself cannot fully guard itself: an edit that drops both checks still
+# passes here, and pre-push plus tests/repo/test_suite_stages.py remain the backstop.
+IDENTITY_GATE_SCRIPTS = ("scripts/suite_stages.py", "scripts/member_table.py")
+# The manifest module every layer that declares members names, beside its package root.
+READER_MANIFEST_MODULE = "reader_members.py"
+# The identity modules that are not a layer's manifest: the value module and the root.
+IDENTITY_MODULES = ("kernel/identity/reader_manifest.py", "composition/reader_root.py")
+
+
+def _declared_members(manifest: Path) -> tuple[str, ...]:
+    """The member paths a manifest declares, relative to its own directory, read as data.
+
+    Nothing is imported: the manifest is parsed, never executed, so neither a member
+    nor torch is touched. A manifest that declares no ``members=`` rows is refused by
+    name, because reading it as empty would silently drop the whole layer.
+    """
+    tree = ast.parse(manifest.read_text(encoding="utf-8"), filename=str(manifest))
+    rows: list[str] = []
+    found = False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        for keyword in node.keywords:
+            if keyword.arg != "members":
+                continue
+            found = True
+            for inner in ast.walk(keyword.value):
+                if (
+                    isinstance(inner, ast.Call)
+                    and isinstance(inner.func, ast.Name)
+                    and inner.func.id == "MemberRow"
+                    and inner.args
+                    and isinstance(inner.args[0], ast.Constant)
+                    and isinstance(inner.args[0].value, str)
+                ):
+                    rows.append(inner.args[0].value)
+    if not found or not rows:
+        message = f"{manifest.name}: no members= rows found; the identity scope cannot be derived"
+        raise ValueError(message)
+    return tuple(rows)
+
+
+def reader_identity_inputs(
+    *, root: Path, members: Sequence[Member] = member_table.MEMBERS
+) -> tuple[str, ...]:
+    """Every repo-relative path whose bytes move the reader identity, sorted.
+
+    The member files are DERIVED from the manifests of the tree under ``root`` (never
+    written a second time here), plus each manifest module and the two identity
+    modules. A tree with no manifest modules, such as a commit older than the door,
+    yields ().
+    """
+    inputs: set[str] = set()
+    for package in member_table.package_dirs(members=members):
+        base = root / package
+        for manifest in sorted(base.glob(f"*/{READER_MANIFEST_MODULE}")):
+            inputs.add(manifest.relative_to(root).as_posix())
+            inputs.update(
+                (manifest.parent / row).relative_to(root).as_posix()
+                for row in _declared_members(manifest)
+            )
+        inputs.update(
+            f"{package}/{module}" for module in IDENTITY_MODULES if (base / module).is_file()
+        )
+    return tuple(sorted(inputs))
+
+
 def unit_scope(
     changed: Iterable[str], *, root: Path, members: Sequence[Member] = member_table.MEMBERS
 ) -> tuple[str, ...]:
     """The unit folders a change set names: sorted, never nested, () for none.
 
     A path no mirror covers widens to the unit tier of EVERY member, not only
-    its own: a member's package is imported by the members above it.
+    its own: a member's package is imported by the members above it. A reader
+    identity input, and an edit of either gate script, adds the identity door's folder to
+    whatever the mirror chose.
     """
     prefixes = deferred_prefixes(members=members)
     chosen: set[str] = set()
+    identity: frozenset[str] | None = None
     for path in changed:
+        if identity is None:
+            identity = frozenset(reader_identity_inputs(root=root, members=members))
+        if path in identity and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
+            chosen.add(IDENTITY_DOOR_TEST_FOLDER)
+        if path in IDENTITY_GATE_SCRIPTS and (root / IDENTITY_DOOR_TEST_FOLDER).is_dir():
+            chosen.add(IDENTITY_DOOR_TEST_FOLDER)
         if _is_deferred(path, prefixes=prefixes):
             continue
         folder = _mirror(path, root=root, members=members)

@@ -13,6 +13,7 @@ from entropic_substrate.ladder.run import object_worker
 from entropic_substrate.ladder.run.h_probe_collection import collect_probe_terminal
 from entropic_substrate.ladder.run.span_states import SpanPopulationGap
 from entropic_substrate.ladder.run.worker_transport import publish_probe_request
+from reader_helpers import live_readers
 
 
 @pytest.mark.parametrize("pause", [None, ("prediction", 2)])
@@ -32,7 +33,9 @@ def test_real_worker_completion_and_pause_keep_their_distinct_meaning(
         is None
     )
     assert not list(destination.iterdir())
-    object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+    object_worker.run_object_worker(
+        objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+    )
     report = collect_probe_terminal(
         objects, request, destination, expected_pod_id=None, max_marker_bytes=1_000_000
     )
@@ -63,7 +66,9 @@ def test_reported_failure_kinds_survive_capture_without_claiming_completion(
 
     monkeypatch.setattr(object_worker, "execute_probe_request", fail)
     with pytest.raises(type(error)):
-        object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+        object_worker.run_object_worker(
+            objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+        )
     report = collect_probe_terminal(
         objects, request, destination, expected_pod_id=None, max_marker_bytes=1_000_000
     )
@@ -148,7 +153,9 @@ def test_failed_recovery_retains_terminal_bytes_without_a_collection_claim(
 
     monkeypatch.setattr(object_worker, "execute_probe_request", fail)
     with pytest.raises(RuntimeError):
-        object_worker.run_object_worker(objects, marker, worker, max_request_bytes=1_000_000)
+        object_worker.run_object_worker(
+            objects, marker, worker, max_request_bytes=1_000_000, readers=live_readers()
+        )
     key = f"{request.prefix}/outputs/worker/failure.json"
     if tamper == "missing":
         del objects.values[key]
