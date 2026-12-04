@@ -338,7 +338,8 @@ def template_reset_violations(templates: Sites, reset: Collection[str]) -> list[
     """A template that could build a reset family evades the once-rule and is red."""
     found: list[str] = []
     for skeleton in sorted(templates):
-        shape = ".+".join(re.escape(part) for part in skeleton.split("{}"))
+        # ``.*``, not ``.+``: a formatted field can evaluate to the empty string.
+        shape = ".*".join(re.escape(part) for part in skeleton.split("{}"))
         found.extend(
             f"template {skeleton} can build reset family {name}: {_where(templates[skeleton])}"
             for name in sorted(reset)
@@ -635,6 +636,26 @@ def test_a_template_that_can_build_a_reset_family_is_red() -> None:
     assert template_reset_violations({"reader-manifest-v{}": site}, reset) != []
     assert template_reset_violations({"other-{}-v1": site}, reset) == []
     assert template_reset_violations({"reader-{}-v2": site}, reset) == []
+
+
+def test_a_template_whose_field_may_be_empty_can_build_a_reset_family_and_is_red(
+    tmp_path: Path,
+) -> None:
+    # A formatted field can evaluate to the empty string: ``f"reader-manifest{suffix}-v1"`` with
+    # ``suffix = ""`` IS the reset family, written a second time. MEASURED 2026-12-04 (Codex on
+    # pull request 485): the rule asked each field for at least one character and passed it.
+    tree = make_tree(tmp_path, {"tools/built.py": 'NAME = f"reader-manifest{suffix}-v1"\n'})
+    templates = catalog.scan_tree(tree).templates
+    assert set(templates) == {"reader-manifest{}-v1"}
+    found = template_reset_violations(
+        templates, {"reader-manifest-v1", "reader-identity-source-v1"}
+    )
+    assert found == [
+        "template reader-manifest{}-v1 can build reset family reader-manifest-v1: tools/built.py:1"
+    ]
+    # A field between two fixed parts that do not meet in any reset name is still left alone.
+    other = make_tree(tmp_path / "other", {"tools/built.py": 'NAME = f"alpha{suffix}-v1"\n'})
+    assert template_reset_violations(catalog.scan_tree(other).templates, RESET_FAMILIES) == []
 
 
 def test_a_removed_exclusion_moves_a_row_so_the_drift_test_would_fail(tmp_path: Path) -> None:
