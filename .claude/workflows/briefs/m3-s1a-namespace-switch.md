@@ -31,6 +31,112 @@ Heard first-hand by the conductor and recorded in the plan register.
 - **Freeze (R12, R25).** The image is not rebuilt and not re-pinned. `Containerfile` is not
   edited in this slice.
 
+## Rulings at the design gate (conductor, 2026-12-05; settled contract, do not re-raise)
+
+The first design-gate pass (run `wf_8091a154-ae4`) returned DECISION on one item and ruled every
+other corner in fourteen constraints. The conductor rules the item and adopts the constraints.
+None of this moves a frozen contract or writes a false status: the origin probe of horizon M1
+stays byte-identical, and the repair makes a test session more isolated, never less.
+
+- **R-ORIGIN (the blocking item).** A post-commit or pre-push stage runs a throwaway export
+  with this checkout's interpreter (`scripts/suite_stages.py:705-708`, `:780-791`,
+  `:854-857`), and that interpreter's environment holds a static editable entry naming
+  `<checkout>/src` (`.venv/lib/python3.12/site-packages/__editable__.entropic_substrate_lm-0.12.3.pth`).
+  Under a namespace the export's directory and the checkout's merge, `_locations` in
+  `tests/suite_plugin.py:79-84` reports every portion, and `_refuse_foreign` fails the
+  session. Reproduced by the conductor on scratch copies: a namespace environment plus a
+  namespace export lists the export first and then every checkout directory; a
+  regular-package environment plus a namespace export is shadowed entirely by the checkout.
+  **Ruled: the repair lands in the same hand-off commit as the deletion**, because a FAILED
+  post-commit record refuses its tree for good. It lives in the tree's own path bootstrap:
+  before anything imports an owned import root, the bootstrap removes every `sys.path` entry
+  that is outside the tree under test (pytest's rootdir) and holds a directory or module for
+  an owned import root, with the owned roots read from `scripts/member_table.py` so that the
+  workspace members of slice 1b are covered by the same code. `tests/conftest.py` calls it;
+  the logic sits in one standard-library-only module beside it that a member's own conftest
+  can call by name later. If such an entry cannot be dropped because it is a `site-packages`
+  directory that also holds third-party code (a non-editable install of this project), the
+  bootstrap fails the session loudly and names the entry; it never skips and never prunes
+  third-party code. Rejected: teaching the probe to tolerate an extra portion (moves a guard
+  in the unsafe direction); landing the deletion first and the repair after; isolating in
+  `scripts/suite_stages.py` in this slice (two edits, and that file is slice 2's).
+- **R-CHILDREN (accepted residual, filed).** A child process that a test spawns re-reads the
+  editable entry and runs no probe, so a module absent from the tree under test can load
+  from the checkout. Before the switch the export's regular package shadowed the checkout by
+  accident, not by a guard. It is Linear FOR-1898, owed a decision at the member test rails
+  lane (FOR-1894); CI, which builds one environment from one tree, is the instrument until
+  then. This lane does not widen to close it. Tests this lane writes that spawn a child
+  build the child's path explicitly and pass `-S` or an explicit `PYTHONPATH`, as constraint
+  C3 says, so they do not lean on the residual either way.
+- **Measured for constraint C12.** A fresh `uv sync` of a tree with no root `__init__.py`
+  (scratch copy, uv 0.13.5, setuptools 83.0.0, Python 3.12.15) installs the project through
+  a static path file whose one line is the tree's `src` directory, with no finder module.
+  The lane records the same check for CI's own line, `uv pip install -e . --group dev`, in a
+  throwaway environment, or reports it as unmeasured.
+- **RETRACTED 2026-12-05, the caller list under "Measured state".** `scripts/wire_family_catalog.py`
+  and `tests/repo/test_scope_patterns.py` do not call the resolver; the first grep matched
+  functions of the same names. Measured by
+  `grep -rn "paths\.\(repo_root\|source_root\)\|from entropic_substrate.kernel.runtime.paths\|from entropic_substrate.kernel.runtime import paths"`:
+  four source files (`historical/d_ladder/d_ladder_worker_runtime.py`,
+  `kernel/runtime/config.py`, `ladder/capture/reader/sinks.py`,
+  `ladder/run/worker_execution.py`) and three test files
+  (`tests/unit/historical/d_ladder/test_worker_source_anchor.py`,
+  `tests/unit/kernel/runtime/test_config.py`, `tests/unit/ladder/capture/reader/test_sinks.py`).
+- **Baselines (C13).** Every diff, count and pin comparison is taken against the parent tip
+  named in the launch arguments, not against the trunk SHA in this brief's header.
+
+The fourteen constraints, the gate's rules in short; where the wording here and the gate's
+differ, the meaning below binds:
+
+- **C1 RESOLVER ANCHOR.** `source_root()` is the directory that holds the residue code
+  actually executing in this interpreter, derived from the file origin of a loaded residue
+  module whose loading the resolver's own import chain guarantees, in the kernel layer.
+  Never a positional pick from `entropic_substrate.__path__` or a spec's search locations,
+  never a scan of `sys.path`, never arithmetic on `paths.py`'s own depth. The docstring keeps
+  "never this module's own depth", retracts only "anchored on the package `__init__`" with a
+  date and the measurement, names the anchor module, and says that moving the anchor out of
+  the residue needs a re-anchor.
+- **C2 BOTH REFUSALS, THROUGH THE NEW ANCHOR.** "Cannot locate" and "not a real directory"
+  both stay. The rewritten tests monkeypatch what the resolver now reads.
+  `test_source_root_contains_the_real_package_init` becomes an assertion that needs no root
+  `__init__.py`.
+- **C3 PLANTED TREES RUN IN A CHILD.** The namespace test, its planted-root arm and the
+  planted-contributor resolver test run in a child interpreter with an explicit path built
+  in `tmp_path`, or leave nothing on `sys.path` or in `sys.modules` at session end. No
+  timeout, bound or retry count is added or raised.
+- **C4 MASK TOPOLOGY, HERMETIC.** A test pins the resolver with the real tree as one portion
+  and an empty directory named `entropic_substrate` as a second, placed before and after it.
+- **C5 KERNEL ONLY.** `paths.py` imports the standard library and its own kernel ancestry
+  only, with at least one static import a graph tool can see; no string import, no `global`.
+  Every `reader_members.py` and every reader member stays byte-identical.
+- **C6 PACKAGING PIN STAYS AN EQUALITY.** It measures the discovery the build backend applies
+  to `where = ["src"]` against an independent walk that admits the namespace root.
+  `find_cfg == {"where": ["src"]}` stays unedited; if the wheel shows the config must change,
+  stop with DECISION.
+- **C7 WHEEL FROM A CLEAN EXPORT OF THE STAGED TREE.** Never from the working checkout: a
+  stale `egg-info` there still lists the root file. The listing shows `__main__.py`,
+  `kernel/runtime/paths.py`, all five layers, and no root `__init__.py`.
+- **C8 RELEASE CONFIG.** Delete only the generic entry naming the deleted file; the `uv.lock`
+  entry stays byte-identical; the manifest, the `pyproject.toml` version and `uv.lock` are
+  unchanged. The old version test becomes a pin that the version has no Python-source home,
+  with its mutation.
+- **C9 THE MASK.** One empty read-only mount at the container path re-measured by this lane
+  alone in one container, recorded with its measurement in the recipe comment. Empty in a
+  fresh clone, no host-specific directory, no placeholder file, never an `__init__.py`. One
+  `podman run`, failing and never skipping. The pin asserts the exact mount string, that it
+  precedes the image reference, and why.
+- **C10 THE LINT-IMPORTS ECHO.** It prints every portion of the namespace and no longer names
+  the root `__file__`. The `justfile` diff is that line and the smoke recipe with its comment.
+- **C11 TEST ANCHORS SAY WHAT THEY MEAN.** "The tree this process imported" uses the file
+  origin of a loaded residue module; "this checkout's source" may use `repo_paths`. Neither
+  uses `__path__[0]`.
+- **C12 FRESH ENVIRONMENT.** See the measured bullet above.
+- **C13 BASELINES.** See the bullet above. The implement stage creates no commit.
+- **C14 THE PROBE IS NEVER RELAXED.** `tests/suite_plugin.py` stays byte-identical. The repair
+  carries a mutation proof in both arms: a foreign portion planted after the bootstrap still
+  turns the probe RED, and removing the repair turns
+  `test_the_same_session_passes_when_the_tree_carries_its_own_source` RED.
+
 ## Measured state
 
 - The file to delete: `src/entropic_substrate/__init__.py`, 12 lines. It holds a docstring,
@@ -140,11 +246,15 @@ Heard first-hand by the conductor and recorded in the plan register.
 - `tests/unit/historical/d_ladder/test_worker_source_anchor.py`
 - the six test files listed under "Readers" above
 - new tests for contract rows 4 and 5, under `tests/architecture/` or `tests/repo/`
+- `tests/conftest.py` and one new standard-library-only module beside it for the path
+  bootstrap (ruling R-ORIGIN), with its tests in `tests/repo/test_suite_plugin.py` or a new
+  file under `tests/repo/`
 - `pyproject.toml` only if `packages.find` must change for the build to find the namespace;
   that is a recon question, and if it must change, the pin at
   `test_packaging_identity.py:74` moves with it and the reason is stated
 
-Not touched: any reader member; `Containerfile`; `.pre-commit-config.yaml`; `uv.lock` unless
+Not touched: any reader member; `tests/suite_plugin.py` (the origin probe, byte-identical);
+`Containerfile`; `.pre-commit-config.yaml`; `uv.lock` unless
 `uv lock` itself rewrites it (then it is regenerated, never hand-edited); `.importlinter`;
 `scripts/suite_stages.py`, `scripts/member_table.py`; `tests/repo/test_collected_floor.py`
 floors (a hub number the conductor raises; report the new counts); anything under
@@ -170,6 +280,11 @@ packaging pins.
   one;
 - put the deleted file back into `release-please-config.json`'s extra files: the release test
   goes RED;
+- remove the path bootstrap's pruning: `test_the_same_session_passes_when_the_tree_carries_its_own_source`
+  goes RED on a tree with no root `__init__.py`;
+- plant a foreign portion after the bootstrap has run: the origin probe still goes RED;
+- make the bootstrap skip, instead of fail, on a `site-packages` entry that holds an owned
+  root beside third-party code: a test goes RED;
 - the happy path stays GREEN with every guard in place.
 
 ## Recon questions
