@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from tests.unit.ladder.run.test_h_probe_launch import launch
 
-import entropic_substrate
+from entropic_substrate import kernel
 from entropic_substrate.composition.entrypoints import h_wave_monitor as monitor
 from entropic_substrate.composition.entrypoints.h_wave_monitor import (
     EXIT_EXHAUSTED,
@@ -43,7 +43,7 @@ from entropic_substrate.ladder.run.worker import (
     h_probe_log_events,
 )
 
-PKG = Path(entropic_substrate.__file__).resolve().parent
+PKG = Path(kernel.__file__).resolve().parents[1]
 MODULE = PKG / "composition/entrypoints/h_wave_monitor.py"
 SECRET_PASSWORD = "p4ssw0rd-never-rendered"  # pragma: allowlist secret
 SECRET_USER = "user-never-rendered"  # pragma: allowlist secret

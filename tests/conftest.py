@@ -36,6 +36,20 @@ for _helper_dir in (Path(__file__).parent, Path(__file__).parent / "support"):
     if str(_helper_dir) not in sys.path:
         sys.path.insert(0, str(_helper_dir))
 
+# A throwaway export of a commit runs with the interpreter of the checkout it was
+# cut from, and that environment's editable entry names the checkout's source: a
+# second portion of the same namespace root. Before anything imports an owned
+# root, drop every entry outside this tree that holds one (tests/import_isolation.py;
+# it refuses the session, by name, for an entry it cannot drop).
+import member_table  # noqa: E402
+
+import import_isolation  # noqa: E402
+
+import_isolation.prune_foreign_roots(
+    tree=REPO_ROOT,
+    owned=[root for member in member_table.MEMBERS for root in member.import_roots],
+)
+
 
 pytest_plugins = ["suite_plugin"]
 

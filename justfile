@@ -136,12 +136,13 @@ audit:
 # OUTSIDE it until p13. `--no-sync`: a bare `uv run` re-syncs the env and
 # would replace the CPU-only torch wheel CI pins with the CUDA build (see
 # every other `--no-sync` step in ci.yaml for the same measured reason).
-# Echoes the resolved package location so the scanned tree is evidenced, not
-# assumed — a stale editable install pointing elsewhere would otherwise pass
-# silently.
+# Echoes every portion of the namespace the scan will read, so the scanned
+# tree is evidenced, not assumed — a stale editable install pointing elsewhere
+# would otherwise pass silently. The root is a PEP 420 namespace (no file of its
+# own), so the line prints one directory per contributor, in path order.
 lint-imports:
     @echo "→ Checking import layers (kernel < core < ladder < historical < composition)..."
-    @uv run --no-sync python -c "import entropic_substrate; print('scanning', entropic_substrate.__file__)"
+    @uv run --no-sync python -c "import entropic_substrate; print('scanning', *entropic_substrate.__path__)"
     uv run --no-sync lint-imports
 
 # ---------------------------------------------------------------------------
@@ -312,8 +313,23 @@ container-test:
 # MEASURED 2026-11-22 on Apple silicon (amd64 under qemu, podman VM 4 vCPU /
 # 4 GB): this recipe 7.1 s with the image cached, both active paths PASS; the
 # one-time pull was 250 s for 4.08 GB compressed.
+# THE MASK (ruling D36, FOR-1897): the image carries its own regular copy of the
+# package at /usr/local/lib/python3.12/dist-packages/entropic_substrate, and a
+# regular package beats a namespace portion wherever it sits on the path. With
+# the tree's root now a namespace (no __init__.py) the image ignored the mounted
+# source and loaded its stale copy (MEASURED 2026-12-05, same digest). The
+# tmpfs mount below hides that copy: read-only, empty, `notmpcopyup` because
+# podman copies the image's directory into a tmpfs by default (`tmpcopyup`),
+# which brings the stale package back (MEASURED 2026-12-08: without the option
+# the mask listed __init__.py and every layer, and the root loaded from the
+# image's copy). No host directory and no placeholder
+# file, so a fresh clone runs it as is. MEASURED 2026-12-08 at the digest in
+# docs/deploy-h100.md, podman 6.1.4, one container with this exact mount: the
+# mask path lists empty, the root has no file origin, its portions are
+# /app/src/entropic_substrate then the empty mask, and the kernel layer loads
+# from /app/src. The mount precedes the image reference, as podman requires.
 logger-smoke-image:
-    podman run --rm --platform linux/amd64 -v "{{ justfile_directory() }}/src:/app/src:ro" -v "{{ justfile_directory() }}/scripts:/app/scripts:ro" "$(uv run python scripts/logger_smoke.py image-ref)" python scripts/logger_smoke.py run --status active
+    podman run --rm --platform linux/amd64 -v "{{ justfile_directory() }}/src:/app/src:ro" -v "{{ justfile_directory() }}/scripts:/app/scripts:ro" --mount type=tmpfs,destination=/usr/local/lib/python3.12/dist-packages/entropic_substrate,ro=true,notmpcopyup "$(uv run python scripts/logger_smoke.py image-ref)" python scripts/logger_smoke.py run --status active
 
 # ---------------------------------------------------------------------------
 # Publish

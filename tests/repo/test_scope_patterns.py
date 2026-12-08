@@ -165,7 +165,13 @@ def test_every_dead_code_root_exists_or_is_allow_listed_with_a_reason() -> None:
         missing_prefixes([f"{name}/" for name in dead_code_report.DEFAULT_ROOT_DIRS], TRACKED) == []
     )
     for package in dead_code_report.default_packages():
-        assert (package / "__init__.py").is_file(), package
+        # A namespace root (PEP 420) has no __init__.py; what it must hold is
+        # modules the repository tracks, so a root that went missing still fails.
+        assert package.is_dir(), package
+        relative = package.relative_to(REPO_ROOT).as_posix()
+        assert any(path.startswith(f"{relative}/") and path.endswith(".py") for path in TRACKED), (
+            package
+        )
 
 
 def test_every_entrypoint_directory_exists_in_some_package() -> None:

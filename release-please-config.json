@@ -24,7 +24,6 @@
       "package-name": "entropic-substrate-lm",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "generic", "path": "src/entropic_substrate/__init__.py" },
         {
           "type": "toml",
           "path": "uv.lock",

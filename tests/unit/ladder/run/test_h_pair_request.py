@@ -2254,7 +2254,7 @@ def test_only_the_runner_assigns_the_progress_v2_schema_name() -> None:
     literal), so a second inline writer goes RED instead of drifting from the reader's shape."""
     import ast
 
-    import entropic_substrate
+    from entropic_substrate import kernel
     from entropic_substrate.ladder.run.runner import PROGRESS_SCHEMA_V2
 
     def is_name(node: ast.AST | None) -> bool:
@@ -2263,7 +2263,7 @@ def test_only_the_runner_assigns_the_progress_v2_schema_name() -> None:
         )
 
     sites: list[str] = []
-    root = Path(entropic_substrate.__file__).parent
+    root = Path(kernel.__file__).resolve().parents[1]
     for path in sorted(root.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         owners: dict[int, str] = {}
