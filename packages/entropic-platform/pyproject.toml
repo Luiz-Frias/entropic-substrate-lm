@@ -1,0 +1,30 @@
+[project]
+name = "entropic-platform"
+version = "0.12.3"
+description = "Liftable root: the training platform, depends on the kernel alone."
+requires-python = ">=3.12"
+# Declares only what it imports: nothing yet. The edges of the plan's topology
+# table arrive with the code that uses them (a declared, unused dependency fails
+# this member's own deptry run as DEP002).
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# One static editable path line per member: the simple src layout. A non-simple
+# layout makes setuptools install an import-hook finder instead, which the test
+# path bootstrap (tests/import_isolation.py) cannot see.
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Run from this directory, the type checker reads this table and not the root's;
+# it restates the root's strict mode.
+[tool.basedpyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src"]
+exclude = ["**/__pycache__"]

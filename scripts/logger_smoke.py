@@ -30,10 +30,13 @@ import json
 import re
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Literal, Protocol, cast
+
+import member_table
 
 Status = Literal["active", "retired"]
 Selection = Literal["active", "retired", "all"]
@@ -41,7 +44,11 @@ Selection = Literal["active", "retired", "all"]
 EXIT_FAILED = 1
 EXIT_NOTHING_EXAMINED = 2
 
-DEPLOY_DOC = Path(__file__).resolve().parents[1] / "docs" / "deploy-h100.md"
+# The tree this script was run from, taken from where THIS FILE is: never from a
+# first-party module's location, which is the very thing the origin check judges.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEPLOY_DOC = REPO_ROOT / "docs" / "deploy-h100.md"
+LOGGING_MODULE = "entropic_substrate.kernel.runtime.logging"
 _PIN = re.compile(r"^(ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64})\s*$", re.MULTILINE)
 
 # Fixed probe payload. The float exercises the vocabulary's millisecond
@@ -161,8 +168,64 @@ def _mismatch(rows: list[dict[str, object]], stderr: str, event: str, sentence: 
     return ""
 
 
-def probe(entry: SeriesPath, tape: Path, *, emit: Emit | None = None) -> ProbeResult:
-    """Emit one event through the real sinks and compare both faces of it."""
+def source_roots(
+    *, base: Path = REPO_ROOT, members: Sequence[member_table.Member] = member_table.MEMBERS
+) -> tuple[Path, ...]:
+    """Every member's source root under ``base``: where first-party code may be loaded from.
+
+    In the pinned image ``base`` is ``/app`` and these are the recipe's mounts.
+    """
+    return tuple(base / member.source_root for member in members)
+
+
+def modules_probed(entry: SeriesPath) -> tuple[str, ...]:
+    """The first-party modules a probe of ``entry`` loads: the substrate, the vocabulary, the emitter."""
+    names = [LOGGING_MODULE, entry.vocabulary]
+    if entry.emitter is not None:
+        names.append(entry.emitter.partition(":")[0])
+    return tuple(dict.fromkeys(names))
+
+
+def foreign_modules(
+    names: Sequence[str],
+    *,
+    roots: Sequence[Path],
+    loaded: Mapping[str, ModuleType | None] | None = None,
+) -> list[str]:
+    """``name (location)`` for each loaded module whose file lies under none of ``roots``.
+
+    A module that is not loaded is not judged: there is no location to compare. One that
+    is loaded without a file (a namespace package, a built-in) is named with that fact,
+    because a first-party SOURCE module has a file and anything else vouches for nothing.
+    """
+    modules = sys.modules if loaded is None else loaded
+    homes = [root.resolve() for root in roots]
+    found: list[str] = []
+    for name in names:
+        module = modules.get(name)
+        if module is None:
+            continue
+        file = getattr(module, "__file__", None)
+        if not isinstance(file, str):
+            found.append(f"{name} (no file origin)")
+        elif not any(Path(file).resolve().is_relative_to(home) for home in homes):
+            found.append(f"{name} ({file})")
+    return found
+
+
+def probe(
+    entry: SeriesPath,
+    tape: Path,
+    *,
+    emit: Emit | None = None,
+    roots: Sequence[Path] | None = None,
+) -> ProbeResult:
+    """Emit one event through the real sinks and compare both faces of it.
+
+    A probe also refuses, by module name, a first-party module it used that was loaded
+    from outside the source roots (``source_roots``, or ``roots`` when given): the tape
+    and the stderr line of foreign code say nothing about the code the pod runs.
+    """
     from entropic_substrate.kernel.runtime.logging import configure_logging
 
     event = event_of(entry)
@@ -175,13 +238,30 @@ def probe(entry: SeriesPath, tape: Path, *, emit: Emit | None = None) -> ProbeRe
     finally:
         # The sinks above hold ``captured`` and ``tape``; leave none behind.
         configure_logging(json_path=None)
+    foreign = foreign_modules(
+        modules_probed(entry), roots=source_roots() if roots is None else roots
+    )
+    if foreign:
+        listed = ", ".join(foreign)
+        return ProbeResult(
+            entry.name,
+            event,
+            False,
+            f"loaded from outside the mounted source roots, so it proves nothing about the "
+            f"code the image runs: {listed}",
+        )
     lines = tape.read_text(encoding="utf-8").splitlines() if tape.exists() else []
     rows = [cast("dict[str, object]", json.loads(line)) for line in lines]
     detail = _mismatch(rows, captured.getvalue(), event, sentence)
     return ProbeResult(entry.name, event, not detail, detail)
 
 
-def run(selection: Selection, *, paths: Sequence[SeriesPath] = SERIES_PATHS) -> int:
+def run(
+    selection: Selection,
+    *,
+    paths: Sequence[SeriesPath] = SERIES_PATHS,
+    roots: Sequence[Path] | None = None,
+) -> int:
     chosen = select(selection, paths=paths)
     if not chosen:
         if selection == "retired":
@@ -192,7 +272,7 @@ def run(selection: Selection, *, paths: Sequence[SeriesPath] = SERIES_PATHS) -> 
     failed = False
     with tempfile.TemporaryDirectory(prefix="logger-smoke-") as scratch:
         for entry in chosen:
-            result = probe(entry, Path(scratch) / f"{entry.name}.jsonl")
+            result = probe(entry, Path(scratch) / f"{entry.name}.jsonl", roots=roots)
             verdict = "PASS" if result.ok else "FAIL"
             print(f"logger smoke: {verdict} {result.name} {result.event} {result.detail}".rstrip())
             failed = failed or not result.ok

@@ -14,6 +14,16 @@ resolution-markers = [
 exclude-newer = "2026-08-13T00:00:00Z"
 
 [manifest]
+members = [
+    "entropic-cli",
+    "entropic-core",
+    "entropic-kernel",
+    "entropic-platform",
+    "entropic-series-d",
+    "entropic-series-e",
+    "entropic-series-h",
+    "entropic-substrate-lm",
+]
 constraints = [
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "gitpython", specifier = ">=3.1.58" },
@@ -1137,6 +1147,41 @@ wheels = [
 ]
 
 [[package]]
+name = "entropic-cli"
+version = "0.12.3"
+source = { editable = "packages/entropic-cli" }
+
+[[package]]
+name = "entropic-core"
+version = "0.12.3"
+source = { editable = "packages/entropic-core" }
+
+[[package]]
+name = "entropic-kernel"
+version = "0.12.3"
+source = { editable = "packages/entropic-kernel" }
+
+[[package]]
+name = "entropic-platform"
+version = "0.12.3"
+source = { editable = "packages/entropic-platform" }
+
+[[package]]
+name = "entropic-series-d"
+version = "0.12.3"
+source = { editable = "packages/entropic-series-d" }
+
+[[package]]
+name = "entropic-series-e"
+version = "0.12.3"
+source = { editable = "packages/entropic-series-e" }
+
+[[package]]
+name = "entropic-series-h"
+version = "0.12.3"
+source = { editable = "packages/entropic-series-h" }
+
+[[package]]
 name = "entropic-substrate-lm"
 version = "0.12.3"
 source = { editable = "." }
@@ -1174,6 +1219,13 @@ dev = [
     { name = "botocore" },
     { name = "deptry" },
     { name = "dvc", extra = ["s3"] },
+    { name = "entropic-cli" },
+    { name = "entropic-core" },
+    { name = "entropic-kernel" },
+    { name = "entropic-platform" },
+    { name = "entropic-series-d" },
+    { name = "entropic-series-e" },
+    { name = "entropic-series-h" },
     { name = "geoopt" },
     { name = "gitlint" },
     { name = "import-linter" },
@@ -1226,6 +1278,13 @@ dev = [
     { name = "botocore", specifier = ">=1.35.2" },
     { name = "deptry", specifier = ">=0.20.0" },
     { name = "dvc", extras = ["s3"], specifier = ">=3.59.0" },
+    { name = "entropic-cli", editable = "packages/entropic-cli" },
+    { name = "entropic-core", editable = "packages/entropic-core" },
+    { name = "entropic-kernel", editable = "packages/entropic-kernel" },
+    { name = "entropic-platform", editable = "packages/entropic-platform" },
+    { name = "entropic-series-d", editable = "packages/entropic-series-d" },
+    { name = "entropic-series-e", editable = "packages/entropic-series-e" },
+    { name = "entropic-series-h", editable = "packages/entropic-series-h" },
     { name = "geoopt", git = "https://github.com/geoopt/geoopt.git" },
     { name = "gitlint", specifier = ">=0.19.1" },
     { name = "import-linter", specifier = ">=1.0" },

@@ -57,7 +57,18 @@ OWN_RELATIVE: Final = "scripts/wire_family_catalog.py"
 # The member table's source roots are not read here (this script imports nothing first-party);
 # tests/repo/test_wire_family_catalog.py fails when a member's source root is missing from this.
 # tests/ is deliberately absent: a test spells a family as an expected value, by design.
-ROOTS: Final = ("scripts", "src", "tools")
+ROOTS: Final = (
+    "scripts",
+    "src",
+    "tools",
+    "packages/entropic-kernel/src",
+    "packages/entropic-platform/src",
+    "packages/entropic-core/src",
+    "packages/entropic-series-e/src",
+    "packages/entropic-series-d/src",
+    "packages/entropic-series-h/src",
+    "packages/entropic-cli/src",
+)
 
 # The inclusion rule: a whole string constant that fullmatches this is a wire name.
 PATTERN: Final = r"[a-z][a-z0-9]*(-[a-z0-9]+)*-v[0-9]+"

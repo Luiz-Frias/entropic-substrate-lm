@@ -2,6 +2,13 @@
   "schema": "wire-family-catalog-v1",
   "pattern": "[a-z][a-z0-9]*(-[a-z0-9]+)*-v[0-9]+",
   "roots": [
+    "packages/entropic-cli/src",
+    "packages/entropic-core/src",
+    "packages/entropic-kernel/src",
+    "packages/entropic-platform/src",
+    "packages/entropic-series-d/src",
+    "packages/entropic-series-e/src",
+    "packages/entropic-series-h/src",
     "scripts",
     "src",
     "tools"

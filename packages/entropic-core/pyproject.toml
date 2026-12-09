@@ -1,0 +1,37 @@
+[project]
+name = "entropic-core"
+version = "0.12.3"
+description = "Series-neutral science kit, held under the shared namespace."
+requires-python = ">=3.12"
+# Declares only what it imports: nothing yet. The edges of the plan's topology
+# table arrive with the code that uses them (a declared, unused dependency fails
+# this member's own deptry run as DEP002).
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# One static editable path line per member: the simple src layout. A non-simple
+# layout makes setuptools install an import-hook finder instead, which the test
+# path bootstrap (tests/import_isolation.py) cannot see.
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Run from this directory, the type checker reads this table and not the root's;
+# it restates the root's strict mode.
+[tool.basedpyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src"]
+exclude = ["**/__pycache__"]
+
+# The namespace `entropic_substrate` is shared by several members, so deptry cannot
+# attribute a module in it to a distribution; it is told the name is first-party
+# (plan row D26: "Accept, bind by contract", cross-member imports are bound by
+# import-linter contracts).
+[tool.deptry]
+known_first_party = ["entropic_substrate"]

@@ -66,13 +66,22 @@ def test_every_stage_path_exists() -> None:
 
 def test_the_commit_stage_is_the_fast_unit_folder_only() -> None:
     stage = stages.STAGES["pre-commit"]
-    assert stage.paths == ("tests/unit",)
+    # The residue's unit tier, then each member's: exact, so a missing root and an extra one fail.
+    assert stage.paths == (
+        "tests/unit",
+        *(f"{member.tests_root}/unit" for member in member_table.MEMBERS[1:]),
+    )
     assert stage.marker == "not slow"
 
 
 def test_the_push_stage_runs_unit_e2e_and_identity_including_slow() -> None:
     stage = stages.STAGES["pre-push"]
-    assert stage.paths == ("tests/unit", "tests/e2e", "tests/identity")
+    assert stage.paths == (
+        "tests/unit",
+        "tests/e2e",
+        "tests/identity",
+        *(f"{member.tests_root}/unit" for member in member_table.MEMBERS[1:]),
+    )
     assert stage.marker is None
     # The identity tier is reached by the stages that run every kind and by the push stage, and
     # by no other: the door test never ran at post-commit or post-ship, and git waits on the

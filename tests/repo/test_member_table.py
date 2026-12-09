@@ -42,7 +42,18 @@ BOTH = (RESIDUE, KERNEL)
 # --- the table is true -------------------------------------------------------
 
 
-def test_today_there_is_one_member_and_it_is_the_whole_package() -> None:
+def _member(name: str, root: str) -> member_table.Member:
+    return member_table.Member(
+        name=name,
+        source_root=f"packages/{name}/src",
+        import_roots=(root,),
+        tests_root=f"packages/{name}/tests",
+        kinds=("unit",),
+    )
+
+
+def test_the_table_is_the_residue_and_the_seven_members() -> None:
+    """Exact: a row added or dropped without this pin is a promise nobody reviewed."""
     assert member_table.MEMBERS == (
         member_table.Member(
             name="residue",
@@ -60,7 +71,28 @@ def test_today_there_is_one_member_and_it_is_the_whole_package() -> None:
                 "identity",
             ),
         ),
+        _member("entropic-kernel", "entropic_kernel"),
+        _member("entropic-platform", "entropic_platform"),
+        _member("entropic-core", "entropic_substrate"),
+        _member("entropic-series-e", "entropic_substrate"),
+        _member("entropic-series-d", "entropic_substrate"),
+        _member("entropic-series-h", "entropic_substrate"),
+        _member("entropic-cli", "entropic_substrate"),
     )
+
+
+def test_the_workspace_directory_holds_exactly_the_members_the_table_names() -> None:
+    held = sorted(
+        path.name for path in (repo_paths.REPO_ROOT / "packages").iterdir() if path.is_dir()
+    )
+    named = sorted(member.name for member in member_table.MEMBERS if member.name != "residue")
+    assert held == named
+
+
+def test_only_the_residue_declares_more_than_the_unit_kind() -> None:
+    """``identity_door_folder`` refuses a second member that declares the identity kind."""
+    wider = [member.name for member in member_table.MEMBERS if member.kinds != ("unit",)]
+    assert wider == ["residue"]
 
 
 def test_member_names_roots_and_import_roots_are_unique() -> None:
@@ -99,7 +131,16 @@ def test_no_folder_under_a_tests_root_is_undeclared() -> None:
 
 
 def test_tier_paths_are_ordered_by_member_then_by_the_kinds_asked_for() -> None:
-    assert member_table.tier_paths("unit", "e2e") == ("tests/unit", "tests/e2e")
+    residue_only = (RESIDUE,)
+    assert member_table.tier_paths("unit", "e2e", members=residue_only) == (
+        "tests/unit",
+        "tests/e2e",
+    )
+    assert member_table.tier_paths("unit", "e2e") == (
+        "tests/unit",
+        "tests/e2e",
+        *(f"{member.tests_root}/unit" for member in member_table.MEMBERS[1:]),
+    )
     assert member_table.tier_paths("unit", "repo", "live", members=BOTH) == (
         "tests/unit",
         "tests/repo",
@@ -218,7 +259,7 @@ def test_the_ship_scope_patterns_grow_by_a_new_members_roots() -> None:
 
 def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
     """The move to a derived table must not drop or add one guard."""
-    assert set(ship_scope.INFRA_PATTERNS) == {
+    assert set(ship_scope.infra_patterns(members=(RESIDUE,))) == {
         "compose.yaml",
         "Containerfile*",
         ".containerignore",
@@ -240,6 +281,8 @@ def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
         "tests/live/*",
     }
     assert len(set(ship_scope.INFRA_PATTERNS)) == len(ship_scope.INFRA_PATTERNS)
+    # The members add guards and drop none: every residue pattern is still in the full list.
+    assert set(ship_scope.infra_patterns(members=(RESIDUE,))) <= set(ship_scope.INFRA_PATTERNS)
 
 
 def test_the_dead_code_report_covers_every_members_package() -> None:
@@ -247,8 +290,11 @@ def test_the_dead_code_report_covers_every_members_package() -> None:
         repo_paths.REPO_ROOT / "src" / "entropic_substrate",
         repo_paths.REPO_ROOT / "packages" / "entropic-kernel" / "src" / "entropic_kernel",
     )
-    assert dead_code_report.default_packages() == (
+    assert dead_code_report.default_packages(members=(RESIDUE,)) == (
         repo_paths.REPO_ROOT / "src" / "entropic_substrate",
+    )
+    assert dead_code_report.default_packages() == tuple(
+        repo_paths.REPO_ROOT / package for package in member_table.package_dirs()
     )
 
 

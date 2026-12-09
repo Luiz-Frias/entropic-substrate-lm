@@ -10,8 +10,9 @@ changes" only holds if a machine decides what counts as infra.
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
+import member_table
 import pytest
 import ship_scope
 
@@ -97,7 +98,12 @@ def _git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def _repo(tmp_path: Path, justfile: str = "container-test:\n    bash gate.sh\n") -> Path:
+GATE_JUSTFILE = (
+    "container-test:\n    bash gate.sh\n\nlogger-smoke-image:\n    podman run image smoke.py\n"
+)
+
+
+def _repo(tmp_path: Path, justfile: str = GATE_JUSTFILE) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -125,6 +131,35 @@ def test_a_change_to_the_container_test_recipe_requires_the_full_gate(tmp_path: 
     code, message = ship_scope.decide(ship_scope.changed_files(repo, "main"))
     assert code == ship_scope.EXIT_NEEDS_FULL
     assert "container-test" in message
+
+
+def test_a_change_to_the_logger_smoke_image_recipe_requires_the_full_gate(
+    tmp_path: Path,
+) -> None:
+    """Carried finding 1 of slice 1a: the second gate recipe was not watched."""
+    repo = _repo(tmp_path)
+    text = (repo / "justfile").read_text(encoding="utf-8")
+    (repo / "justfile").write_text(text.replace("podman run image", "podman run"), encoding="utf-8")
+    _commit(repo)
+    changed = ship_scope.changed_files(repo, "main")
+    assert changed.count("justfile (logger-smoke-image recipe)") == 1
+    assert "justfile (container-test recipe)" not in changed
+    code, message = ship_scope.decide(changed)
+    assert code == ship_scope.EXIT_NEEDS_FULL
+    assert "logger-smoke-image" in message
+
+
+def test_each_watched_recipe_is_reported_under_its_own_label(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    text = (repo / "justfile").read_text(encoding="utf-8")
+    edited = text.replace("bash gate.sh", "true").replace("smoke.py", "smoke.py --all")
+    (repo / "justfile").write_text(edited, encoding="utf-8")
+    _commit(repo)
+    changed = ship_scope.changed_files(repo, "main")
+    assert [label for label in changed if label.startswith("justfile (")] == [
+        "justfile (container-test recipe)",
+        "justfile (logger-smoke-image recipe)",
+    ]
 
 
 def test_a_change_to_another_recipe_in_the_justfile_stays_slim(tmp_path: Path) -> None:
@@ -158,7 +193,25 @@ def test_the_guarded_recipe_exists_in_this_repository() -> None:
     import repo_paths
 
     text = (repo_paths.REPO_ROOT / "justfile").read_text(encoding="utf-8")
-    assert "run_container_test.sh" in ship_scope.recipe_text(text, ship_scope.GATE_RECIPE)
+    assert "run_container_test.sh" in ship_scope.recipe_text(text, "container-test")
+    assert "logger_smoke.py" in ship_scope.recipe_text(text, "logger-smoke-image")
+
+
+def test_the_watched_recipes_are_exactly_the_two_live_gates() -> None:
+    assert ship_scope.GATE_RECIPES == ("container-test", "logger-smoke-image")
+
+
+def test_every_member_row_project_file_requires_the_full_gate() -> None:
+    """A member's dependency change takes the full gate, proven for every row of the table."""
+    projects = {
+        PurePosixPath(member.source_root).parent.joinpath("pyproject.toml").as_posix()
+        for member in member_table.MEMBERS
+    }
+    assert "pyproject.toml" in projects
+    assert len(projects) == len(member_table.MEMBERS), "two rows share one project file"
+    for project in sorted(projects):
+        assert ship_scope.requires_full([project]) == [project], project
+    assert ship_scope.requires_full(["packages/entropic-kernel/README.md"]) == []
 
 
 def test_a_non_ascii_live_path_is_matched_not_quoted_away(tmp_path: Path) -> None:

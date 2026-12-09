@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import tomllib
 
+import member_table
 from setuptools import find_namespace_packages
 
 import repo_paths
@@ -110,10 +111,13 @@ class TestBasedpyrightAndPrecommitIncludeRegexesStayAligned:
     This asserts they still agree, without editing .pre-commit-config.yaml
     (operator ask-first)."""
 
-    def test_pyproject_basedpyright_include_is_frozen(self) -> None:
+    def test_pyproject_basedpyright_include_is_exactly_the_source_roots_and_scripts(self) -> None:
+        """Exact, not a superset: a root the table dropped must leave the include too."""
         config = _pyproject()
         include = config["tool"]["basedpyright"]["include"]
-        assert include == ["src", "scripts"]
+        derived = [member.source_root for member in member_table.MEMBERS] + ["scripts"]
+        assert sorted(include) == sorted(derived)
+        assert len(set(include)) == len(include)
 
     def test_precommit_basedpyright_files_regex_matches_the_same_tree(self) -> None:
         pattern = _precommit_basedpyright_files_pattern()
