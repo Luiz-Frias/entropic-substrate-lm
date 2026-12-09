@@ -125,6 +125,15 @@ class TestBasedpyrightAndPrecommitIncludeRegexesStayAligned:
         assert pattern.match("scripts/run_exit_gate.py")
         assert not pattern.match("tests/repo/test_packaging_identity.py")
 
+    def test_precommit_basedpyright_files_regex_covers_every_member_source_root(self) -> None:
+        """Derived from the member table, so a member added later is covered or this goes red."""
+        pattern = _precommit_basedpyright_files_pattern()
+        for member in member_table.MEMBERS:
+            rel = f"{member.source_root}/{member.import_roots[0]}/__init__.py"
+            assert pattern.match(rel), (
+                f"{rel} (member {member.name!r}) not covered by the basedpyright files regex"
+            )
+
     def test_precommit_basedpyright_files_regex_covers_the_five_new_layer_markers(self) -> None:
         pattern = _precommit_basedpyright_files_pattern()
         for pkg in ("kernel", "core", "ladder", "historical", "composition"):

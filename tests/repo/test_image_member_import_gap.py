@@ -54,7 +54,12 @@ def uncovered_with_code(
     problems: list[str] = []
     for member in members:
         root = image_root(image, member.source_root, tracked)
-        directory = str(PurePosixPath(image.workdir) / PurePosixPath(member.source_root).parent)
+        member_dir = str(PurePosixPath(member.source_root).parent)
+        # Where the image puts the member's directory; one no COPY reaches keeps its
+        # workdir-relative spelling.
+        directory = image_root(image, member_dir, tracked) or str(
+            PurePosixPath(image.workdir) / member_dir
+        )
         if (root is not None and root in on_path) or directory in installed:
             continue
         code = [
@@ -190,6 +195,21 @@ def test_code_is_fine_once_the_member_is_installed_or_its_source_root_is_on_the_
     assert _problems(code, installed) == []
     assert _problems(code, on_path) == []
     assert len(_problems(code)) == 1
+
+
+def test_the_install_directory_follows_where_the_image_copies_the_member() -> None:
+    """A relocated ``COPY`` moves the member's directory, so the install must name the new spot."""
+    code = "def f() -> None: ...\n"
+    relocated = _BASE.replace("COPY packages/ ./packages/", "COPY packages/ ./vendor/")
+    at_new_spot = relocated.replace(
+        "RUN /bin/uv pip install --system --no-deps .",
+        "RUN /bin/uv pip install --system --no-deps . ./vendor/entropic-kernel",
+    )
+    at_old_spot = at_new_spot.replace("./vendor/entropic-kernel", "./packages/entropic-kernel")
+    assert _problems(code, at_new_spot) == []
+    problems = _problems(code, at_old_spot)
+    assert len(problems) == 1
+    assert "/app/vendor/entropic-kernel" in problems[0]
 
 
 def test_a_source_root_the_image_never_copies_is_judged_by_its_code() -> None:
