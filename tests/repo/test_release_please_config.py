@@ -158,7 +158,7 @@ def _members() -> list[member_table.Member]:
 
 def _project_file(member: member_table.Member) -> Path:
     """The member's own pyproject.toml: the parent of its source root."""
-    return REPO / Path(member.source_root).parent / "pyproject.toml"
+    return REPO / member_table.member_dir(member) / "pyproject.toml"
 
 
 def _member_project(member: member_table.Member) -> dict[str, Any]:

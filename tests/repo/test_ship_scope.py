@@ -204,7 +204,7 @@ def test_the_watched_recipes_are_exactly_the_two_live_gates() -> None:
 def test_every_member_row_project_file_requires_the_full_gate() -> None:
     """A member's dependency change takes the full gate, proven for every row of the table."""
     projects = {
-        PurePosixPath(member.source_root).parent.joinpath("pyproject.toml").as_posix()
+        PurePosixPath(member_table.member_dir(member)).joinpath("pyproject.toml").as_posix()
         for member in member_table.MEMBERS
     }
     assert "pyproject.toml" in projects

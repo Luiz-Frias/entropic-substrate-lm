@@ -52,9 +52,7 @@ _METADATA = (".dist-info", ".egg-info", ".pth", "__editable__")
 
 def member_directories(members: Sequence[member_table.Member]) -> list[str]:
     """The directories of the members that sit under ``packages``, never the residue's root."""
-    directories = [
-        ctx.normalize(str(PurePosixPath(member.source_root).parent)) for member in members
-    ]
+    directories = [ctx.normalize(member_table.member_dir(member)) for member in members]
     return [directory for directory in directories if directory != "."]
 
 
