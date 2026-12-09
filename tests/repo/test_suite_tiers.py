@@ -169,6 +169,27 @@ def test_ci_runs_the_same_gate_stage_and_only_adds_pytest_flags() -> None:
     assert [run for run in steps if " -m unit" in run] == []
 
 
+def test_ci_type_checks_the_paths_the_project_table_names() -> None:
+    """CI and the local recipe run the checker bare, so one include list selects for both.
+
+    MEASURED 2026-12-09 at bdcdc9bb: CI ran ``basedpyright src scripts`` while the local recipe
+    ran it bare, so ``[tool.basedpyright] include`` reached the workspace members locally and
+    CI never read one. A path on either command line reopens that gap.
+    """
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yaml").read_text())
+    ci = [
+        step["run"]
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "basedpyright" in step.get("run", "")
+    ]
+    assert ci == ["uv run --no-sync basedpyright"], ci
+    local = [
+        line.strip() for line in _recipe_body("typecheck").splitlines() if "basedpyright" in line
+    ]
+    assert local == ["uv run basedpyright"], local
+
+
 def test_a_stage_run_passes_extra_pytest_arguments_after_the_stages_own(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
