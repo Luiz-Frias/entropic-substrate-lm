@@ -152,11 +152,6 @@ def judge(
 # Repo-relative path to why it may spell a root. Exact match only; it can only shrink.
 _SAMPLE_TREE = "builds scratch trees for the code under test; the roots are sample text"
 ALLOWLIST: dict[str, str] = {
-    "tests/architecture/test_mapping_coverage.py": (
-        "DECISION PENDING (C13): widened to every portion of the root package it goes RED on the "
-        "three series members, which tools/mapping.json does not cover; still scans the residue "
-        "directory alone until the conductor rules"
-    ),
     "tests/architecture/test_shared_namespace_under_each_tool.py": (
         "builds a scratch project that copies a member's layout and tells each tool its own `src`"
     ),
