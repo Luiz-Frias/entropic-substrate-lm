@@ -17,8 +17,11 @@ from setuptools import find_namespace_packages
 import repo_paths
 
 _REPO_ROOT = repo_paths.REPO_ROOT
-_SRC = _REPO_ROOT / "src"
-_SRC_ROOT = _SRC / "entropic_substrate"
+# The root project is the residue's row of the member table: its build config discovers
+# packages under that row's source root, so both that root and its package come from the row.
+_RESIDUE = next(member for member in member_table.MEMBERS if member.name == "residue")
+_SRC = _REPO_ROOT / _RESIDUE.source_root
+_SRC_ROOT = _SRC / _RESIDUE.import_roots[0]
 
 _FROZEN_NEW_LAYER_PACKAGES = (
     "entropic_substrate.composition",
@@ -73,7 +76,7 @@ class TestPackagesFindDiscoversTheFiveLayerMarkers:
     def test_packages_find_config_is_unedited_where_src(self) -> None:
         config = _pyproject()
         find_cfg = config["tool"]["setuptools"]["packages"]["find"]
-        assert find_cfg == {"where": ["src"]}, (
+        assert find_cfg == {"where": [_RESIDUE.source_root]}, (
             "packages.find config changed -- DN-17 rules this collapses to a "
             "pin, never an edit; a real change here is a DECISION"
         )
@@ -137,5 +140,5 @@ class TestBasedpyrightAndPrecommitIncludeRegexesStayAligned:
     def test_precommit_basedpyright_files_regex_covers_the_five_new_layer_markers(self) -> None:
         pattern = _precommit_basedpyright_files_pattern()
         for pkg in ("kernel", "core", "ladder", "historical", "composition"):
-            rel = f"src/entropic_substrate/{pkg}/__init__.py"
+            rel = f"{_RESIDUE.source_root}/{_RESIDUE.import_roots[0]}/{pkg}/__init__.py"
             assert pattern.match(rel), f"{rel} not covered by the basedpyright files regex"

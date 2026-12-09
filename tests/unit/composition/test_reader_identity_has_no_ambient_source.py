@@ -25,16 +25,17 @@ from pathlib import Path
 
 import repo_paths
 
-_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
+_MANIFEST = repo_paths.module_path("entropic_substrate.kernel.identity.reader_manifest")
+_COMPOSITION = repo_paths.package_dirs("entropic_substrate.composition")
 _READER_GATES = (
-    _SRC / "ladder" / "run" / "checkpoint.py",
-    _SRC / "ladder" / "capture" / "capture.py",
-    _SRC / "kernel" / "identity" / "reader_manifest.py",
-    _SRC / "composition" / "reader_root.py",
+    repo_paths.module_path("entropic_substrate.ladder.run.checkpoint"),
+    repo_paths.module_path("entropic_substrate.ladder.capture.capture"),
+    _MANIFEST,
+    repo_paths.module_path("entropic_substrate.composition.reader_root"),
 )
 _COMPOSERS = frozenset({"load_readers", "compose_readers", "compose_identity"})
 _IDENTITY_NAMES = _COMPOSERS | {"ReaderIdentity"}
-_IDENTITY_HOME = (_SRC / "kernel" / "identity" / "reader_manifest.py", _SRC / "composition")
+_IDENTITY_HOME = (_MANIFEST, _COMPOSITION)
 
 
 def _tree(path: Path) -> ast.Module:
@@ -120,7 +121,9 @@ def _decorated_composers(tree: ast.Module) -> list[str]:
 
 
 def _is_identity_home(path: Path) -> bool:
-    return path == _IDENTITY_HOME[0] or _IDENTITY_HOME[1] in path.parents
+    return path == _IDENTITY_HOME[0] or any(
+        directory in path.parents for directory in _IDENTITY_HOME[1]
+    )
 
 
 def test_no_reader_gate_reads_the_environment() -> None:
@@ -138,7 +141,7 @@ def test_no_module_outside_the_identity_home_holds_or_composes_an_identity_at_mo
     None
 ):
     scanned = 0
-    for path in sorted(_SRC.rglob("*.py")):
+    for path in repo_paths.python_files(repo_paths.source_roots()):
         if _is_identity_home(path):
             continue
         scanned += 1
@@ -147,14 +150,14 @@ def test_no_module_outside_the_identity_home_holds_or_composes_an_identity_at_mo
 
 
 def test_the_identity_home_holds_no_identity_at_module_level() -> None:
-    for path in (_IDENTITY_HOME[0], *sorted(_IDENTITY_HOME[1].rglob("*.py"))):
+    for path in (_IDENTITY_HOME[0], *repo_paths.python_files(_IDENTITY_HOME[1])):
         assert _holders(_tree(path)) == [], path
 
 
 def _scanned_outside_tests() -> list[Path]:
     repo = repo_paths.REPO_ROOT
     return [
-        *sorted(_SRC.rglob("*.py")),
+        *repo_paths.python_files(repo_paths.source_roots()),
         *sorted((repo / "tools").glob("*.py")),
         *sorted((repo / "scripts").glob("*.py")),
     ]

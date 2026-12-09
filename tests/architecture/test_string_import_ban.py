@@ -4,8 +4,9 @@
 the contract was written: a string-only edge from the kernel to the ladder left it KEPT), so
 a lower layer could reach up without a single edge for the linter to read. The ban is:
 
-* no ``import_module`` or ``__import__`` call node in any file under ``src/`` outside
-  ``src/entropic_substrate/composition/``, the one place allowed to resolve names at run time;
+* no ``import_module`` or ``__import__`` call node in any file under any member's source
+  root (``scripts/member_table.py``) outside ``entropic_substrate.composition``, the one place
+  allowed to resolve names at run time;
 * none under ``tools/``;
 * under ``scripts/``, only the three in ``scripts/logger_smoke.py``, a registry-driven smoke
   harness outside ``src`` and outside this horizon's touch set. That exclusion is pinned by
@@ -32,8 +33,11 @@ the layers contract cannot see, not against code written to evade it.
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+import member_table
 
 import repo_paths
 
@@ -96,25 +100,31 @@ def scan_file(path: Path, relative: str) -> list[Hit]:
     return hits
 
 
-def _scan_tree(root: Path, skip: Path | None = None) -> list[Hit]:
+def _scan_tree(root: Path, *, base: Path, skip: Sequence[Path] = ()) -> list[Hit]:
+    """Every hit under ``root``, labelled by path relative to ``base``; ``skip`` by directory."""
     hits: list[Hit] = []
     for path in sorted(root.rglob("*.py")):
-        if skip is not None and path.is_relative_to(skip):
+        if any(path.is_relative_to(directory) for directory in skip):
             continue
-        hits.extend(scan_file(path, path.relative_to(root).as_posix()))
+        hits.extend(scan_file(path, path.relative_to(base).as_posix()))
     return hits
 
 
-def violations(src: Path, tools: Path, scripts: Path) -> list[str]:
+def violations(root: Path, sources: Sequence[Path], skip: Sequence[Path] = ()) -> list[str]:
+    """Hits under every source root, then ``tools/``, then ``scripts/``, labelled repo-relative.
+
+    ``skip`` holds the directories allowed to resolve names at run time. They are given as
+    directories, never as names relative to a root: a scan that spans several members would
+    otherwise exempt a same-named folder in a member that has no right to one.
+    """
     found: list[str] = []
-    package = src / "entropic_substrate"
-    found.extend(
-        f"src/{hit.file}:{hit.function}"
-        for hit in _scan_tree(package, skip=package / "composition")
-    )
-    found.extend(f"tools/{hit.file}:{hit.function}" for hit in _scan_tree(tools))
+    for source in sources:
+        found.extend(
+            f"{hit.file}:{hit.function}" for hit in _scan_tree(source, base=root, skip=skip)
+        )
+    found.extend(f"{hit.file}:{hit.function}" for hit in _scan_tree(root / "tools", base=root))
     by_file: dict[str, list[str]] = {}
-    for hit in _scan_tree(scripts):
+    for hit in _scan_tree(root / "scripts", base=root / "scripts"):
         by_file.setdefault(hit.file, []).append(hit.function)
     for file, functions in sorted(by_file.items()):
         if file in SCRIPT_EXCLUSIONS and tuple(sorted(functions)) == SCRIPT_EXCLUSIONS[file]:
@@ -136,22 +146,50 @@ _SMOKE = (
 )
 
 
-def _fake(tmp_path: Path) -> tuple[Path, Path, Path]:
+COMPOSITION = "entropic_substrate.composition"
+
+
+def _fake(tmp_path: Path) -> Path:
     src, tools, scripts = tmp_path / "src", tmp_path / "tools", tmp_path / "scripts"
     _write(src / "entropic_substrate" / "ladder" / "run.py", "X = 1\n")
     _write(src / "entropic_substrate" / "composition" / "root.py", "X = 1\n")
     _write(tools / "tool.py", "X = 1\n")
     _write(scripts / "logger_smoke.py", _SMOKE)
-    return src, tools, scripts
+    return tmp_path
+
+
+def _check(root: Path) -> list[str]:
+    """The live rule, applied to a fake tree holding the residue's one source root."""
+    return violations(
+        root, [root / "src"], skip=[root / "src" / "entropic_substrate" / "composition"]
+    )
+
+
+def _live() -> list[str]:
+    return violations(
+        repo_paths.REPO_ROOT,
+        repo_paths.source_roots(),
+        skip=repo_paths.package_dirs(COMPOSITION),
+    )
 
 
 def test_the_live_tree_has_no_string_import_outside_the_composition_root() -> None:
-    root = repo_paths.REPO_ROOT
-    assert violations(root / "src", root / "tools", root / "scripts") == []
+    assert _live() == []
+
+
+def test_the_live_scan_reads_every_members_source_root_and_skips_one_directory() -> None:
+    roots = repo_paths.source_roots()
+    assert len(roots) == len(member_table.MEMBERS) == 8
+    skipped = repo_paths.package_dirs(COMPOSITION)
+    assert [path.relative_to(repo_paths.REPO_ROOT).as_posix() for path in skipped] == [
+        "src/entropic_substrate/composition"
+    ]
+    assert any(path.is_relative_to(skipped[0]) for path in repo_paths.python_files(roots))
 
 
 def test_the_live_scripts_exclusion_is_exactly_the_three_named_calls() -> None:
-    hits = _scan_tree(repo_paths.REPO_ROOT / "scripts")
+    scripts = repo_paths.REPO_ROOT / "scripts"
+    hits = _scan_tree(scripts, base=scripts)
     assert sorted((hit.file, hit.function) for hit in hits) == [
         ("logger_smoke.py", "emitter_of"),
         ("logger_smoke.py", "event_of"),
@@ -161,153 +199,202 @@ def test_the_live_scripts_exclusion_is_exactly_the_three_named_calls() -> None:
 
 
 def test_the_fake_tree_is_clean(tmp_path: Path) -> None:
-    assert violations(*_fake(tmp_path)) == []
+    assert _check(_fake(tmp_path)) == []
 
 
 def test_a_string_import_in_a_layer_module_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "ladder" / "run.py",
         "from importlib import import_module\n\n\ndef reach() -> object:\n"
         "    return import_module('entropic_substrate.core')\n",
     )
-    assert violations(src, tools, scripts) == ["src/ladder/run.py:reach"]
+    assert _check(root) == ["src/entropic_substrate/ladder/run.py:reach"]
 
 
 def test_the_same_call_inside_the_composition_root_stays_green(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "composition" / "root.py",
         "import importlib\n\nX = importlib.import_module('entropic_substrate.core')\n",
     )
-    assert violations(src, tools, scripts) == []
+    assert _check(root) == []
 
 
 def test_a_new_string_import_under_scripts_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    scripts = root / "scripts"
     _write(scripts / "other.py", "import importlib\nX = importlib.import_module('x')\n")
-    assert violations(src, tools, scripts) == ["scripts/other.py:<module>"]
+    assert _check(root) == ["scripts/other.py:<module>"]
 
 
 def test_a_fourth_call_in_the_excluded_script_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    scripts = root / "scripts"
     _write(
         scripts / "logger_smoke.py",
         _SMOKE + "\n\ndef extra() -> object:\n    return importlib.import_module('d')\n",
     )
-    assert len(violations(src, tools, scripts)) == 4
+    assert len(_check(root)) == 4
 
 
 def test_a_moved_call_in_the_excluded_script_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    scripts = root / "scripts"
     _write(scripts / "logger_smoke.py", _SMOKE.replace("def render_of", "def renamed_of"))
-    assert violations(src, tools, scripts) != []
+    assert _check(root) != []
 
 
 def test_a_string_import_under_tools_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(tools / "tool.py", "def go() -> object:\n    return __import__('os')\n")
-    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+    assert _check(root) == ["tools/tool.py:go"]
 
 
 def test_an_alias_of_the_function_is_followed(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(
         tools / "tool.py",
         "from importlib import import_module as load\n\n\ndef go() -> object:\n"
         "    return load('os')\n",
     )
-    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+    assert _check(root) == ["tools/tool.py:go"]
 
 
 def test_a_module_alias_and_a_name_alias_are_followed(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "ladder" / "run.py",
         "import importlib as il\nfetch = __import__\n\n\ndef a() -> object:\n"
         "    return il.import_module('os')\n\n\ndef b() -> object:\n    return fetch('os')\n",
     )
     # ``fetch = __import__`` is itself a spelling now, so the module-level binding is a hit too
-    assert violations(src, tools, scripts) == [
-        "src/ladder/run.py:<module>",
-        "src/ladder/run.py:a",
-        "src/ladder/run.py:b",
+    assert _check(root) == [
+        "src/entropic_substrate/ladder/run.py:<module>",
+        "src/entropic_substrate/ladder/run.py:a",
+        "src/entropic_substrate/ladder/run.py:b",
     ]
 
 
 def test_a_plain_attribute_access_is_not_a_call(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(
         tools / "tool.py",
         "import importlib\nfrom importlib import metadata\nX = metadata.version('x')\n"
         "Y = importlib.util\n",
     )
-    assert violations(src, tools, scripts) == []
+    assert _check(root) == []
 
 
 # --- the ban binds the spelling too, not only the call --------------------------------------
 
 
 def test_a_getattr_lookup_of_the_function_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "ladder" / "run.py",
         "import importlib\n\n\ndef reach() -> object:\n"
         "    return getattr(importlib, 'import_module')('os')\n",
     )
-    assert violations(src, tools, scripts) == ["src/ladder/run.py:reach"]
+    assert _check(root) == ["src/entropic_substrate/ladder/run.py:reach"]
 
 
 def test_a_dict_lookup_of_the_function_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(
         tools / "tool.py",
         "import importlib\n\n\ndef go() -> object:\n"
         "    return importlib.__dict__['import_module']('os')\n",
     )
-    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+    assert _check(root) == ["tools/tool.py:go"]
 
 
 def test_a_dunder_import_spelled_as_a_string_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(
         tools / "tool.py",
         "import builtins\n\n\ndef go() -> object:\n    return getattr(builtins, '__import__')('os')\n",
     )
-    assert violations(src, tools, scripts) == ["tools/tool.py:go"]
+    assert _check(root) == ["tools/tool.py:go"]
 
 
 def test_a_bare_reference_that_is_never_called_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "ladder" / "run.py",
         "from importlib import import_module\nHANDLE = import_module\n",
     )
-    assert violations(src, tools, scripts) != []
+    assert _check(root) != []
 
 
 def test_a_string_spelling_inside_composition_stays_green(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    src = root / "src"
     _write(
         src / "entropic_substrate" / "composition" / "root.py",
         "import importlib\nX = getattr(importlib, 'import_module')\n",
     )
-    assert violations(src, tools, scripts) == []
+    assert _check(root) == []
 
 
 def test_an_extra_spelling_in_the_excluded_script_goes_red(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    scripts = root / "scripts"
     _write(
         scripts / "logger_smoke.py",
         _SMOKE + "\n\ndef extra() -> object:\n    return getattr(importlib, 'import_module')\n",
     )
-    assert violations(src, tools, scripts) != []
+    assert _check(root) != []
 
 
 def test_a_name_that_merely_contains_the_word_is_not_a_hit(tmp_path: Path) -> None:
-    src, tools, scripts = _fake(tmp_path)
+    root = _fake(tmp_path)
+    tools = root / "tools"
     _write(
         tools / "tool.py",
         "def import_module_names() -> str:\n    return 'the import_module family'\n",
     )
-    assert violations(src, tools, scripts) == []
+    assert _check(root) == []
+
+
+# --- the scan reads every member's source root, not only the residue's -----------------------
+
+_GHOST = member_table.Member(
+    "ghost", "packages/ghost/src", ("ghost",), "packages/ghost/tests", ("unit",)
+)
+_REACH = "import importlib\n\n\ndef reach() -> object:\n    return importlib.import_module('os')\n"
+
+
+def _check_members(root: Path) -> list[str]:
+    members = (member_table.MEMBERS[0], _GHOST)
+    return violations(
+        root,
+        repo_paths.source_roots(root=root, members=members),
+        skip=[root / "src" / "entropic_substrate" / "composition"],
+    )
+
+
+def test_a_string_import_planted_under_another_members_source_root_goes_red(
+    tmp_path: Path,
+) -> None:
+    root = _fake(tmp_path)
+    assert _check_members(root) == []
+    _write(root / "packages" / "ghost" / "src" / "ghost" / "planted.py", _REACH)
+    assert _check_members(root) == ["packages/ghost/src/ghost/planted.py:reach"]
+
+
+def test_a_same_named_composition_folder_in_another_member_is_not_exempt(tmp_path: Path) -> None:
+    """The exemption is one resolved directory, not the name ``composition`` under any root."""
+    root = _fake(tmp_path)
+    _write(root / "packages" / "ghost" / "src" / "ghost" / "composition" / "x.py", _REACH)
+    assert _check_members(root) == ["packages/ghost/src/ghost/composition/x.py:reach"]

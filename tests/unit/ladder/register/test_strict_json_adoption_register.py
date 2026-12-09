@@ -68,8 +68,11 @@ from entropic_substrate.ladder.register.d1_registration_codec import (
 )
 from entropic_substrate.ladder.register.ladder import ParameterMatchReference
 
-_REPO_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate" / "ladder"
-_SCANNED = (_REPO_SRC / "register", _REPO_SRC / "gate")
+# Each package is resolved by dotted name through the member table (never a spelled root).
+_SCANNED = {
+    **repo_paths.package_files_keyed("entropic_substrate.ladder.register"),
+    **repo_paths.package_files_keyed("entropic_substrate.ladder.gate"),
+}
 _FORBIDDEN = frozenset(
     {"_pairs", "_design_pairs", "_strict_pairs", "_nonfinite", "_reject_constant"}
 )
@@ -98,11 +101,10 @@ def test_the_ast_walk_detects_a_local_hook_definition_at_any_depth() -> None:
 
 
 def test_register_and_gate_define_no_local_strict_json_hooks() -> None:
-    files = [path for root in _SCANNED for path in sorted(root.rglob("*.py"))]
-    assert len(files) > 10, "scan is misrooted: positive control on the file count failed"
+    assert len(_SCANNED) > 10, "scan is misrooted: positive control on the file count failed"
     found = {
-        path.relative_to(_REPO_SRC).as_posix(): names
-        for path in files
+        rel: names
+        for rel, path in _SCANNED.items()
         if (names := _forbidden_definitions(path.read_text(encoding="utf-8")))
     }
     assert found == {}

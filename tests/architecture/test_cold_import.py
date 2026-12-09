@@ -29,7 +29,6 @@ import pytest
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
-SRC_ROOT = REPO_ROOT / "src" / "entropic_substrate"
 
 LANDED_ROOTS = ("kernel", "core", "ladder", "historical", "composition")
 
@@ -49,29 +48,25 @@ print({marker!r})
 def _tree_derived_landed_modules() -> list[str]:
     """Every importable module dotted name under the five landed roots,
     read directly from the tracked tree -- never a fragment, gen_shims, or
-    tools/mapping.json (both retire with the generator in this commit)."""
+    tools/mapping.json (both retire with the generator in this commit).
+
+    Each root is resolved by dotted name through the member table. A root that exists in no
+    member, or holds no Python file, fails by name: an absent root used to be skipped, so a
+    package that moved turned this walk vacuous. A dotted name two files produce fails too.
+    """
     out: list[str] = []
     for root_name in LANDED_ROOTS:
-        root_dir = SRC_ROOT / root_name
-        if root_dir.is_file():
-            # a bare leaf module at src/entropic_substrate/<root>.py (none
-            # expected among the five landed roots, but handled for parity
-            # with the package case below)
-            out.append(f"entropic_substrate.{root_name}")
-            continue
-        if not root_dir.is_dir():
-            continue
-        for p in sorted(root_dir.rglob("*.py")):
-            if "__pycache__" in p.parts:
-                continue
-            rel = p.relative_to(SRC_ROOT.parent).with_suffix("")
-            parts = list(rel.parts)
-            if parts[-1] == "__init__":
-                parts = parts[:-1]
-            out.append(".".join(parts))
-        # the root package's own __init__, if the loop above skipped it
-        # because rglob does not include the directory itself
-    return sorted(set(out))
+        dotted_root = f"entropic_substrate.{root_name}"
+        repo_paths.package_files(dotted_root)  # at least one file across the portions
+        for directory in repo_paths.package_dirs(dotted_root):
+            for p in sorted(directory.rglob("*.py")):
+                parts = [*dotted_root.split("."), *p.relative_to(directory).with_suffix("").parts]
+                if parts[-1] == "__init__":
+                    parts = parts[:-1]
+                out.append(".".join(parts))
+    duplicated = sorted({name for name in out if out.count(name) > 1})
+    assert duplicated == [], f"one dotted name from two files: {duplicated}"
+    return sorted(out)
 
 
 def _run_cold_import(dotted: str) -> subprocess.CompletedProcess[str]:

@@ -111,7 +111,7 @@ def _outside_src_callers() -> list[str]:
 @cache
 def _run_import_audit() -> dict[str, object]:
     root = repo_paths.REPO_ROOT
-    env = {**os.environ, "PYTHONPATH": str(root / "src")}
+    env = {**os.environ, "PYTHONPATH": repo_paths.source_path(root=root)}
     done = subprocess.run(
         [sys.executable, "-c", _IMPORT_AUDIT, *_outside_src_callers()],
         capture_output=True,

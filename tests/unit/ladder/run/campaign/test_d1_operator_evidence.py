@@ -87,8 +87,9 @@ def _resume_request(
 
 
 def test_duplicate_operator_trainer_input_wire_is_retired() -> None:
-    source_root = repo_paths.REPO_ROOT / "src/entropic_substrate"
-    production = "\n".join(path.read_text() for path in source_root.rglob("*.py"))
+    production = "\n".join(
+        path.read_text() for path in repo_paths.python_files(repo_paths.source_roots())
+    )
 
     assert "D1TrainerInputEnvelope" not in production
     assert "d1-operator-trainer-input-v1" not in production

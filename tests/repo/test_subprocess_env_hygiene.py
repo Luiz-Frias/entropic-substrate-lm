@@ -27,13 +27,17 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
+import member_table
 import pytest
 
 import repo_paths
 
-TESTS_DIR = repo_paths.TESTS_ROOT
+# The guard's own file is skipped by its repo-relative path, never by its name: a same-named
+# file under another member's tests root is a different file and is scanned.
+_OWN_RELATIVE = Path(__file__).resolve().relative_to(repo_paths.REPO_ROOT).as_posix()
 
 # A subprocess argv list whose first element is uv: ["uv", ...] / ['uv', ...].
 _UV_ARGV0 = re.compile(r"""\[\s*["']uv["']\s*,""")
@@ -84,14 +88,19 @@ def admitted(relative: str, line: str) -> bool:
     )
 
 
-def _scan() -> tuple[list[str], list[str]]:
-    """``(refused, admitted)`` sites of every uv argv in the tests, as ``path:line: text``."""
+def _scan(
+    root: Path = repo_paths.REPO_ROOT, members: Sequence[member_table.Member] | None = None
+) -> tuple[list[str], list[str]]:
+    """``(refused, admitted)`` sites of every uv argv in every member's tests root.
+
+    Each site is ``path:line: text`` with the path relative to ``root``.
+    """
     refused: list[str] = []
     allowed: list[str] = []
-    for path in sorted(TESTS_DIR.rglob("*.py")):
-        if path.name == Path(__file__).name:
+    for path in repo_paths.python_files(repo_paths.tests_roots(root=root, members=members)):
+        relative = path.relative_to(root).as_posix()
+        if relative == _OWN_RELATIVE:
             continue
-        relative = path.relative_to(repo_paths.REPO_ROOT).as_posix()
         for lineno, line in enumerate(path.read_text().splitlines(), start=1):
             if _UV_ARGV0.search(line):
                 site = f"{relative}:{lineno}: {line.strip()}"
@@ -159,3 +168,59 @@ def test_the_admitted_file_holds_no_other_uv_argv() -> None:
     text = (repo_paths.REPO_ROOT / _ALLOWED).read_text()
     assert len(_UV_ARGV0.findall(text)) == 1
     assert '"--version"' not in text
+
+
+# --- the scan covers every member's tests root ----------------------------------------------
+
+_GHOST = member_table.Member(
+    "ghost", "packages/ghost/src", ("ghost",), "packages/ghost/tests", ("unit",)
+)
+_MEMBERS = (member_table.MEMBERS[0], _GHOST)
+_UV_RUN = 'import subprocess\nsubprocess.run(["uv", "run", "pytest"])\n'
+
+
+def _plant(root: Path, relative: str, text: str) -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_the_live_scan_reads_every_members_tests_root() -> None:
+    roots = repo_paths.tests_roots()
+    assert len(roots) == len(member_table.MEMBERS) == 8
+    assert any("packages" in path.parts for path in repo_paths.python_files(roots))
+
+
+def test_a_uv_argv_planted_in_a_members_test_is_refused(tmp_path: Path) -> None:
+    _plant(tmp_path, "tests/repo/test_clean.py", "X = 1\n")
+    assert _scan(tmp_path, _MEMBERS) == ([], [])
+    _plant(tmp_path, "packages/ghost/tests/unit/test_planted.py", _UV_RUN)
+    refused, allowed = _scan(tmp_path, _MEMBERS)
+    assert [site.split(":")[0] for site in refused] == ["packages/ghost/tests/unit/test_planted.py"]
+    assert allowed == []
+
+
+def test_a_same_named_copy_of_this_file_elsewhere_under_a_scanned_root_is_refused(
+    tmp_path: Path,
+) -> None:
+    _plant(tmp_path, _OWN_RELATIVE, _UV_RUN)  # the one file the skip names: not scanned
+    assert _scan(tmp_path, _MEMBERS) == ([], [])
+    name = Path(_OWN_RELATIVE).name
+    _plant(tmp_path, f"packages/ghost/tests/repo/{name}", _UV_RUN)
+    _plant(tmp_path, f"tests/unit/{name}", _UV_RUN)
+    refused, _ = _scan(tmp_path, _MEMBERS)
+    assert sorted(site.split(":")[0] for site in refused) == [
+        f"packages/ghost/tests/repo/{name}",
+        f"tests/unit/{name}",
+    ]
+
+
+def test_the_admitted_file_name_under_a_member_is_not_admitted(tmp_path: Path) -> None:
+    line = _ARGV + "\n"
+    _plant(tmp_path, _ALLOWED, line)
+    _plant(tmp_path, "packages/ghost/tests/repo/test_image_install_resolution.py", line)
+    refused, allowed = _scan(tmp_path, _MEMBERS)
+    assert [site.split(":")[0] for site in allowed] == [_ALLOWED]
+    assert [site.split(":")[0] for site in refused] == [
+        "packages/ghost/tests/repo/test_image_install_resolution.py"
+    ]

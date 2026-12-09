@@ -33,7 +33,7 @@ def test_nested_pytest_does_not_consume_or_modify_the_callers_index(tmp_path: Pa
     root = repo_paths.REPO_ROOT
     environment = {
         "PATH": os.environ["PATH"],
-        "PYTHONPATH": str(root / "src"),
+        "PYTHONPATH": repo_paths.source_path(root=root),
         "GIT_INDEX_FILE": str(foreign),
     }
     result = subprocess.run(

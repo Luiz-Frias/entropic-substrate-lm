@@ -146,9 +146,11 @@ from entropic_substrate.ladder.run.transport.d1_trainer_request_codec import (
 )
 from entropic_substrate.ladder.run.values.d1_operator_ports import D1OperatorTransportError
 
-_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
-_RUN = _SRC / "ladder" / "run"
-_D1_CLI = _SRC / "composition" / "wiring" / "d1_cli.py"
+# The ``run`` package, resolved by dotted name through the member table, and the one module
+# beside it; a key is the file's path below its import root.
+_RUN_FILES = repo_paths.package_files_keyed("entropic_substrate.ladder.run")
+_D1_CLI_PATH = repo_paths.module_path("entropic_substrate.composition.wiring.d1_cli")
+_D1_CLI = "composition/wiring/d1_cli.py"
 _EXEMPT = frozenset({"ladder/run/journal.py"})
 # FOR-1577 finding: strict_loads had no parse_float hook, so the billing parser
 # (parse_float=Decimal, a 17-significant-digit amount pinned in
@@ -176,8 +178,8 @@ def _forbidden_definitions(source: str) -> list[str]:
     ]
 
 
-def _scanned_files() -> list[Path]:
-    return [*sorted(_RUN.rglob("*.py")), _D1_CLI]
+def _scanned_files() -> dict[str, Path]:
+    return {**_RUN_FILES, _D1_CLI: _D1_CLI_PATH}
 
 
 def test_the_ast_walk_detects_a_local_hook_definition_at_any_depth() -> None:
@@ -190,12 +192,12 @@ def test_run_and_d1_cli_define_no_local_strict_json_hooks() -> None:
     files = _scanned_files()
     assert len(files) > 100, "scan is misrooted: positive control on the file count failed"
     assert _D1_CLI in files, "d1_cli.py is part of the scan"
-    assert _RUN / "journal.py" in files, "exempt file must be scanned-then-skipped"
-    assert _RUN / "provider" / "d1_runpod_adapter.py" in files
+    assert "ladder/run/journal.py" in files, "exempt file must be scanned-then-skipped"
+    assert "ladder/run/provider/d1_runpod_adapter.py" in files
     found = {
         rel: names
-        for path in files
-        if (rel := path.relative_to(_SRC).as_posix()) not in _EXEMPT | _PENDING
+        for rel, path in files.items()
+        if rel not in _EXEMPT | _PENDING
         if (names := _forbidden_definitions(path.read_text(encoding="utf-8")))
     }
     assert found == {}

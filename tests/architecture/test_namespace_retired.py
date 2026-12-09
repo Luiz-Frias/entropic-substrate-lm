@@ -17,25 +17,37 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import member_table
 import pytest
 
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
 
-_RETIRED_DIRECTORIES = (
-    "src/entropic_substrate/analysis",
-    "src/entropic_substrate/data",
-    "src/entropic_substrate/evidence",
-    "src/entropic_substrate/experiments",
-    "src/entropic_substrate/geometry",
-    "src/entropic_substrate/init",
-    "src/entropic_substrate/layers",
-    "src/entropic_substrate/models",
-    "src/entropic_substrate/observation",
-    "src/entropic_substrate/predictive_state",
-    "src/entropic_substrate/sentence_prediction",
+_ROOT_PACKAGE = "entropic_substrate"
+_RETIRED_NAMES = (
+    "analysis",
+    "data",
+    "evidence",
+    "experiments",
+    "geometry",
+    "init",
+    "layers",
+    "models",
+    "observation",
+    "predictive_state",
+    "sentence_prediction",
 )
+# A retired directory is refused under every member's portion of the root package, the
+# residue's first. The ids of the residue's rows are the ids this table always had.
+_RETIRED_DIRECTORIES = tuple(
+    path
+    for name in _RETIRED_NAMES
+    for path in member_table.package_candidates(f"{_ROOT_PACKAGE}.{name}")
+)
+# Composed at runtime, never a literal chain (P13-NAMESPACE-RULE): the dotted spelling would
+# itself be flagged by tests/architecture/test_no_old_prefix.py's whole-tree scan.
+_LEGACY_DIRECTORIES = member_table.package_candidates(_ROOT_PACKAGE + "." + "__legacy")
 
 
 def _git_ls_files(*pathspecs: str) -> list[str]:
@@ -50,8 +62,8 @@ def _git_ls_files(*pathspecs: str) -> list[str]:
 
 
 def test_legacy_directory_has_no_tracked_files() -> None:
-    tracked = _git_ls_files("src/entropic_substrate/__legacy")
-    assert tracked == [], f"src/entropic_substrate/__legacy/ still has tracked files: {tracked}"
+    tracked = _git_ls_files(*_LEGACY_DIRECTORIES)
+    assert tracked == [], f"{_LEGACY_DIRECTORIES} still has tracked files: {tracked}"
 
 
 @pytest.mark.parametrize("directory", _RETIRED_DIRECTORIES)
@@ -68,7 +80,7 @@ def test_zero_generated_by_gen_shims_markers_under_src_tests_tools_scripts() -> 
     does)."""
     self_rel = Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
     offenders: list[str] = []
-    for d in ("src", "tests", "tools", "scripts"):
+    for d in (*member_table.source_roots(), *member_table.tests_roots(), "tools", "scripts"):
         for rel in _git_ls_files(d):
             if rel == self_rel:
                 continue
@@ -86,7 +98,7 @@ def test_zero_pyi_files_under_src() -> None:
     """All 327 .pyi files under src/ at 3bb96ce were generator shims
     (measured); the lane re-measures here rather than assuming it -- a
     non-shim .pyi under src/ would retract this arm, not silently pass."""
-    all_pyi = [f for f in _git_ls_files("src") if f.endswith(".pyi")]
+    all_pyi = [f for f in _git_ls_files(*member_table.source_roots()) if f.endswith(".pyi")]
     assert all_pyi == [], f".pyi file(s) survived under src/: {all_pyi}"
 
 

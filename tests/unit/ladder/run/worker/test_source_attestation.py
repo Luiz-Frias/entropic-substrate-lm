@@ -167,7 +167,7 @@ def test_no_module_under_src_imports_from_scripts() -> None:
         path.stem for path in (repo_paths.REPO_ROOT / "scripts").glob("*.py")
     }
     hits: list[str] = []
-    for source in sorted((repo_paths.REPO_ROOT / "src").rglob("*.py")):
+    for source in repo_paths.python_files(repo_paths.source_roots()):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             names: list[str] = []
             if isinstance(node, ast.Import):

@@ -44,10 +44,11 @@ from pathlib import Path
 
 import pytest
 
+import graph_modules
 import repo_paths
 
 _REPO_ROOT = repo_paths.REPO_ROOT
-_SRC_ROOT = _REPO_ROOT / "src" / "entropic_substrate"
+_ROOT_PACKAGE = "entropic_substrate"
 
 
 def _canonical_sentinel_key(node: str) -> str:
@@ -77,14 +78,8 @@ def _all_graph_modules() -> tuple[str, ...]:
     """Every dotted module path over the live tree, via the same measurement
     oracle the epoch fixture uses (tools/import_graph.py) -- never a
     hand-written list, so a module a phase adds or a probe mutation drops is
-    swept automatically."""
-    tools_dir = _REPO_ROOT / "tools"
-    if str(tools_dir) not in sys.path:
-        sys.path.insert(0, str(tools_dir))
-    from import_graph import build_graph  # local import: tools/ is not a package
-
-    mods, _edges = build_graph(_SRC_ROOT, "entropic_substrate")
-    return tuple(sorted(mods.keys()))
+    swept automatically. Every member's portion of the root package is read."""
+    return tuple(sorted(graph_modules.module_names(_ROOT_PACKAGE)))
 
 
 def _is_bare_object_call(node: ast.expr | None) -> bool:
@@ -97,12 +92,22 @@ def _is_bare_object_call(node: ast.expr | None) -> bool:
     )
 
 
-def _module_dotted_name(path: Path) -> str:
-    rel = path.relative_to(_SRC_ROOT.parent).with_suffix("")
+def _module_dotted_name(path: Path, source_root: Path) -> str:
+    rel = path.relative_to(source_root).with_suffix("")
     parts = list(rel.parts)
     if parts[-1] == "__init__":
         parts = parts[:-1]
     return ".".join(parts)
+
+
+def _source_files() -> list[tuple[Path, Path]]:
+    """Every ``*.py`` of every member's source root, with the root that owns it."""
+    return [
+        (path, root)
+        for root in repo_paths.source_roots()
+        for path in repo_paths.python_files([root])
+        if "__pycache__" not in path.parts
+    ]
 
 
 def discover_module_level_sentinels() -> dict[str, tuple[str, ...]]:
@@ -111,9 +116,7 @@ def discover_module_level_sentinels() -> dict[str, tuple[str, ...]]:
     for every module carrying at least one, over the real installed source
     tree -- never a hand-written module list."""
     found: dict[str, tuple[str, ...]] = {}
-    for path in sorted(_SRC_ROOT.rglob("*.py")):
-        if "__pycache__" in path.parts:
-            continue
+    for path, source_root in _source_files():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         names: list[str] = []
         for node in tree.body:
@@ -123,7 +126,7 @@ def discover_module_level_sentinels() -> dict[str, tuple[str, ...]]:
                 if isinstance(node.target, ast.Name):
                     names.append(node.target.id)
         if names:
-            found[_module_dotted_name(path)] = tuple(names)
+            found[_module_dotted_name(path, source_root)] = tuple(names)
     return found
 
 
@@ -182,9 +185,7 @@ class TestSentinelPredicateCountIsFrozen:
             return names
 
         assign_only_total = 0
-        for path in sorted(_SRC_ROOT.rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
+        for path, _source_root in _source_files():
             assign_only_total += len(assign_only(path))
         assert assign_only_total == 8, (
             "the Assign-only count moved -- re-derive both the retracted "

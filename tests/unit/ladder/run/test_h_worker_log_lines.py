@@ -1354,13 +1354,15 @@ def test_ladder_capture_never_imports_the_run_layer() -> None:
     ``ladder/capture`` (relative and function-scope ones included) and fails on any
     that lands in ``entropic_substrate.ladder.run``.
     """
-    src = repo_paths.REPO_ROOT / "src"
     forbidden = "entropic_substrate.ladder.run"
     scanned = 0
     offenders: list[str] = []
-    for path in sorted((src / "entropic_substrate" / "ladder" / "capture").rglob("*.py")):
+    # The package is resolved by dotted name through the member table; a key is the path below
+    # its import root, so the dotted position of each file is the root name followed by the key.
+    capture = repo_paths.package_files_keyed("entropic_substrate.ladder.capture")
+    for key, path in capture.items():
         scanned += 1
-        package = path.relative_to(src).with_suffix("").parts[:-1]
+        package = ("entropic_substrate", *Path(key).with_suffix("").parts[:-1])
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
             if isinstance(node, ast.Import):
                 targets = [alias.name for alias in node.names]
@@ -1372,7 +1374,7 @@ def test_ladder_capture_never_imports_the_run_layer() -> None:
             else:
                 continue
             offenders += [
-                f"{path.relative_to(src)}:{node.lineno} -> {target}"
+                f"{key}:{node.lineno} -> {target}"
                 for target in targets
                 if target == forbidden or target.startswith(forbidden + ".")
             ]

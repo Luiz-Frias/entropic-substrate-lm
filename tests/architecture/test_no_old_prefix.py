@@ -34,6 +34,8 @@ import ast
 import re
 from pathlib import Path
 
+import member_table
+
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
@@ -64,7 +66,15 @@ ROOT_FROM_IMPORT_RE = re.compile(
     rf"(?<![A-Za-z0-9_.])from\s+entropic_substrate\s+import\s+({_IDENT})"
 )
 
-PY_SUBJECT_DIRS = ("src", "tests", "scripts", "tools", "notebooks")
+# Every member's source root and tests root come from the member table, so a member added
+# there is scanned without an edit here; the three beside them hold no member.
+PY_SUBJECT_DIRS = (
+    *member_table.source_roots(),
+    *member_table.tests_roots(),
+    "scripts",
+    "tools",
+    "notebooks",
+)
 NONPY_SUBJECTS = (
     "justfile",
     "Containerfile",
