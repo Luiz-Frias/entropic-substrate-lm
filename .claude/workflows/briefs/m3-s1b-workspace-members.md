@@ -150,6 +150,8 @@ pytest. It moves no existing module.
 - The image's dependency layer is unaffected `[S]`: `uv export --frozen --no-dev --group
   deploy --prune torch --no-emit-project` on a workspace lock, with members in the dev group
   and no member directory present, yields the same 494 requirement lines as the trunk.
+  RETRACTED 2026-12-09 as a statement about the image build: it measures the export step
+  (`Containerfile:57`) only. The project install (`Containerfile:75`) fails; see Amendment 1.
 
 ## Contract (settled; the design gate adjudicates the shape inside it)
 
@@ -203,7 +205,8 @@ pytest. It moves no existing module.
 - new tests for contract rows 3 and 4 under `tests/architecture/` or `tests/repo/`
 
 Not touched: any reader member; `tests/suite_plugin.py`; `.pre-commit-config.yaml`;
-`.github/workflows/ci.yaml`; `Containerfile`; `scripts/suite_stages.py` unless a table-driven
+`.github/workflows/ci.yaml`; `Containerfile` (superseded for one line by Amendment 1);
+`scripts/suite_stages.py` unless a table-driven
 function there proves wrong for a member row, which is a DECISION; `tests/support/repo_paths.py`
 and every other walker that hard-codes a root (slice 2, FOR-1894); `platform.toml` and the
 spec loader (slice 3); anything under `.claude/workflows/` and `docs/plans/`.
@@ -273,4 +276,190 @@ class of FOR-1852 and FOR-1890: cite it, rerun once, never touch a bound.
 Moving any module into a member (M4 onward); the import ban contract and the `.importlinter`
 header (FOR-1896); walkers, the two-root path helper, the residue ratchet, the file ceiling
 and the FOR-1898 decision (FOR-1894); the spec loader and `platform.toml` (FOR-1895); member
-`CLAUDE.md` files beyond a placeholder the gate needs, if any; any `Containerfile` change.
+`CLAUDE.md` files beyond a placeholder the gate needs, if any; any `Containerfile` change
+other than the one line of Amendment 1.
+
+## Amendment 1 (2026-12-09): the image build context and the source attestation
+
+This section was added after the slice's main change landed as
+`bdcdc9bb90dec6753e02b503c385e9f92625f98e`. Where it differs from the text above, this section
+governs. Everything above that it does not name still binds.
+
+### Why
+
+The integration gate check of run `wf_8800a02a-bf2` found that the workspace table breaks the
+image build's project install, a consumer no slice owned. The conductor reproduced it.
+
+| context, built with `git archive`                                        | step, uv 0.11.6 (the image's version)  | result                                                                                                                       |
+| ------------------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| parent tip `e7d39e21`: the `Containerfile`'s own COPY set                | `uv pip install --no-deps --dry-run .` | exit 0 `[M]`                                                                                                                 |
+| tip `bdcdc9bb`: the same COPY set                                        | the same                               | exit 1: "`entropic-kernel` references a workspace in `tool.uv.sources` ... but is not a workspace member" `[M]`              |
+| tip `bdcdc9bb`: the same COPY set plus `packages/`                       | the same                               | exit 0 `[M]`                                                                                                                 |
+| tip `bdcdc9bb` plus `packages/`, real install into a scratch environment | `uv pip install --no-deps .`           | exit 0; the 21 files under `packages/` are untouched; it writes `build/` and `src/entropic_substrate_lm.egg-info` only `[M]` |
+
+uv validates every `{ workspace = true }` source when it parses the root project, before it
+resolves anything, so the dev group's seven member rows fail the parse in a context that holds
+no `packages/`. The export step at `Containerfile:57` is answered by the lockfile and is
+unaffected.
+
+RETRACTED 2026-12-09: the line above that reads "The image's dependency layer is unaffected"
+stands for the export step it measured (`Containerfile:57`). It was read, by the conductor, as a
+statement about the image build as a whole. The project install at `Containerfile:75` was never
+measured before this amendment and it fails.
+
+The break is latent, not live: the freeze forbids a rebuild, the pinned image is addressed by
+digest, and no gate builds an image. `just container-build` and `just container-publish` fail at
+`bdcdc9bb`.
+
+### Rulings (operator, heard first-hand by the conductor 2026-12-09; settled)
+
+- **Ruling 8, image build.** Asked "The workspace change breaks the image build's install step
+  (Containerfile:75, latent under the freeze, reproduced). The fix is a text-only Containerfile
+  edit with no rebuild or re-pin. How should M3 repair it?", the operator answered "Full cut now
+  in slice 1b (Recommended)". The option read: "Add `COPY packages/ ./packages/` before the
+  install step AND add `packages` to the source attestation table in its four places, with the
+  test that ties the COPY list to that table (pulled forward from slice 4). One engine fix round
+  on slice 1b, conductor commit. The worker then attests everything the image would copy. The
+  image is not rebuilt or re-pinned." Plan row D38.
+- **Ruling 9, CI line.** Asked whether `.github/workflows/ci.yaml` line 87 may change from
+  `uv run --no-sync basedpyright src scripts` to `uv run --no-sync basedpyright`, the operator
+  answered "Yes, that one line (Recommended)". Landed by the conductor with its pin in
+  `tests/repo/test_suite_tiers.py`, before this amendment. Plan row D39. Not lane work.
+
+The freeze is untouched by both: no image is built, pulled, re-pinned or published, and no pod
+is created. The grant covers this one `Containerfile` edit. Any other byte of that file is a
+DECISION.
+
+### Measured state (conductor, at `bdcdc9bb` unless a row says otherwise)
+
+- `Containerfile`: `COPY pyproject.toml uv.lock ./` (`:56`), the export step (`:57`),
+  `COPY src/ ./src/` (`:63`), `COPY configs/ ./configs/` (`:64`), `COPY scripts/ ./scripts/`
+  (`:65`), `COPY .dvc/config ./.dvc/config` (`:70`),
+  `COPY models/field-pphi-v1.pt ./models/field-pphi-v1.pt` (`:74`), the project install (`:75`),
+  `ENV PYTHONPATH=/app/src` (`:77`). `:33` is a `COPY --from=` of the uv binary, not a context
+  copy.
+- `.containerignore` excludes `models/` with one exception line, `.claude/`, `**/.venv`, `.git`
+  and caches. It does not exclude `packages`.
+- The attestation table is stated twice and pinned equal:
+  - `scripts/h_probe_bootstrap.py:24` `SOURCE_ATTESTATION`, six rows of prefix and required
+    files, with `PREFIXES` and `REQUIRED` derived at `:35-36`. The script is standalone and
+    imports nothing first-party.
+  - `src/entropic_substrate/ladder/run/worker/hardware.py:24` `SOURCE_PREFIXES`, the same six
+    prefixes, read by `verify_source_tree` (`:62`), which compares the image's files under each
+    prefix against the commit's tree, refuses symlinks, compares bytes, and refuses a prefix
+    that contributes no path.
+  - `tests/unit/ladder/run/worker/test_source_attestation.py:79` pins the two equal in content
+    and order; its `_FILE_UNDER` map (`:38`) holds one path per prefix.
+  - `tests/unit/historical/d_ladder/test_h_probe_bootstrap.py:409` names the values, under the
+    docstring "The only test that names values; M3 edits exactly this one", and asserts four
+    required files.
+  - `src/entropic_substrate/historical/d_ladder/d_ladder_worker_runtime.py:42` re-exports
+    `SOURCE_PREFIXES`; `tests/unit/historical/d_ladder/test_d_ladder_worker_runtime.py:40`
+    reads it.
+- `hardware.py` is NOT a hashed reader member. It is an exclusion row of
+  `src/entropic_substrate/ladder/reader_members.py:170`, one of the four judgment rows that carry
+  `reviewed_digest` (plan row D35, guard G3). `tests/architecture/test_reader_import_review.py`
+  fails on a byte change of the file with a re-review message. Those digests enter no digest of
+  the reader identity, so `_PINNED_MANIFEST_DIGEST` does not move.
+- In the scratch environment after the real install: the only first-party distribution is
+  `entropic-substrate-lm`; with `PYTHONPATH` at the context's `src`, `entropic_substrate.kernel`
+  resolves, and `entropic_kernel`, `entropic_platform` and `entropic_substrate.cli` do NOT
+  `[M]`. An image built from the amended file would copy the members and still not import them.
+  No module imports a member today.
+
+### Contract (settled; the design gate adjudicates the shape inside it)
+
+1. **One `Containerfile` line.** `COPY packages/ ./packages/` joins the source layer after the
+   `scripts/` copy and before the project install, with a comment that records the measurement
+   above. No other byte of the file changes.
+2. **One attestation row, stated in both places.** `packages` joins `SOURCE_ATTESTATION` and
+   `SOURCE_PREFIXES`, same position in both. The conductor's recommendation: directly after
+   `scripts`, mirroring the copy order, with no required file, because the tree comparison
+   already refuses a missing or extra file under the prefix and the bootstrap cannot read the
+   member table. The design gate may rule a different position or a required set; it says why.
+3. **The value-naming test and the fixtures follow**, in the same change: the one test that
+   names values, the `_FILE_UNDER` map, and every positional use of the prefixes that the new
+   row shifts.
+4. **A standing test ties the copy list to the table**, in a new file with a series-neutral
+   name under `tests/repo/`. Read from the files, never from a second literal list:
+   - every attested prefix lies under a context `COPY` source, and that copy precedes the
+     project install;
+   - every context `COPY` source is an attested prefix, or covers attested prefixes that between
+     them hold every tracked file under it, or is a named payload exception (today exactly
+     `models/field-pphi-v1.pt`), each exception with its reason in the test;
+   - every member directory of `scripts/member_table.py` lies under a copied and attested
+     prefix;
+   - the ignore file excludes no path under an attested prefix.
+5. **The failure itself is a test.** A hermetic CPU test builds the context the copy list
+   describes from tracked files and runs the install step's resolution against it, with no
+   network and no time bound. It is RED at `bdcdc9bb` with uv's message naming a workspace
+   member and GREEN with the new line. If no offline form of the step exists under the uv on
+   the gate's PATH, that is a DECISION with the measurement, never a skip. Say which uv version
+   ran and whether the image's 0.11.6 and the checkout's uv agree on the parse.
+6. **A typed placeholder for the gap that stays open.** The members are copied and attested but
+   not importable in a built image, and nothing imports them yet. A standing test goes RED the
+   moment any member's source root holds a module with code (anything beyond an empty package
+   marker or a docstring-only one) while the `Containerfile` neither installs that member nor
+   puts its source root on `PYTHONPATH`. Its message names the remedy and the owning ticket,
+   FOR-1899 (filed 2026-12-09 under horizon M4). Choosing between installing the members
+   and extending `PYTHONPATH` belongs to the horizon that moves the first module.
+7. **The re-review under D32 is the conductor's.** The lane edits `hardware.py` and does NOT
+   edit `src/entropic_substrate/ladder/reader_members.py`. The staged tree therefore carries
+   exactly one expected red: the review-digest test for `run/worker/hardware.py`. The conductor
+   reviews the diff, writes the dated row and its digest, and lands them in the hand-off commit.
+   A second red of any kind is not expected and is reported as such.
+
+### Touch-set for this amendment
+
+`Containerfile` (one line and its comment); `scripts/h_probe_bootstrap.py`;
+`src/entropic_substrate/ladder/run/worker/hardware.py`;
+`tests/unit/ladder/run/worker/test_source_attestation.py`;
+`tests/unit/historical/d_ladder/test_h_probe_bootstrap.py`; any other test that names the six
+prefixes positionally; the new test file under `tests/repo/`; `scripts/suite_stages.py` floor
+rows only if a new tier appears (none is expected); `scripts/ship_scope.py` only if the recon
+shows the scope guard misses one of these paths.
+
+Not touched by the lane: `src/entropic_substrate/ladder/reader_members.py`,
+`.github/workflows/ci.yaml`, `.pre-commit-config.yaml`, `.containerignore` unless contract item
+4 proves it must change (then it is a DECISION), `tests/suite_plugin.py`, any hashed reader
+member, `docs/`, `.claude/`.
+
+### Guard teeth for this amendment (each RED, each restored byte-identical)
+
+- delete the new `COPY` line: the tie test and the install test go RED;
+- move the new `COPY` line below the project install: the tie test goes RED;
+- delete the `packages` row from the bootstrap table only: the equality pin and the tie test go
+  RED;
+- delete it from `SOURCE_PREFIXES` only: the equality pin goes RED;
+- add `packages/` to the ignore file: the tie test goes RED;
+- add a second context `COPY` of an unattested directory: the tie test goes RED;
+- plant one function in a member's package marker: the placeholder test goes RED, and stays
+  GREEN for a docstring-only marker;
+- `verify_source_tree`: a tree that lacks every path under `packages` is refused by name, and
+  an extra file under `packages` is refused (the parametrized cases must cover the new row,
+  shown by their collected ids).
+
+### Recon questions for this amendment
+
+1. Every reader of `PREFIXES`, `REQUIRED`, `SOURCE_ATTESTATION` and `SOURCE_PREFIXES`, and every
+   other literal list of source prefixes on the host or the pod side (the bundle builder, the
+   git provenance adapters, the image publication capture). For each: does it need `packages`?
+2. Does anything under `packages/` break `verify_source_tree` today: a symlink, a tracked file
+   the ignore file would drop from the context, a file the install step writes?
+3. Which tests index the prefixes by position, and which of them the new row shifts.
+4. Does `scripts/ship_scope.py` already select the full gate for a changed `Containerfile`,
+   `scripts/h_probe_bootstrap.py` and `ladder/run/worker/hardware.py`? Quote the rows.
+5. Is there an offline form of the install step's resolution for contract item 5, and how long
+   does it take on this host?
+
+### Handoff for this amendment
+
+The slice's main change is already committed. The implement stage does this amendment only,
+test first, stages exactly its touched paths, saves `git diff --cached --binary` to
+`/tmp/m3-handoff/m3-s1b-a1.patch`, runs the offline gate once and quotes its tail with the one
+expected red named, runs `uv run --no-sync lint-imports` on its own if the gate stopped before
+it, runs the live gate once (the scope guard selects it for a `Containerfile` change), and
+returns DECISION beginning `HUB-HANDOFF` with: the staged paths, the collected counts before and
+after, each mutation arm with its observed RED, the sha256 of the staged `hardware.py`, and the
+uv version the install test ran under. The conductor lands one commit with the D32 row and
+resumes.
