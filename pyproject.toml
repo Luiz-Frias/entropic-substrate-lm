@@ -221,6 +221,20 @@ include = [
   "packages/entropic-series-h/src",
   "packages/entropic-cli/src",
 ]
+# Where a first-party import resolves, stated here and not left to the environment.
+# MEASURED 2026-12-08: with no environment beside it the checker reported 0 errors on a
+# planted cross-member type error; in the checkout it reported 2, through the editable
+# path files. One entry per member-table source root (tests/repo/test_scope_patterns.py).
+extraPaths = [
+  "src",
+  "packages/entropic-kernel/src",
+  "packages/entropic-platform/src",
+  "packages/entropic-core/src",
+  "packages/entropic-series-e/src",
+  "packages/entropic-series-d/src",
+  "packages/entropic-series-h/src",
+  "packages/entropic-cli/src",
+]
 exclude = ["**/__pycache__", "tests", "build", "references"]
 reportMissingImports = false
 reportMissingTypeStubs = false
