@@ -404,10 +404,11 @@ DECISION.
    FOR-1899 (filed 2026-12-09 under horizon M4). Choosing between installing the members
    and extending `PYTHONPATH` belongs to the horizon that moves the first module.
 7. **The re-review under D32 is the conductor's.** The lane edits `hardware.py` and does NOT
-   edit `src/entropic_substrate/ladder/reader_members.py`. The staged tree therefore carries
-   exactly one expected red: the review-digest test for `run/worker/hardware.py`. The conductor
-   reviews the diff, writes the dated row and its digest, and lands them in the hand-off commit.
-   A second red of any kind is not expected and is reported as such.
+   edit `src/entropic_substrate/ladder/reader_members.py`. The staged tree therefore carries one
+   expected cause of red, the changed digest of `run/worker/hardware.py`, which shows as two
+   node ids (design-gate item 3, ruled below). The conductor reviews the diff, writes the dated
+   row and its digest, and lands them in the hand-off commit. A red from any other cause is not
+   expected and is reported as such.
 
 ### Touch-set for this amendment
 
@@ -419,10 +420,14 @@ prefixes positionally; the new test file under `tests/repo/`; `scripts/suite_sta
 rows only if a new tier appears (none is expected); `scripts/ship_scope.py` only if the recon
 shows the scope guard misses one of these paths.
 
+Added by the design-gate rulings below: `.containerignore` (one line and its comment);
+`tests/repo/test_subprocess_env_hygiene.py` (one exact-match allowlist entry and its arms);
+`tests/unit/historical/d_ladder/test_d_ladder_worker_runtime.py` (one path in its tree).
+
 Not touched by the lane: `src/entropic_substrate/ladder/reader_members.py`,
-`.github/workflows/ci.yaml`, `.pre-commit-config.yaml`, `.containerignore` unless contract item
-4 proves it must change (then it is a DECISION), `tests/suite_plugin.py`, any hashed reader
-member, `docs/`, `.claude/`.
+`.github/workflows/ci.yaml`, `.pre-commit-config.yaml`, any other byte of `.containerignore`,
+`tests/suite_plugin.py`, any hashed reader member, `src/entropic_substrate/kernel/runtime/config.py`,
+`docs/`, `.claude/`.
 
 ### Guard teeth for this amendment (each RED, each restored byte-identical)
 
@@ -456,10 +461,67 @@ member, `docs/`, `.claude/`.
 
 The slice's main change is already committed. The implement stage does this amendment only,
 test first, stages exactly its touched paths, saves `git diff --cached --binary` to
-`/tmp/m3-handoff/m3-s1b-a1.patch`, runs the offline gate once and quotes its tail with the one
-expected red named, runs `uv run --no-sync lint-imports` on its own if the gate stopped before
-it, runs the live gate once (the scope guard selects it for a `Containerfile` change), and
+`/tmp/m3-handoff/m3-s1b-a1.patch` (that path is confirmed; `/tmp` is a working directory of the
+conductor's session), runs the offline gate once and quotes its tail, accounts for the expected
+red as design-gate item 3 rules below, runs `uv run --no-sync lint-imports` on its own, runs the
+live gate once (the scope guard selects it for a `Containerfile` change), and
 returns DECISION beginning `HUB-HANDOFF` with: the staged paths, the collected counts before and
 after, each mutation arm with its observed RED, the sha256 of the staged `hardware.py`, and the
 uv version the install test ran under. The conductor lands one commit with the D32 row and
 resumes.
+
+### Rulings on the design gate's three items (conductor, 2026-12-09; settled)
+
+Run `wf_6a72d948-5cd` stopped at the design gate with three items. The conductor checked each
+against the tree at `bb9eba75` before ruling. None moves a frozen contract; each is reversible
+before publish. The gate's thirteen constraints bind as written, with the two notes at the end.
+
+- **Item 1, build residue under the new attested prefix: ACCEPTED.** `[M]` every synced checkout
+  holds 28 untracked files, four under each `packages/<member>/src/<dist>.egg-info/`;
+  `.containerignore` has no line for them (`.gitignore:9` does); both build recipes upload the
+  working checkout as the context (`justfile:301`, `:309`); the pod judges `/app`, and
+  `verify_source_tree` skips only `__pycache__` and `.pyc`. `[R, design gate's probe]` the real
+  `verify_source_tree` with the one prefix `packages` REFUSED this checkout and PASSED its
+  control. So the cut as first written would build an image that refuses its own attestation.
+  Remedy: one `.containerignore` line, `**/*.egg-info`, with a comment that records this
+  measurement; `.dockerignore` is a symlink to that file, so the byte-parity pin holds. The tie
+  test gains a hermetic row: for every member directory under a copied attested prefix, the
+  synthetic path `<source_root>/<dist>.egg-info/PKG-INFO` is excluded by the ignore file. Arm:
+  delete the line, RED. The file is conductor-committed: the lane stages it. Rejected: a skip in
+  `verify_source_tree` (weakens the attestation and widens the re-review); building only from a
+  clean export (changes the publish ceremony). Other cache classes that a tool could write
+  under `packages` are not measured present and go to the second-pass bucket (FOR-1901).
+- **Item 2, the install test against the standing uv-subprocess guard: ACCEPTED.** `[M]`
+  `tests/repo/test_subprocess_env_hygiene.py` refuses any test argv that starts with `uv`
+  (FOR-1618: `uv run` re-syncs the shared environment under the suite). The guard's base block
+  stays. It gains an exact-match allowlist of one entry, the new test file, admitted only for a
+  `pip install` argv that carries `--dry-run`, never `run`, `sync`, `lock`, `add` or `remove`,
+  with its reason beside it. No spelling that dodges the pattern. Arms: a `uv run` argv in the
+  allowlisted file is still RED; a uv argv in any other test file is still RED; the allowlisted
+  argv without `--dry-run` is RED. The install test must also show the checkout's environment
+  untouched by its run.
+- **Item 3, the expected red at the hand-off: ACCEPTED.** `[M]` `clean()` at
+  `tests/architecture/test_reader_import_review.py:210` includes `digest_changed`, so one byte
+  change of `hardware.py` turns two node ids RED from one cause:
+  `TestTheLiveReaders::test_g3_the_four_judgment_rows_match_their_reviewed_digest` and
+  `TestTheLiveReaders::test_the_whole_live_review_is_clean`; and the check stage runs
+  `--maxfail=1` (`scripts/suite_stages.py:83`), so its tail cannot show the absence of another
+  red. Acceptance row A18 reads: exactly the nodes whose failure is
+  `digest_changed == {"ladder.run.worker.hardware"}` with every other review field empty. The
+  lane runs the configured offline gate string once, byte for byte, and quotes its tail; proves
+  the single cause from the review result; then runs the same stage once more with those two
+  ids deselected, `uv run python scripts/suite_stages.py run check -- --deselect <id1>
+  --deselect <id2>` under the worker cap, which must be green; and runs
+  `uv run --no-sync lint-imports` on its own.
+
+Notes on the constraints. First, constraint 9 says no uv 0.11.6 binary exists locally: one does,
+under mise's installs, and the conductor's `[M]` rows above ran it. The lane still measures only
+the uv on its PATH, fetches nothing, and reports the 0.11.6 side as relayed. Second, the stale
+comments the change leaves behind (`Containerfile:61-62` and
+`src/entropic_substrate/kernel/runtime/config.py:279`) are not edited here: the first is a byte
+of a file under an operator grant of one line, the second may be a hashed reader member. Both
+are FOR-1902.
+
+Follow-ups filed, none in this slice: FOR-1900 (pin uv to the image's tag, so the install
+test's instrument is the image's), FOR-1901 (cache classes under attested prefixes), FOR-1902
+(the two stale comments).
