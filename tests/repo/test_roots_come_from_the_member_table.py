@@ -12,14 +12,23 @@ there extends this test without an edit here. A site is one of:
 
 * a string constant equal to a spelling (a trailing slash is ignored), or a glob pathspec that
   starts with one (``"src/entropic_substrate/**"``): the spelling of a scan;
+* a string with no whitespace that starts with a spelling and ``/`` and names a DIRECTORY (its
+  last segment, before any ``::``, has no suffix): ``"src/entropic_substrate/kernel"``,
+  ``"tests/unit"``. A scan of one directory under a root is a scan with its own spelling of the
+  root, and it goes quiet the same way when that directory moves;
+* a walker rooted at an imported module's own file location, which derives a root from where a
+  module happened to load: ``Path(kernel.__file__).resolve().parents[1]``, or two ``.parent``
+  steps up from ``<module>.__file__``. One ``.parent`` is that module's own directory and is not
+  a root. ``Path(__file__)`` is a file's own location, which ``tests/repo/test_repo_paths.py``
+  forbids under the member tests separately;
 * a path join whose leading string parts, taken from its first, equal a spelling:
   ``root / "src"``, ``root / "src" / "entropic_substrate" / "kernel"``;
 * the name ``TESTS_ROOT`` (the residue's tests root, ``tests/support/repo_paths.py``).
 
 A one-segment spelling (``"src"``, ``"tests"``) used as a subscript or a dict key is a field
 name and not a path (``edge["src"]``), so it is not a site. A longer path string that names one
-file (``"src/entropic_substrate/ladder/run/runner.py"``) is not a root either: it names a thing
-and does not scan one. The textual pattern the recon used, which also matches those and
+file (``"src/entropic_substrate/ladder/run/runner.py"``, or a pytest node id that ends in one) is
+not a root either: it names a thing and does not scan one. The textual pattern the recon used, which also matches those and
 docstrings, is wider by design; this one is the AST form a scan takes.
 
 The allowlist is exact-match: a repo-relative path, never a glob and never a directory, each with
@@ -53,6 +62,41 @@ def spellings(members: Sequence[member_table.Member] | None = None) -> frozenset
 
 def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
     return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _names_a_directory(text: str, spelled: frozenset[str]) -> bool:
+    """A path string below a spelling whose last segment (before any ``::``) has no suffix."""
+    if any(character.isspace() for character in text) or "*" in text:
+        return False
+    if not any(text.startswith(f"{value}/") for value in spelled):
+        return False
+    last = text.split("::", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+    return "." not in last
+
+
+def _is_module_file_walk(node: ast.AST) -> bool:
+    """``<module>.__file__`` walked up by ``parents[n]`` or by two or more ``.parent`` steps."""
+
+    def rooted_at_a_module_file(chain: ast.expr) -> bool:
+        return any(
+            isinstance(part, ast.Attribute) and part.attr == "__file__" for part in ast.walk(chain)
+        )
+
+    if isinstance(node, ast.Subscript):
+        value = node.value
+        return (
+            isinstance(value, ast.Attribute)
+            and value.attr == "parents"
+            and rooted_at_a_module_file(value)
+        )
+    if isinstance(node, ast.Attribute) and node.attr == "parent":
+        inner = node.value
+        return (
+            isinstance(inner, ast.Attribute)
+            and inner.attr == "parent"
+            and rooted_at_a_module_file(inner)
+        )
+    return False
 
 
 def _join_prefixes(node: ast.BinOp) -> list[str]:
@@ -106,6 +150,8 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
                     found.add((node.lineno, f"string {text!r}"))
             elif "*" in text and any(text.startswith(f"{value}/") for value in spelled):
                 found.add((node.lineno, f"pathspec {text!r}"))
+            elif _names_a_directory(text, spelled):
+                found.add((node.lineno, f"directory {text!r}"))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             if (
                 isinstance(parent, ast.BinOp)
@@ -116,6 +162,8 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
             hit = next((prefix for prefix in _join_prefixes(node) if prefix in spelled), None)
             if hit is not None:
                 found.add((node.lineno, f"join {hit!r}"))
+        elif _is_module_file_walk(node):
+            found.add((node.lineno, "module file walk"))
         elif isinstance(node, ast.Name) and node.id == BARE_NAME:
             found.add((node.lineno, BARE_NAME))
         elif isinstance(node, ast.Attribute) and node.attr == BARE_NAME:
@@ -163,7 +211,14 @@ ALLOWLIST: dict[str, str] = {
         "the path bootstrap that runs before any plugin can import the table; its source and "
         "scripts entries are slice 2b's decision (FOR-1898)"
     ),
+    "tests/live/test_h_worker_live_logs.py": (
+        "an object-store key prefix of the live run, not a filesystem path"
+    ),
     "tests/repo/test_coderabbit_config.py": "reads a schema fixture shipped in the residue's tests",
+    "tests/repo/test_collected_floor.py": (
+        "the floor's tier folders are its keys: names of counted tiers, never a scan root; the "
+        "table itself is the conductor's"
+    ),
     "tests/repo/test_dead_code_report.py": _SAMPLE_TREE,
     "tests/repo/test_graph_modules.py": _SAMPLE_TREE,
     "tests/repo/test_image_context.py": "sample COPY lines for the image-context parser under test",
@@ -172,6 +227,10 @@ ALLOWLIST: dict[str, str] = {
     ),
     "tests/repo/test_image_member_import_gap.py": "hypothetical member rows for the gap check",
     "tests/repo/test_import_isolation.py": f"{_SAMPLE_TREE}; also names the two bootstrap files",
+    "tests/repo/test_logger_smoke.py": (
+        "pins the smoke script's own-location derivation of the roots it allows: an independent "
+        "oracle that must not read the table it checks"
+    ),
     "tests/repo/test_member_projects.py": "pins the simple src layout every member project states",
     "tests/repo/test_member_table.py": "pins the table's own rows and the helpers' outputs",
     "tests/repo/test_namespace_root.py": f"{_SAMPLE_TREE}; its live readers take the table",
@@ -181,6 +240,7 @@ ALLOWLIST: dict[str, str] = {
     "tests/repo/test_scope_patterns.py": "reads the tool tables of pyproject.toml it pins",
     "tests/repo/test_ship_scope.py": _SAMPLE_TREE,
     "tests/repo/test_stage_table_travels.py": "foreign sample tables for the stage driver",
+    "tests/repo/test_subprocess_env_hygiene.py": f"{_SAMPLE_TREE}; plants sample test files",
     "tests/repo/test_suite_lock.py": "names the one plugin file the lock tests drive",
     "tests/repo/test_suite_plugin.py": f"{_SAMPLE_TREE}; names the two bootstrap files it pins",
     "tests/repo/test_suite_stages.py": (
@@ -282,6 +342,13 @@ def _forms(source: str, members: Sequence[member_table.Member] | None = None) ->
         ('SPEC = "src/entropic_substrate/**/*.py"\n', "pathspec 'src/entropic_substrate/**/*.py'"),
         ('FILES = sorted(repo_paths.TESTS_ROOT.rglob("*.py"))\n', "TESTS_ROOT"),
         ('PKG = "packages/entropic-kernel/src/entropic_kernel"\n', "string"),
+        ('DIR = "src/entropic_substrate/kernel"\n', "directory 'src/entropic_substrate/kernel'"),
+        ('DIR = "src/entropic_substrate/kernel/"\n', "directory 'src/entropic_substrate/kernel/'"),
+        ('UNIT = "tests/unit"\n', "directory 'tests/unit'"),
+        ('UNIT = "packages/entropic-kernel/tests/unit"\n', "directory"),
+        ("PKG = Path(kernel.__file__).resolve().parents[1]\n", "module file walk"),
+        ("PKG = Path(kernel.__file__).parent.parent\n", "module file walk"),
+        ('SRC = Path(a.b.__file__).resolve().parents[2] / "ladder"\n', "module file walk"),
     ],
 )
 def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
@@ -296,6 +363,12 @@ def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
         '"""A docstring that mentions src/entropic_substrate and tests."""\n',
         'NAME = "src_root"\nOTHER = "tests_data"\nMORE = "srcs"\n',
         'FILE = "src/entropic_substrate/ladder/run/runner.py"\n',
+        'NODE = "tests/unit/test_x.py::test_a"\n',
+        'NODE = "tests/unit/test_x.py::TestA::test_a"\n',
+        'CMD = "git diff src/entropic_substrate/kernel"\n',
+        'OTHER = "docs/tests/unit"\n',
+        "HERE = Path(kernel.__file__).parent\n",
+        "HERE = Path(__file__).resolve().parents[1]\n",
         "P = REPO / name / other\n",
         'P = REPO / "docs" / "src"\n',
     ],
@@ -380,3 +453,21 @@ def test_a_row_exempts_exactly_its_file_and_not_a_same_named_one(tmp_path: Path)
     )
     assert list(unlisted) == ["packages/g/tests/repo/test_same.py"]
     assert stale == []
+
+
+def test_a_new_file_that_scans_a_directory_under_a_root_is_refused(tmp_path: Path) -> None:
+    text = 'KERNEL = "src/entropic_substrate/kernel"\n'
+    root = _tree(tmp_path, {"packages/entropic-kernel/tests/unit/test_new.py": text})
+    unlisted, _ = judge({}, root=root)
+    assert list(unlisted) == ["packages/entropic-kernel/tests/unit/test_new.py"]
+    assert [form for _line, form in next(iter(unlisted.values()))] == [
+        "directory 'src/entropic_substrate/kernel'"
+    ]
+
+
+def test_a_new_file_that_derives_a_root_from_a_module_location_is_refused(tmp_path: Path) -> None:
+    text = "from pathlib import Path\nPKG = Path(kernel.__file__).resolve().parents[1]\n"
+    root = _tree(tmp_path, {"tests/unit/test_new.py": text})
+    unlisted, _ = judge({}, root=root)
+    assert list(unlisted) == ["tests/unit/test_new.py"]
+    assert [form for _line, form in unlisted["tests/unit/test_new.py"]] == ["module file walk"]

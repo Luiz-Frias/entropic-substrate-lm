@@ -15,6 +15,7 @@ from pathlib import Path
 
 import member_table
 import pytest
+import suite_stages as stages
 
 import repo_paths
 
@@ -278,6 +279,9 @@ def test_the_child_source_path_lists_every_members_source_root_in_table_order(
 ) -> None:
     expected = [str(path) for path in repo_paths.source_roots()]
     assert repo_paths.source_path().split(os.pathsep) == expected
+    # one rule, two statements: the stage driver's source paths must be the same roots, in order
+    stage_expected = [str(path) for path in stages.source_paths(repo_paths.REPO_ROOT)]
+    assert repo_paths.source_path().split(os.pathsep) == stage_expected
     assert len(expected) == len(member_table.MEMBERS)
     assert repo_paths.source_path(root=tmp_path).split(os.pathsep)[0] == str(tmp_path / "src")
     ghost = member_table.Member("g", "packages/g/src", ("g",), "packages/g/tests", ("unit",))

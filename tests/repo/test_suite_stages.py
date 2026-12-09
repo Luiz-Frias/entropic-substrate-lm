@@ -513,8 +513,8 @@ def test_the_door_folder_holds_the_door_test() -> None:
     # folder would keep every per-input tooth below green, because they compare against _DOOR.
     holders = sorted(
         path.parent.relative_to(repo_paths.REPO_ROOT).as_posix()
-        for path in (repo_paths.REPO_ROOT / "tests").rglob("test_*.py")
-        if pin in path.read_text(encoding="utf-8")
+        for path in repo_paths.python_files(repo_paths.tests_roots())
+        if path.name.startswith("test_") and pin in path.read_text(encoding="utf-8")
     )
     assert holders == ["tests/identity"]
     assert _DOOR == "tests/identity"

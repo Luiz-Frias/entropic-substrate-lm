@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from entropic_substrate import kernel
+import repo_paths
 from entropic_substrate.composition.entrypoints import h_wave_monitor
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.run.worker import (
@@ -27,9 +27,8 @@ from entropic_substrate.ladder.run.worker import (
 )
 from entropic_substrate.ladder.run.worker.h_probe_host_log import emit
 
-PKG = Path(kernel.__file__).resolve().parents[1]
-WORKER_DIR = PKG / "ladder/run/worker"
-MONITOR = PKG / "composition/entrypoints/h_wave_monitor.py"
+(WORKER_DIR,) = repo_paths.package_dirs("entropic_substrate.ladder.run.worker")
+MONITOR = repo_paths.module_path("entropic_substrate.composition.entrypoints.h_wave_monitor")
 HELPER = WORKER_DIR / "h_probe_host_log.py"
 
 

@@ -69,13 +69,13 @@ _NEW_TEST_FILES = (
 # set must carry a series-neutral name, so a new prefixed file goes red (a standing guard, not a
 # one-time diff inspection).
 _DOOR_DIRECTORIES = {
-    "src/entropic_substrate/kernel/identity": frozenset(
+    "entropic_substrate.kernel.identity": frozenset(
         {"__init__.py", "d1_primitives.py", "factory_attestation.py"}
     ),
-    "src/entropic_substrate/composition": frozenset(
+    "entropic_substrate.composition": frozenset(
         {"__init__.py", "capture_cli.py", "cli.py", "source_cli.py", "span_cli.py"}
     ),
-    "src/entropic_substrate/composition/entrypoints": frozenset(
+    "entropic_substrate.composition.entrypoints": frozenset(
         {
             "__init__.py",
             "__main__.py",
@@ -197,13 +197,14 @@ def test_the_files_this_door_added_carry_no_series_prefix() -> None:
 
 
 def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
-    for directory, pre_door in _DOOR_DIRECTORIES.items():
-        added = {path.name for path in (_ROOT / directory).glob("*.py")} - pre_door
+    for dotted, pre_door in _DOOR_DIRECTORIES.items():
+        read = [
+            path for directory in repo_paths.package_dirs(dotted) for path in directory.glob("*.py")
+        ]
+        assert read, f"{dotted!r}: a door directory with no file read is a vacuous guard"
+        added = {path.name for path in read} - pre_door
         for name in sorted(added):
-            assert _SERIES_PREFIXES.search(_below_a_package_dir(f"{directory}/{name}")) is None, (
-                directory,
-                name,
-            )
+            assert _SERIES_PREFIXES.search(name) is None, (dotted, name)
 
 
 @pytest.mark.parametrize(

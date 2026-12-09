@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from tests.unit.ladder.run.test_h_probe_launch import launch
 
-from entropic_substrate import kernel
+import repo_paths
 from entropic_substrate.composition.entrypoints import h_wave_monitor as monitor
 from entropic_substrate.composition.entrypoints.h_wave_monitor import (
     EXIT_EXHAUSTED,
@@ -43,8 +43,7 @@ from entropic_substrate.ladder.run.worker import (
     h_probe_log_events,
 )
 
-PKG = Path(kernel.__file__).resolve().parents[1]
-MODULE = PKG / "composition/entrypoints/h_wave_monitor.py"
+MODULE = repo_paths.module_path("entropic_substrate.composition.entrypoints.h_wave_monitor")
 SECRET_PASSWORD = "p4ssw0rd-never-rendered"  # pragma: allowlist secret
 SECRET_USER = "user-never-rendered"  # pragma: allowlist secret
 URI = "https://tracking.example.test/base"
@@ -338,7 +337,9 @@ def test_the_controller_and_the_monitor_build_their_lines_with_the_one_shared_bu
     assert monitor.emit is h_probe_controller.emit is h_probe_host_log.emit
     assert h_probe_host_log.render is h_probe_log_events.render
     builder_defs = [
-        path.name for path in PKG.rglob("*.py") if "def progress_fields" in path.read_text()
+        path.name
+        for path in repo_paths.python_files(repo_paths.source_roots())
+        if "def progress_fields" in path.read_text()
     ]
     assert builder_defs == ["h_probe_log_events.py"]
 
