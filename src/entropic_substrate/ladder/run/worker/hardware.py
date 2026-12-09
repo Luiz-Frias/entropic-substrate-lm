@@ -25,6 +25,7 @@ SOURCE_PREFIXES = (
     "src/entropic_substrate",
     "configs",
     "scripts",
+    "packages",
     "pyproject.toml",
     "uv.lock",
     ".dvc/config",

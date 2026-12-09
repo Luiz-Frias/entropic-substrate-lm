@@ -63,6 +63,18 @@ RUN /bin/uv export --frozen --no-dev --group deploy --prune torch --no-emit-proj
 COPY src/ ./src/
 COPY configs/ ./configs/
 COPY scripts/ ./scripts/
+# Workspace members. The root project names seven `{ workspace = true }` sources in its dev
+# group, and uv validates every one when it parses the project at the install below, before
+# it resolves anything. MEASURED 2026-12-09 (conductor, uv 0.11.6, a context built with
+# `git archive`): without packages/ that step exits 1 ("`entropic-kernel` references a
+# workspace in `tool.uv.sources` ... but is not a workspace member"); with it, exit 0, and a
+# real install writes only build/ and the root's egg-info. The export step above is answered by
+# uv.lock alone and is unaffected. The members are copied for that parse and so that the source
+# attestation covers everything the image holds. They are NOT importable in this image: only the
+# root project is installed and PYTHONPATH names src alone (conductor-measured: the two
+# liftable roots and the cli member do not resolve). That gap is Linear FOR-1899, held open by
+# tests/repo/test_image_member_import_gap.py.
+COPY packages/ ./packages/
 # The D1 pod-side worker composes its checkpoint and recovery transports from
 # this committed, credential-free topology. Runtime credentials arrive only
 # through RunPod secret references; no .env or local DVC config enters the

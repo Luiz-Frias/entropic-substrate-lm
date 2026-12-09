@@ -28,6 +28,7 @@ SOURCE_ATTESTATION: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("configs", ()),
     ("scripts", ()),
+    ("packages", ()),
     ("pyproject.toml", ("pyproject.toml",)),
     ("uv.lock", ("uv.lock",)),
     (".dvc/config", (".dvc/config",)),

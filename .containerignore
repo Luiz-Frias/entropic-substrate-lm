@@ -31,3 +31,12 @@ __pycache__
 .mypy_cache
 .env
 notebooks/
+# Editable-install metadata. The source attestation covers `packages`, and the pod compares every
+# file the image holds under it with the commit, so one untracked file there makes the pod refuse
+# its own image. MEASURED 2026-12-09 [M] (conductor): every synced checkout holds 28 untracked
+# files, four under each member's `<dist>.egg-info/`; `.gitignore:9` drops them from git and this
+# file did not drop them from the context, which both build recipes upload from the working
+# checkout. [R] (design gate's probe): `verify_source_tree` with the one prefix `packages`
+# refused such a checkout and passed its control. Other cache classes a tool could write under an
+# attested prefix are not measured present (FOR-1901).
+**/*.egg-info
