@@ -216,3 +216,42 @@ the live gate runs; if it selects the full gate, run it once, one container at a
 The residue ratchet, the forwarder count, the file-length ceiling, new tiers and floors, and
 the FOR-1898 decision (slice 2b, FOR-1905); moving any module (M4); the import ban (FOR-1896);
 the spec loader (FOR-1895); FOR-1903 (the guard's non-literal argv elements).
+
+## Rulings during the run (conductor; settled)
+
+Recorded here on 2026-12-10 because two review stages of run `wf_a6d3b30a-07b` could not trace
+the first of them: it had reached the implementer only. A ruling exists once it is written at
+the seam that reads it, and for a reviewer that seam is this file.
+
+1. **The mapping-coverage guard judges the residue's modules only (ruled 2026-12-09).** The
+   implement stage stopped on `tests/architecture/test_mapping_coverage.py`: read across every
+   member, three series package markers have no entry in `tools/mapping.json`. Ruled: the guard
+   reads every member's part of the root package and judges the modules the residue holds, with
+   ownership derived from the member table and never from a name. Reasons: at the parent tip
+   the guard read the residue's directory and nothing else, so its domain is unchanged
+   (a reviewer measured 397 modules judged before and after, none lost, none gained) and only
+   the way it finds the root moved; `tools/mapping.json` is a recorded artifact with its own
+   provenance and is not amended; a hard-coded residue directory is what this slice removes.
+   The guard still goes RED on a sixth top-level package in the residue. A new top-level name
+   under a member is governed by the member table and the old-prefix scan. This is the one
+   converted all-source guard that a file planted under a member root does NOT turn RED, by
+   this ruling; contract item 5 and acceptance row A4 read accordingly. The guard's own comment
+   block carries the ruling as its third admissible exclusion. It is a conductor ruling.
+2. **Acceptance row A11 is read against what the record store keeps (ruled 2026-12-10).** The
+   per-tree record store is pruned to branch-tip trees whenever a push-stage gate runs, so a
+   record for an intermediate commit of this lane cannot be read back afterwards. Measured
+   2026-12-09: records present for the two newest trees then, absent for the lane's first three.
+   A11 is met when every commit's record read passed at the time it was made (quoted by the
+   stage that made it) and the exit gate at the certified tip is green; the push gate re-runs
+   any absent record at publish. A reviewer's re-derivation on those three trees passed every
+   tier it could judge; the integration tier needs the DVC payload, which an isolation worktree
+   does not hold, and that is not a finding.
+3. **Acceptance row A8, "no time bound", means no assertion on elapsed time (ruled
+   2026-12-10).** A hang guard on a child process that equals the constant
+   `tests/architecture/test_member_gates.py` already uses is admissible. It is never raised to
+   make a test pass.
+4. **Deferred to slice 2b (FOR-1905), not findings against this slice:** a standing arm, for
+   each converted guard beyond the string-import ban and the uv-subprocess guard, that fails
+   when the guard's scan narrows to the residue's root; and the bare-folder-name comparison in
+   `tests/repo/test_suite_stages.py::_folders_with_tests`. The one-time plants of contract
+   item 5 stand for this slice.
