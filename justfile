@@ -340,11 +340,20 @@ container-test:
 # /app/src/entropic_substrate then the empty mask, and the kernel layer loads
 # from /app/src. The mount precedes the image reference, as podman requires.
 # EVERY member's source root is mounted (scripts/member_table.py; the scope test
-# pins one mount per row), but the image's import path is left alone: its
-# PYTHONPATH is /app/src (Containerfile:77), so a member mount is INERT in this
-# container, and that is deliberate (freeze R12, R25: no regime change through a
-# recipe). The first emitter moved into a member at horizon M4 then fails this smoke,
-# which is the truthful signal that the image regime needs the members once the freeze lifts.
+# pins one mount per row), but the image's import path is left alone: the PINNED
+# image's baked PYTHONPATH is /app/src (MEASURED 2026-12-10, `podman image inspect` at
+# the digest in docs/deploy-h100.md, nothing run; the image was built 2026-10-28), so a
+# member mount is INERT in this container, and that is deliberate (freeze R12, R25: no
+# regime change through a recipe). The first emitter moved into a member at horizon M4
+# then fails this smoke, which is the truthful signal that the image regime needs the
+# members once the freeze lifts.
+# RETRACTED 2026-12-10 (spec door, FOR-1895): "PYTHONPATH is /app/src (Containerfile:77)".
+# At the parent tip the cited line is the `COPY packages/` line (the path line was line 89),
+# so the citation was already false; and since the operator's ruling of the same day the
+# Containerfile's own path line names every member root, so any Containerfile citation now
+# misstates the PINNED image, which was built before that line. The path of the pinned image
+# is the inspect reading above; the path of an image built from the Containerfile is pinned
+# by tests/repo/test_image_member_import_gap.py. The pinned image's half stays with FOR-1899.
 # The smoke also refuses by name a first-party module it loaded from outside these
 # mounts (scripts/logger_smoke.py), so a missing mask turns the run RED.
 logger-smoke-image:

@@ -3,10 +3,11 @@ name = "entropic-platform"
 version = "0.12.3"
 description = "Liftable root: the training platform, depends on the kernel alone."
 requires-python = ">=3.12"
-# Declares only what it imports: nothing yet. The edges of the plan's topology
-# table arrive with the code that uses them (a declared, unused dependency fails
-# this member's own deptry run as DEP002).
-dependencies = []
+# Declares what it imports, and nothing else. The one edge is the kernel (plan ruling R14:
+# the platform depends on no other workspace member). The edges of the plan's topology table
+# arrive with the code that uses them (a declared, unused dependency fails this member's own
+# deptry run as DEP002).
+dependencies = ["entropic-kernel"]
 
 [build-system]
 requires = ["setuptools>=69", "wheel"]

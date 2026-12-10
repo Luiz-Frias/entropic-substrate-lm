@@ -53,10 +53,29 @@ def test_a_member_has_a_project_file_that_names_it(member: member_table.Member) 
     assert project["requires-python"] == ROOT["project"]["requires-python"]
 
 
+# The exact dependency table: what each member declares, and why. Every row not named is empty.
+# A declared, unused dependency fails the member's own deptry run (DEP002), so a row exists only
+# where the member imports the dependency.
+DECLARED_DEPENDENCIES: dict[str, list[str]] = {
+    # Plan ruling 3 of the spec door (the platform's one workspace edge) and R14: the platform
+    # depends on the kernel and on no other member. The root's [tool.uv.sources] already
+    # declares the kernel as a workspace source, so the member adds no table of its own.
+    "entropic-platform": ["entropic-kernel"],
+}
+
+
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
 def test_a_member_declares_nothing_it_does_not_import_yet(member: member_table.Member) -> None:
     """A declared, unused dependency fails the member's own deptry run (DEP002)."""
-    assert _load(_project_file(member))["project"]["dependencies"] == []
+    expected = DECLARED_DEPENDENCIES.get(member.name, [])
+    assert _load(_project_file(member))["project"]["dependencies"] == expected
+
+
+def test_the_dependency_table_names_only_members_and_never_the_residue() -> None:
+    names = {member.name for member in MEMBERS}
+    assert set(DECLARED_DEPENDENCIES) <= names
+    assert all(set(declared) <= names for declared in DECLARED_DEPENDENCIES.values())
+    assert DECLARED_DEPENDENCIES == {"entropic-platform": ["entropic-kernel"]}
 
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)

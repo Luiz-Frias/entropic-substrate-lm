@@ -1,0 +1,464 @@
+"""Every refusal class of the strict loader, each with a control that differs only in the fault.
+
+A refusal must name the file, the key path and the reason class; the control beside it is the
+same text with the refused thing mended, and it loads. A refusal with no control would pass
+for any reason at all.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated
+
+import pytest
+
+from entropic_kernel.spec.declared import Shape
+from entropic_kernel.spec.loader import load_spec, load_spec_file
+from entropic_kernel.spec.refusal import Reason, SpecRefusal
+
+
+@dataclass(frozen=True, slots=True)
+class Inner:
+    name: str
+    count: int
+    flag: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Sample:
+    spec_version: int
+    title: Annotated[str, Shape(r"[a-z]+")]
+    inner: Inner
+
+
+@dataclass(frozen=True, slots=True)
+class Leaf:
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
+class Branch:
+    leaf: Leaf
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class Tree:
+    spec_version: int
+    branch: Branch
+
+
+SAMPLE_TEXT = """\
+spec_version = 1
+title = "alpha"
+
+[inner]
+name = "first"
+count = 3
+flag = true
+"""
+
+TREE_TEXT = """\
+spec_version = 1
+
+[branch]
+note = "n"
+
+[branch.leaf]
+value = 7
+"""
+
+SAMPLE_VALUE = Sample(1, "alpha", Inner("first", 3, True))
+
+FILE = "sample.toml"
+VERSIONS = (1,)
+
+
+def attempt(text: str, schema: type = Sample, versions: tuple[int, ...] = VERSIONS) -> object:
+    return load_spec(text, schema, file=FILE, versions=versions)
+
+
+def refused(text: str, schema: type = Sample, versions: tuple[int, ...] = VERSIONS) -> SpecRefusal:
+    with pytest.raises(SpecRefusal) as raised:
+        attempt(text, schema, versions)
+    return raised.value
+
+
+def mend(text: str, old: str, new: str) -> str:
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
+
+
+def test_the_valid_text_loads_into_a_frozen_slotted_value() -> None:
+    value = attempt(SAMPLE_TEXT)
+    assert value == SAMPLE_VALUE
+    assert not hasattr(value, "__dict__")
+    with pytest.raises(AttributeError):
+        value.title = "other"  # type: ignore[attr-defined]  # frozen: the write is the test
+
+
+# (id, refused text, mended text, key path, reason)
+CASES: list[tuple[str, str, str, tuple[str, ...], Reason]] = [
+    (
+        "duplicate-top-level-key",
+        mend(SAMPLE_TEXT, 'title = "alpha"\n', 'title = "alpha"\ntitle = "beta"\n'),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.DUPLICATE,
+    ),
+    (
+        "duplicate-key-in-table",
+        mend(SAMPLE_TEXT, "count = 3\n", "count = 3\ncount = 4\n"),
+        SAMPLE_TEXT,
+        ("inner", "count"),
+        Reason.DUPLICATE,
+    ),
+    (
+        "duplicate-table",
+        SAMPLE_TEXT + '\n[inner]\nname = "second"\n',
+        SAMPLE_TEXT,
+        ("inner",),
+        Reason.DUPLICATE,
+    ),
+    (
+        "undeclared-top-level-key",
+        mend(SAMPLE_TEXT, 'title = "alpha"\n', 'title = "alpha"\nextra = 1\n'),
+        SAMPLE_TEXT,
+        ("extra",),
+        Reason.UNDECLARED,
+    ),
+    (
+        "undeclared-key-in-table",
+        mend(SAMPLE_TEXT, "flag = true\n", "flag = true\nextra = 1\n"),
+        SAMPLE_TEXT,
+        ("inner", "extra"),
+        Reason.UNDECLARED,
+    ),
+    (
+        "undeclared-table",
+        SAMPLE_TEXT + "\n[other]\nvalue = 1\n",
+        SAMPLE_TEXT,
+        ("other",),
+        Reason.UNDECLARED,
+    ),
+    (
+        "missing-top-level-key",
+        mend(SAMPLE_TEXT, 'title = "alpha"\n', ""),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.MISSING,
+    ),
+    (
+        "missing-key-in-table",
+        mend(SAMPLE_TEXT, 'name = "first"\n', ""),
+        SAMPLE_TEXT,
+        ("inner", "name"),
+        Reason.MISSING,
+    ),
+    (
+        "missing-table",
+        SAMPLE_TEXT.split("\n[inner]")[0] + "\n",
+        SAMPLE_TEXT,
+        ("inner",),
+        Reason.MISSING,
+    ),
+    *[
+        (
+            f"non-finite-{token.replace('+', 'plus').replace('-', 'minus')}",
+            mend(SAMPLE_TEXT, "count = 3", f"count = {token}"),
+            SAMPLE_TEXT,
+            ("inner", "count"),
+            Reason.NON_FINITE,
+        )
+        for token in ("inf", "+inf", "-inf", "nan", "+nan", "-nan", "1e400", "-1e400")
+    ],
+    *[
+        (
+            f"temporal-{name}",
+            mend(SAMPLE_TEXT, "count = 3", f"count = {token}"),
+            SAMPLE_TEXT,
+            ("inner", "count"),
+            Reason.TEMPORAL,
+        )
+        for name, token in (
+            ("date", "1979-05-27"),
+            ("time", "07:32:00"),
+            ("datetime-utc", "1979-05-27T07:32:00Z"),
+            ("datetime-offset", "1979-05-27T00:32:00-07:00"),
+            ("datetime-local", "1979-05-27T07:32:00"),
+        )
+    ],
+    (
+        "date-where-a-string-is-declared",
+        mend(SAMPLE_TEXT, 'name = "first"', "name = 1979-05-27"),
+        SAMPLE_TEXT,
+        ("inner", "name"),
+        Reason.TEMPORAL,
+    ),
+    (
+        "boolean-where-an-integer-is-declared",
+        mend(SAMPLE_TEXT, "count = 3", "count = true"),
+        SAMPLE_TEXT,
+        ("inner", "count"),
+        Reason.TYPE,
+    ),
+    (
+        "float-where-an-integer-is-declared",
+        mend(SAMPLE_TEXT, "count = 3", "count = 3.0"),
+        SAMPLE_TEXT,
+        ("inner", "count"),
+        Reason.TYPE,
+    ),
+    (
+        "float-where-a-string-is-declared",
+        mend(SAMPLE_TEXT, 'name = "first"', "name = 1.5"),
+        SAMPLE_TEXT,
+        ("inner", "name"),
+        Reason.TYPE,
+    ),
+    (
+        "integer-where-a-string-is-declared",
+        mend(SAMPLE_TEXT, 'name = "first"', "name = 5"),
+        SAMPLE_TEXT,
+        ("inner", "name"),
+        Reason.TYPE,
+    ),
+    (
+        "integer-where-a-boolean-is-declared",
+        mend(SAMPLE_TEXT, "flag = true", "flag = 1"),
+        SAMPLE_TEXT,
+        ("inner", "flag"),
+        Reason.TYPE,
+    ),
+    (
+        "string-where-an-integer-is-declared",
+        mend(SAMPLE_TEXT, "count = 3", 'count = "3"'),
+        SAMPLE_TEXT,
+        ("inner", "count"),
+        Reason.TYPE,
+    ),
+    (
+        "array-where-a-scalar-is-declared",
+        mend(SAMPLE_TEXT, "count = 3", "count = [3]"),
+        SAMPLE_TEXT,
+        ("inner", "count"),
+        Reason.TYPE,
+    ),
+    (
+        "scalar-where-a-table-is-declared",
+        SAMPLE_TEXT.split("\n[inner]")[0] + "inner = 5\n",
+        SAMPLE_TEXT,
+        ("inner",),
+        Reason.TYPE,
+    ),
+    (
+        "table-where-a-scalar-is-declared",
+        mend(SAMPLE_TEXT, 'title = "alpha"', 'title = { x = "alpha" }'),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.TYPE,
+    ),
+    (
+        "shape-wrong-case",
+        mend(SAMPLE_TEXT, 'title = "alpha"', 'title = "Alpha"'),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.SHAPE,
+    ),
+    (
+        "shape-trailing-newline",
+        mend(SAMPLE_TEXT, 'title = "alpha"', 'title = "alpha\\n"'),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.SHAPE,
+    ),
+    (
+        "shape-empty",
+        mend(SAMPLE_TEXT, 'title = "alpha"', 'title = ""'),
+        SAMPLE_TEXT,
+        ("title",),
+        Reason.SHAPE,
+    ),
+    (
+        "version-not-enumerated",
+        mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 2"),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.UNLISTED_VERSION,
+    ),
+    (
+        "version-zero",
+        mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 0"),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.UNLISTED_VERSION,
+    ),
+    (
+        "version-boolean",
+        mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = true"),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.TYPE,
+    ),
+    (
+        "version-float",
+        mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 1.0"),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.TYPE,
+    ),
+    (
+        "version-string",
+        mend(SAMPLE_TEXT, "spec_version = 1", 'spec_version = "1"'),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.TYPE,
+    ),
+    (
+        "version-not-finite",
+        mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = nan"),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.NON_FINITE,
+    ),
+    (
+        "version-missing",
+        mend(SAMPLE_TEXT, "spec_version = 1\n", ""),
+        SAMPLE_TEXT,
+        ("spec_version",),
+        Reason.MISSING,
+    ),
+    (
+        "syntax-error",
+        mend(SAMPLE_TEXT, 'title = "alpha"', "title = = alpha"),
+        SAMPLE_TEXT,
+        (),
+        Reason.DECODE,
+    ),
+    (
+        "duplicate-inside-one-inline-table",
+        mend(SAMPLE_TEXT, 'title = "alpha"', "title = { x = 1, x = 2 }"),
+        SAMPLE_TEXT,
+        (),
+        Reason.DECODE,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("refused_text", "mended_text", "key_path", "reason"),
+    [pytest.param(*case[1:], id=case[0]) for case in CASES],
+)
+def test_a_refusal_names_the_file_the_key_path_and_the_reason_and_its_control_loads(
+    refused_text: str, mended_text: str, key_path: tuple[str, ...], reason: Reason
+) -> None:
+    refusal = refused(refused_text)
+    assert refusal.file == FILE
+    assert refusal.key_path == key_path
+    assert refusal.reason is reason
+    assert FILE in str(refusal)
+    assert reason.value in str(refusal)
+    assert attempt(mended_text) == SAMPLE_VALUE
+
+
+def test_a_refusal_in_a_nested_table_names_the_whole_path() -> None:
+    duplicate = TREE_TEXT + "\n[branch.leaf]\nvalue = 8\n"
+    refusal = refused(duplicate, Tree)
+    assert (refusal.key_path, refusal.reason) == (("branch", "leaf"), Reason.DUPLICATE)
+    undeclared = mend(TREE_TEXT, "value = 7", "value = 7\nextra = 1")
+    refusal = refused(undeclared, Tree)
+    assert (refusal.key_path, refusal.reason) == (("branch", "leaf", "extra"), Reason.UNDECLARED)
+    assert attempt(TREE_TEXT, Tree) is not None
+
+
+def test_a_future_version_is_refused_as_a_version_and_never_as_an_undeclared_key() -> None:
+    future = mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 2") + "\n[later]\nx = 1\n"
+    refusal = refused(future)
+    assert (refusal.key_path, refusal.reason) == (("spec_version",), Reason.UNLISTED_VERSION)
+    assert attempt(mend(future, "spec_version = 2", "spec_version = 1").split("\n[later]")[0]) == (
+        SAMPLE_VALUE
+    )
+
+
+def test_a_version_the_caller_enumerates_loads() -> None:
+    later = mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 2")
+    assert refused(later).reason is Reason.UNLISTED_VERSION
+    value = attempt(later, Sample, (1, 2))
+    assert value == Sample(2, "alpha", SAMPLE_VALUE.inner)
+
+
+def test_the_precedence_is_fixed_undeclared_before_missing_and_the_version_gate_first() -> None:
+    both = SAMPLE_TEXT.replace('title = "alpha"\n', "extra = 1\n")
+    refusal = refused(both)
+    assert (refusal.key_path, refusal.reason) == (("extra",), Reason.UNDECLARED)
+    gate_and_value_fault = mend(both, "spec_version = 1", "spec_version = 3")
+    refusal = refused(gate_and_value_fault)
+    assert (refusal.key_path, refusal.reason) == (("spec_version",), Reason.UNLISTED_VERSION)
+    value_fault_first = mend(SAMPLE_TEXT, "count = 3", "count = nan").replace(
+        'title = "alpha"', 'title = "ALPHA"'
+    )
+    refusal = refused(value_fault_first)
+    assert (refusal.key_path, refusal.reason) == (("title",), Reason.SHAPE)
+
+
+def test_a_value_class_is_checked_before_the_type_class() -> None:
+    refusal = refused(mend(SAMPLE_TEXT, 'name = "first"', "name = inf"))
+    assert refusal.reason is Reason.NON_FINITE
+    refusal = refused(mend(SAMPLE_TEXT, 'name = "first"', "name = 07:32:00"))
+    assert refusal.reason is Reason.TEMPORAL
+
+
+def test_an_empty_text_is_refused_as_a_missing_version() -> None:
+    refusal = refused("")
+    assert (refusal.key_path, refusal.reason) == (("spec_version",), Reason.MISSING)
+
+
+def test_the_loader_reads_no_environment_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Forbidden(dict[str, str]):
+        def __getitem__(self, key: str) -> str:
+            raise AssertionError(f"the loader read the environment variable {key}")
+
+        def get(self, key: str, default: object = None) -> str:
+            raise AssertionError(f"the loader read the environment variable {key}")
+
+        def __contains__(self, key: object) -> bool:
+            raise AssertionError("the loader asked the environment")
+
+    with monkeypatch.context() as scope:
+        scope.setattr(os, "environ", Forbidden())
+        assert attempt(SAMPLE_TEXT) == SAMPLE_VALUE
+        assert refused("spec_version = 9\n").reason is Reason.UNLISTED_VERSION
+
+
+def test_the_file_loader_names_the_path_it_read(tmp_path: Path) -> None:
+    good = tmp_path / "good.toml"
+    good.write_text(SAMPLE_TEXT, encoding="utf-8")
+    assert load_spec_file(good, Sample, versions=VERSIONS) == SAMPLE_VALUE
+    bad = tmp_path / "bad.toml"
+    bad.write_text(mend(SAMPLE_TEXT, "count = 3", "count = nan"), encoding="utf-8")
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec_file(bad, Sample, versions=VERSIONS)
+    assert raised.value.file == str(bad)
+    assert raised.value.reason is Reason.NON_FINITE
+
+
+def test_a_missing_file_is_refused_as_unreadable_and_bytes_that_are_not_utf8_as_decode(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec_file(tmp_path / "absent.toml", Sample, versions=VERSIONS)
+    assert (raised.value.key_path, raised.value.reason) == ((), Reason.UNREADABLE)
+    latin = tmp_path / "latin.toml"
+    latin.write_bytes(SAMPLE_TEXT.replace("alpha", "alphé").encode("latin-1"))
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec_file(latin, Sample, versions=VERSIONS)
+    assert (raised.value.key_path, raised.value.reason) == ((), Reason.DECODE)
+
+
+@pytest.mark.parametrize("versions", [(), (True,), (1.0,), ("1",)], ids=repr)
+def test_versions_are_a_non_empty_tuple_of_integers(versions: tuple[object, ...]) -> None:
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec(SAMPLE_TEXT, Sample, file=FILE, versions=versions)  # type: ignore[arg-type]
+    assert raised.value.reason is Reason.SCHEMA

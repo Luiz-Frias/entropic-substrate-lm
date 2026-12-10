@@ -50,6 +50,9 @@ ROOT_PATTERNS: tuple[str, ...] = (
     "Caddyfile",
     "pyproject.toml",
     "uv.lock",
+    # The platform's pins: the image digest and the tool versions a pod runs. It is the
+    # input of the live stack's image, so a change to it takes the full gate.
+    "platform.toml",
     "scripts/run_container_test.sh",
     "scripts/derive_compose_project.sh",
     "scripts/pin_compose_provider.sh",

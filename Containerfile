@@ -86,7 +86,7 @@ COPY .dvc/config ./.dvc/config
 COPY models/field-pphi-v1.pt ./models/field-pphi-v1.pt
 RUN /bin/uv pip install --system --no-cache --no-deps .
 
-ENV PYTHONPATH=/app/src
+ENV PYTHONPATH=/app/src:/app/packages/entropic-kernel/src:/app/packages/entropic-platform/src:/app/packages/entropic-core/src:/app/packages/entropic-series-e/src:/app/packages/entropic-series-d/src:/app/packages/entropic-series-h/src:/app/packages/entropic-cli/src
 ENV PYTHONUNBUFFERED=1
 
 # No ENTRYPOINT: an ENTRYPOINT would compose with the sleep CMD below into
