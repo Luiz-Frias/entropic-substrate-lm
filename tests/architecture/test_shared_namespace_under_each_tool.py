@@ -42,13 +42,15 @@ import member_table
 import suite_stages as stages
 
 import repo_paths
+from import_linter_child import child_env as _child_env
+from import_linter_child import run as _run
+from import_linter_child import run_import_linter
 
 REPO_ROOT = repo_paths.REPO_ROOT
 ROOT_NAME = "entropic_substrate"
 LEVEL = f"{ROOT_NAME}/series"
 OWNER_LEAF, RESIDUE_LEAF, CONSUMER_LEAF = "proofleaf_a", "proofleaf_r", "proofleaf_b"
 DOTTED_OWNER = f"{ROOT_NAME}.series.{OWNER_LEAF}".replace("/", ".")
-TIMEOUT_SECONDS = 300
 
 # One deliberate type error per importing module, on this line (1-based).
 ERROR_LINE = 3
@@ -115,19 +117,6 @@ def build_workspace(root: Path, *, resolvable: bool = True) -> Workspace:
         owner=root / owner.source_root,
         consumer=root / consumer.source_root,
         residue=root / residue.source_root,
-    )
-
-
-def _child_env(path: str, *, keep_site: bool = True) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH",)}
-    env.pop("VIRTUAL_ENV", None)
-    env["PYTHONPATH"] = path
-    return env
-
-
-def _run(argv: list[str], *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # nosec B603 -- this interpreter, fixed argv, no shell
-        argv, cwd=cwd, env=env, check=False, capture_output=True, text=True, timeout=TIMEOUT_SECONDS
     )
 
 
@@ -250,15 +239,9 @@ def _import_contract(workspace: Workspace) -> Path:
 
 
 def _run_import_linter(workspace: Workspace, *, path: str) -> subprocess.CompletedProcess[str]:
-    code = "import sys\nfrom importlinter.cli import lint_imports_command\nsys.exit(lint_imports_command())\n"
-    config = _import_contract(workspace)
-    site = sysconfig.get_paths()["purelib"]
-    # -S: no site path files, so the real editable portions are not on this path at all.
-    return _run(
-        [sys.executable, "-S", "-c", code, "--config", str(config)],
-        cwd=workspace.root,
-        env=_child_env(os.pathsep.join([path, site])),
-    )
+    # -S inside the helper: no site path files, so the real editable portions are not on this
+    # path at all.
+    return run_import_linter(_import_contract(workspace), cwd=workspace.root, path=path)
 
 
 def test_import_linter_sees_the_import_across_two_members_directories(tmp_path: Path) -> None:

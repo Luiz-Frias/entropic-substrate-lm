@@ -15,6 +15,7 @@ file that does not exist today sits in a named allow-list with its reason, so
 
 from __future__ import annotations
 
+import configparser
 import fnmatch
 import re
 import subprocess  # nosec B404 -- fixed git argv, no shell
@@ -25,10 +26,12 @@ from configparser import ConfigParser
 import dead_code_report
 import logger_smoke
 import member_table
+import pytest
 import ship_scope
 import suite_stages as stages
 import yaml
 
+import ban_contracts
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
@@ -272,6 +275,126 @@ def test_the_linter_and_the_import_contracts_know_every_import_root() -> None:
     contracts.read(REPO_ROOT / ".importlinter", encoding="utf-8")
     declared = set(contracts["importlinter"]["root_packages"].split())
     assert sorted(roots - declared) == [], "an import root the import contracts never analyse"
+
+
+# --- every import root the table does not share is banned from the shared namespace -----------
+
+_THIRD = member_table.Member(
+    name="entropic-third",
+    source_root="packages/entropic-third/src",
+    import_roots=("entropic_third",),
+    tests_root="packages/entropic-third/tests",
+    kinds=("unit",),
+)
+_BAN_TEMPLATE = (
+    "[importlinter:contract:third-ban]\n"
+    "name = The third root never imports the shared namespace\n"
+    "type = forbidden\n"
+    "source_modules =\n    {source}\n"
+    "forbidden_modules =\n    entropic_substrate\n"
+)
+
+
+def _unbanned(
+    text: str, members: tuple[member_table.Member, ...] = member_table.MEMBERS
+) -> list[str]:
+    return ban_contracts.unbanned_roots(members, ban_contracts.parse(text))
+
+
+def test_every_liftable_root_has_a_ban_contract_in_the_committed_text() -> None:
+    contracts = ConfigParser()
+    contracts.read(REPO_ROOT / ".importlinter", encoding="utf-8")
+    liftable = ban_contracts.liftable_roots(member_table.MEMBERS)
+    assert liftable, "a table with no liftable root has nothing to ban: it is not this table"
+    declared = set(contracts["importlinter"]["root_packages"].split())
+    assert set(liftable) <= declared, "a liftable root the import contracts never analyse"
+    assert ban_contracts.unbanned_roots(member_table.MEMBERS, contracts) == []
+    namespace = ban_contracts.shared_roots(member_table.MEMBERS)
+    assert not namespace & set(liftable)
+
+
+def test_a_third_liftable_root_in_a_scratch_table_without_a_contract_is_named() -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    text = ban_contracts.committed_text()
+    assert _unbanned(text, members) == ["entropic_third"]
+    assert _unbanned(text + "\n" + _BAN_TEMPLATE.format(source="entropic_third"), members) == []
+
+
+@pytest.mark.parametrize(
+    "weakening",
+    [
+        pytest.param(
+            "ignore_imports =\n    entropic_third -> entropic_substrate.cli\n", id="ignore"
+        ),
+        pytest.param("allow_indirect_imports = true\n", id="indirect"),
+        pytest.param("as_packages = false\n", id="packages"),
+        pytest.param("unmatched_ignore_imports_alerting = none\n", id="alerting"),
+    ],
+)
+def test_a_ban_with_a_weakening_key_counts_as_absent(weakening: str) -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    text = _BAN_TEMPLATE.format(source="entropic_third") + weakening
+    assert _unbanned(text, members) == ["entropic_kernel", "entropic_platform", "entropic_third"]
+
+
+@pytest.mark.parametrize(
+    "ban",
+    [
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third.*"),
+            id="wildcard-source",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third\n    entropic_kernel"),
+            id="two-sources",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace(
+                "entropic_substrate", "entropic_*"
+            ),
+            id="wildcard-forbidden",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("entropic_substrate", "mlflow"),
+            id="forbids-another-thing",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("forbidden", "layers", 1),
+            id="not-forbidden-type",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("name =", "label ="),
+            id="no-name",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("source_modules", "source"),
+            id="no-source",
+        ),
+    ],
+)
+def test_a_contract_outside_the_closed_ban_shape_counts_as_absent(ban: str) -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    assert "entropic_third" in _unbanned(ban, members)
+
+
+def test_an_unparsable_contract_text_is_an_error_never_an_answer() -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    with pytest.raises(configparser.Error):
+        _unbanned("source_modules = entropic_third\n", members)  # no section header
+    with pytest.raises(configparser.Error):
+        _unbanned(_BAN_TEMPLATE.format(source="entropic_third") * 2, members)  # duplicate section
+    with pytest.raises(configparser.Error):
+        _unbanned(
+            _BAN_TEMPLATE.format(source="entropic_third").replace(
+                "never imports", "never 100% imports"
+            ),
+            members,
+        )  # a percent sign breaks interpolation: loud, not skipped
+
+
+def test_a_table_with_no_shared_root_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match="no import root is held by more than one member"):
+        ban_contracts.shared_roots(member_table.MEMBERS[:3])
 
 
 def test_ruff_resolves_every_members_source_and_tests_root() -> None:
