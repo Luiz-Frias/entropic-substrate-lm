@@ -212,6 +212,11 @@ def scratch(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def flip_last(text: str) -> str:
+    """``text`` with its last character changed to another one: the one-character edit."""
+    return text[:-1] + ("0" if text[-1] != "0" else "1")
+
+
 def edit_file(path: Path, old: str, new: str) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.count(old) == 1, (path.name, old)
@@ -224,8 +229,7 @@ def test_the_scratch_tree_is_green_before_any_edit(scratch: Path) -> None:
 
 def test_one_character_of_the_image_digest_in_the_deploy_document_is_red(scratch: Path) -> None:
     digest = committed().image.digest
-    flipped = digest[:-1] + ("0" if digest[-1] != "0" else "1")
-    edit_file(scratch / DEPLOY_DOC, digest, flipped)
+    edit_file(scratch / DEPLOY_DOC, digest, flip_last(digest))
     problems = parity_problems(scratch, committed())
     assert len(problems) == 1 and "image pin" in problems[0]
 
@@ -240,8 +244,7 @@ def test_one_character_of_each_code_literal_is_red(scratch: Path) -> None:
         (segmentation, spec.tools.pysbd.version),
     ):
         text = file.read_text(encoding="utf-8")
-        flipped = literal[:-1] + ("0" if literal[-1] != "0" else "1")
-        edit_file(file, f'"{literal}"', f'"{flipped}"')
+        edit_file(file, f'"{literal}"', f'"{flip_last(literal)}"')
         assert parity_problems(scratch, spec) != [], literal
         file.write_text(text, encoding="utf-8")
     assert parity_problems(scratch, spec) == []
@@ -249,21 +252,26 @@ def test_one_character_of_each_code_literal_is_red(scratch: Path) -> None:
 
 def test_one_character_of_each_spec_value_is_red_against_unchanged_code(scratch: Path) -> None:
     spec = committed()
-    flip = lambda text: text[:-1] + ("0" if text[-1] != "0" else "1")  # noqa: E731
     variants = {
-        "image.digest": replace(spec, image=replace(spec.image, digest=flip(spec.image.digest))),
+        "image.digest": replace(
+            spec, image=replace(spec.image, digest=flip_last(spec.image.digest))
+        ),
         "runpodctl.version": replace(
             spec,
             tools=replace(
                 spec.tools,
-                runpodctl=replace(spec.tools.runpodctl, version=flip(spec.tools.runpodctl.version)),
+                runpodctl=replace(
+                    spec.tools.runpodctl, version=flip_last(spec.tools.runpodctl.version)
+                ),
             ),
         ),
         "runpodctl.sha256": replace(
             spec,
             tools=replace(
                 spec.tools,
-                runpodctl=replace(spec.tools.runpodctl, sha256=flip(spec.tools.runpodctl.sha256)),
+                runpodctl=replace(
+                    spec.tools.runpodctl, sha256=flip_last(spec.tools.runpodctl.sha256)
+                ),
             ),
         ),
         "pysbd.version": replace(
