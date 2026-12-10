@@ -71,7 +71,9 @@ def _targets(
         return [alias.name.split(".") for alias in node.names]
     if node.level:
         up = node.level - 1
-        if up > len(package):
+        # One dot is the module's own package and each further dot drops one component. The
+        # top-level package must survive, so dropping every component is a climb above it too.
+        if up >= len(package):
             message = f"{site}: a relative import that climbs above its top-level package"
             raise ForwarderScanError(message)
         base = package[: len(package) - up]
@@ -275,6 +277,25 @@ def test_a_relative_import_above_the_top_package_is_an_error_naming_the_site(
     package = _tree(tmp_path)
     _write(tmp_path, f"{package}/moved.py", "from ..... import thing\n")
     with pytest.raises(ForwarderScanError, match=r"moved\.py:1: a relative import that climbs"):
+        scan(tmp_path)
+
+
+def test_a_relative_import_that_removes_the_whole_package_is_an_error_naming_the_site(
+    tmp_path: Path,
+) -> None:
+    """The boundary: the package here has three components, so four dots leave none of them."""
+    package = _tree(tmp_path)
+    _write(tmp_path, f"{package}/moved.py", "from .... import thing\n")
+    with pytest.raises(ForwarderScanError, match=r"moved\.py:1: a relative import that climbs"):
+        scan(tmp_path)
+
+
+def test_a_relative_import_that_keeps_the_top_package_is_not_a_climb(tmp_path: Path) -> None:
+    """The control for the boundary above: three dots stop at the top-level package itself, so the
+    scan goes on to resolve the name and finds no member holding it, which is a different error."""
+    package = _tree(tmp_path)
+    _write(tmp_path, f"{package}/moved.py", "from ... import thing\n")
+    with pytest.raises(ForwarderScanError, match=r"moved\.py:1: no member holds a module file"):
         scan(tmp_path)
 
 
