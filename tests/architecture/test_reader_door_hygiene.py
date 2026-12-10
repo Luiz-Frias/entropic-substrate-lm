@@ -263,5 +263,5 @@ def test_the_identifier_rule_counts_definitions_and_not_references() -> None:
         "class H1Thing:\n"
         "    pass\n"
     )
-    assert defined_series_identifiers(branded) == ["_PROBE", "_run_probe", "d1_value"]
+    assert defined_series_identifiers(branded) == ["H1Thing", "_PROBE", "_run_probe", "d1_value"]
     assert defined_series_identifiers("from somewhere import h_launch\nvalue = h_launch()\n") == []

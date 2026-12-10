@@ -9,8 +9,9 @@ began to bind. ``tests/repo/test_series_neutral_names.py`` judges the tree again
 
 A row is ``(file, name)``: the repo-relative POSIX path of a scanned file and one name that file
 defines, or the file's own base name when that carries a series prefix (the file-name row, which
-catches a tracked file named with a token even when it defines no token identifier). The scanned files are every member's tests root plus ``scripts`` and ``tools``. A file
-under a member the table marks as a series' own is outside the rule.
+catches a tracked file named with a token even when it defines no token identifier). The scanned
+files are every member's tests root plus ``scripts`` and ``tools``. A file under a member the
+table marks as a series' own is outside the rule.
 
 The baseline only shrinks. ``regenerated`` is the one generation function: the committed rows that
 the tree still holds, never a row the tree gained, so running the command the failing test prints
@@ -43,17 +44,51 @@ Row = tuple[str, str]
 SEPARATOR = "\t"
 
 
+# A CamelCase name is read by its words: ``ProbeRunner`` is ``probe_runner``, ``CompletedD1Case`` is
+# ``completed_d1_case``. A boundary falls after a lower-case letter or digit that meets an upper-case
+# one, and before the last capital of an acronym that meets a lower-case letter.
+CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def carries_series_token(name: str) -> bool:
+    """A name whose words, as written or with CamelCase split, include a series token."""
+    return bool(
+        SERIES_IDENTIFIER.search(name.lower())
+        or SERIES_IDENTIFIER.search(CASE_BOUNDARY.sub("_", name).lower())
+    )
+
+
+def _defined_names(node: ast.AST) -> list[str]:
+    """The names this one node binds, when it binds any."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        return [node.id]
+    if isinstance(node, ast.arg):
+        return [node.arg]
+    if isinstance(node, ast.alias):
+        return [node.asname] if node.asname else []
+    if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return [node.name] if node.name else []
+    if isinstance(node, ast.MatchMapping):
+        return [node.rest] if node.rest else []
+    if isinstance(node, (ast.TypeVar, ast.ParamSpec, ast.TypeVarTuple)):
+        return [node.name]
+    if isinstance(node, ast.TypeAlias):
+        return [node.name.id]
+    return []
+
+
 def defined_series_identifiers(source: str) -> list[str]:
-    """The names a module DEFINES that carry a series prefix, in ascending order."""
+    """The names a module DEFINES that carry a series token, in ascending order.
+
+    A definition is a function, class or parameter name, a stored name, an import alias, the
+    name bound by ``except ... as``, a ``match`` capture, a PEP 695 type parameter or alias.
+    """
     names: set[str] = set()
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            names.add(node.id)
-        elif isinstance(node, ast.arg):
-            names.add(node.arg)
-    return sorted(name for name in names if SERIES_IDENTIFIER.search(name.lower()))
+        names.update(_defined_names(node))
+    return sorted(name for name in names if carries_series_token(name))
 
 
 def scanned_files(root: Path, members: Sequence[member_table.Member] | None = None) -> list[Path]:

@@ -15,10 +15,15 @@ the rule began to bind:
   tree still holds. A generator that rewrote the whole file would turn a new name into a
   baseline row and leave this test green (MEASURED 2026-12-03, FOR-1820).
 
-The collector sees names a module DEFINES: functions, classes, parameters and stored names, and
-the base name of a scanned file that carries a series prefix (a file-name row, whose name is the
-file's own base name). It does not see a string or a parametrize id; those are checked by
-reading the diff.
+The collector sees names a module DEFINES: functions, classes (CamelCase read by its words),
+parameters, stored names, import aliases, ``except ... as`` names, ``match`` captures, PEP 695
+type parameters and aliases, and the base name of a scanned file that carries a series prefix (a
+file-name row, whose name is the file's own base name). It does not see a string or a parametrize
+id; those are checked by reading the diff.
+
+The baseline holds the names that existed at the parent tip, 23 of which were first read when the
+collector learned CamelCase classes, aliases and type parameters (FOR-1905 review finding): they
+were granted by one hand edit that is visible in the row count and that no regenerator can repeat.
 """
 
 from __future__ import annotations
@@ -76,7 +81,9 @@ def _committed() -> set[collector.Row]:
 
 # The stated row count. A hand edit that adds a row must also edit this number, so growth is a
 # visible change in review; the regenerator can only lower it, and this pin then moves with it.
-BASELINE_ROW_COUNT = 628
+# 628 rows at the first commit; 651 once the collector read classes by their words, import aliases,
+# captures and type parameters, the 23 added being names that already stood in the tree.
+BASELINE_ROW_COUNT = 651
 
 
 def test_the_baseline_row_count_is_stated_and_only_shrinks() -> None:
@@ -188,6 +195,53 @@ def test_a_series_token_file_name_planted_in_each_scanned_root_is_found(
     gained, lost = judge(set(), fresh)
     assert gained == [(relative, PLANTED_FILE)]
     assert lost == []
+
+
+# Each kind of definition the collector reads beyond functions, parameters and stored names:
+# the source that defines one token-carrying name, and that name.
+WIDENED_DEFINITIONS = {
+    "camel_class": ("class D1Planted:\n    pass\n", "D1Planted"),
+    "camel_class_word": ("class ProbeRunner:\n    pass\n", "ProbeRunner"),
+    "camel_class_suffix": ("class TestAggregateH:\n    pass\n", "TestAggregateH"),
+    "import_alias": ("import os as d1_os\n", "d1_os"),
+    "from_import_alias": ("from os import path as h_path\n", "h_path"),
+    "except_capture": ("try:\n    pass\nexcept ValueError as d1_err:\n    pass\n", "d1_err"),
+    "match_capture": ("match 1:\n    case int() as h_value:\n        pass\n", "h_value"),
+    "match_star": ("match [1]:\n    case [*h_rest]:\n        pass\n", "h_rest"),
+    "match_mapping_rest": ("match {}:\n    case {**d_rest}:\n        pass\n", "d_rest"),
+    "type_parameter": ("def sample[E](value: E) -> E:\n    return value\n", "E"),
+    "type_alias": ("type H1Alias = int\n", "H1Alias"),
+}
+
+NEUTRAL_DEFINITIONS = (
+    "class Handler:\n    pass\n",
+    "class HTTPError(Exception):\n    pass\n",
+    "class DataLoader:\n    pass\n",
+    "import os as operating\n",
+    "try:\n    pass\nexcept ValueError as failure:\n    pass\n",
+    "def sample[T](value: T) -> T:\n    return value\n",
+    "type Alias = int\n",
+)
+
+
+@pytest.mark.parametrize("kind", sorted(WIDENED_DEFINITIONS))
+def test_a_series_token_definition_of_each_kind_is_found_by_file_and_name(
+    tmp_path: Path, kind: str
+) -> None:
+    """Classes are read by their words (CamelCase is split), and aliases, captures and type
+    parameters are definitions too: a name the old reader could not see was a way around the rule.
+    """
+    source, name = WIDENED_DEFINITIONS[kind]
+    target = tmp_path / "scripts" / "sample.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(source, encoding="utf-8")
+    _, fresh = collector.collect(tmp_path)
+    assert judge(set(), fresh) == ([("scripts/sample.py", name)], [])
+
+
+@pytest.mark.parametrize("source", NEUTRAL_DEFINITIONS)
+def test_a_series_neutral_definition_of_each_kind_is_left_alone(source: str) -> None:
+    assert collector.defined_series_identifiers(source) == []
 
 
 def test_a_series_token_file_name_under_a_series_member_is_outside_the_rule(
