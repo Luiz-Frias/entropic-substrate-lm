@@ -74,6 +74,49 @@ def _names_a_directory(text: str, spelled: frozenset[str]) -> bool:
     return "." not in last
 
 
+def _glob_forms(spelled: frozenset[str]) -> frozenset[str]:
+    """``packages/*/<rest>`` for each spelling under a member package: the glob spelling of a root."""
+    return frozenset(
+        f"packages/*/{value.split('/', 2)[2]}"
+        for value in spelled
+        if value.startswith("packages/") and value.count("/") >= 2
+    )
+
+
+def _is_glob_spelling(text: str, globs: frozenset[str]) -> bool:
+    return "*" in text and any(text.startswith(glob) for glob in globs)
+
+
+def _join_right_site(text: str, spelled: frozenset[str], globs: frozenset[str]) -> str | None:
+    """A multi-segment string that is the RIGHT operand of a path join: judged by its own text.
+
+    ``Path(".") / "src/entropic_substrate/kernel"`` spells a root as surely as the joined form.
+    A one-segment right operand is a join part, judged by the join's prefixes instead.
+    """
+    if "/" not in text:
+        return None
+    if text.rstrip("/") in spelled:
+        return f"join {text!r}"
+    if _names_a_directory(text, spelled):
+        return f"directory {text!r}"
+    if _is_glob_spelling(text, globs):
+        return f"pathspec {text!r}"
+    return None
+
+
+def _fragment_site(text: str, spelled: frozenset[str]) -> str | None:
+    """A literal fragment of an f-string that carries a spelling at a ``/`` boundary."""
+    stripped = text.rstrip("/")
+    for value in spelled:
+        if stripped == value:
+            return f"fragment {text!r}"
+        if "/" not in value:
+            continue  # a one-segment name at a boundary is a field or a path part, not a root
+        if text.startswith(f"{value}/") or stripped.endswith(f"/{value}") or f"/{value}/" in text:
+            return f"fragment {text!r}"
+    return None
+
+
 def _is_module_file_walk(node: ast.AST) -> bool:
     """``<module>.__file__`` walked up by ``parents[n]`` or by two or more ``.parent`` steps."""
 
@@ -127,6 +170,7 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
     as clean: a file this scan cannot parse is a file it cannot vouch for."""
     tree = ast.parse(source)
     parents = _parents(tree)
+    globs = _glob_forms(spelled)
     bare = {value for value in spelled if "/" not in value}
     found: set[tuple[int, str]] = set()
     for node in ast.walk(tree):
@@ -134,13 +178,20 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if isinstance(parent, ast.Expr):
                 continue  # a docstring
+            text = node.value
             if (
                 isinstance(parent, ast.BinOp)
                 and isinstance(parent.op, ast.Div)
                 and parent.right is node
             ):
-                continue  # a part of a path join: the join is judged whole
-            text = node.value
+                site = _join_right_site(text, spelled, globs)
+                if site is not None:
+                    found.add((node.lineno, site))
+                continue  # a one-segment part of a path join: the join is judged whole
+            if isinstance(parent, ast.JoinedStr):
+                site = _fragment_site(text, spelled)
+                if site is not None:
+                    found.add((node.lineno, site))  # and the plain checks below still run
             if text.rstrip("/") in spelled:
                 is_field = text in bare and (
                     (isinstance(parent, ast.Subscript) and parent.slice is node)
@@ -148,7 +199,10 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
                 )
                 if not is_field:
                     found.add((node.lineno, f"string {text!r}"))
-            elif "*" in text and any(text.startswith(f"{value}/") for value in spelled):
+            elif "*" in text and (
+                any(text.startswith(f"{value}/") for value in spelled)
+                or _is_glob_spelling(text, globs)
+            ):
                 found.add((node.lineno, f"pathspec {text!r}"))
             elif _names_a_directory(text, spelled):
                 found.add((node.lineno, f"directory {text!r}"))
@@ -346,6 +400,20 @@ def _forms(source: str, members: Sequence[member_table.Member] | None = None) ->
         ('DIR = "src/entropic_substrate/kernel/"\n', "directory 'src/entropic_substrate/kernel/'"),
         ('UNIT = "tests/unit"\n', "directory 'tests/unit'"),
         ('UNIT = "packages/entropic-kernel/tests/unit"\n', "directory"),
+        (
+            'P = Path(".") / "src/entropic_substrate/kernel"\n',
+            "directory 'src/entropic_substrate/kernel'",
+        ),
+        ('P = Path(".") / "src/entropic_substrate"\n', "join 'src/entropic_substrate'"),
+        ('P = f"/src/entropic_substrate/{name}"\n', "fragment '/src/entropic_substrate/'"),
+        (
+            'P = f"src/entropic_substrate/kernel/{name}.py"\n',
+            "fragment 'src/entropic_substrate/kernel/'",
+        ),
+        (
+            'G = "packages/*/src/entropic_kernel/**"\n',
+            "pathspec 'packages/*/src/entropic_kernel/**'",
+        ),
         ("PKG = Path(kernel.__file__).resolve().parents[1]\n", "module file walk"),
         ("PKG = Path(kernel.__file__).parent.parent\n", "module file walk"),
         ('SRC = Path(a.b.__file__).resolve().parents[2] / "ladder"\n', "module file walk"),
@@ -371,6 +439,8 @@ def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
         "HERE = Path(__file__).resolve().parents[1]\n",
         "P = REPO / name / other\n",
         'P = REPO / "docs" / "src"\n',
+        'FILE = Path(".") / "src/entropic_substrate/ladder/run/runner.py"\n',
+        'LABEL = f"{name}: src/entropic_substrate ran"\n',
     ],
 )
 def test_a_field_name_a_docstring_a_named_file_and_a_foreign_path_are_not_sites(

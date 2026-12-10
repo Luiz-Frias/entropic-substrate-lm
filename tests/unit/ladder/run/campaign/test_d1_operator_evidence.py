@@ -87,9 +87,9 @@ def _resume_request(
 
 
 def test_duplicate_operator_trainer_input_wire_is_retired() -> None:
-    production = "\n".join(
-        path.read_text() for path in repo_paths.python_files(repo_paths.source_roots())
-    )
+    sources = repo_paths.python_files(repo_paths.source_roots())
+    assert sources, "the source scan read no file, so it would pass on nothing"
+    production = "\n".join(path.read_text() for path in sources)
 
     assert "D1TrainerInputEnvelope" not in production
     assert "d1-operator-trainer-input-v1" not in production

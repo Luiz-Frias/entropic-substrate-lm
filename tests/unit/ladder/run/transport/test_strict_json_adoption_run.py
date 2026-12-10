@@ -149,7 +149,7 @@ from entropic_substrate.ladder.run.values.d1_operator_ports import D1OperatorTra
 # The ``run`` package, resolved by dotted name through the member table, and the one module
 # beside it; a key is the file's path below its import root.
 _RUN_FILES = repo_paths.package_files_keyed("entropic_substrate.ladder.run")
-_D1_CLI_PATH = repo_paths.module_path("entropic_substrate.composition.wiring.d1_cli")
+_CLI_MODULE_PATH = repo_paths.module_path("entropic_substrate.composition.wiring.d1_cli")
 _D1_CLI = "composition/wiring/d1_cli.py"
 _EXEMPT = frozenset({"ladder/run/journal.py"})
 # FOR-1577 finding: strict_loads had no parse_float hook, so the billing parser
@@ -179,7 +179,7 @@ def _forbidden_definitions(source: str) -> list[str]:
 
 
 def _scanned_files() -> dict[str, Path]:
-    return {**_RUN_FILES, _D1_CLI: _D1_CLI_PATH}
+    return {**_RUN_FILES, _D1_CLI: _CLI_MODULE_PATH}
 
 
 def test_the_ast_walk_detects_a_local_hook_definition_at_any_depth() -> None:

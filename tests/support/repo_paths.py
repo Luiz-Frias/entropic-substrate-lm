@@ -100,9 +100,7 @@ def package_dirs(
         )
         raise RuntimeError(message)
     if len(present) > 1 and any((directory / "__init__.py").is_file() for directory in present):
-        message = (
-            f"package {dotted!r} is split across regular directories {[str(d) for d in present]}"
-        )
+        message = f"package {dotted!r} is split across regular directories {[str(directory) for directory in present]}"
         raise RuntimeError(message)
     return tuple(present)
 

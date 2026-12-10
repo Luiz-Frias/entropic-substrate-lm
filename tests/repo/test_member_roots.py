@@ -120,7 +120,7 @@ def test_the_member_conftest_imports_nothing_first_party_and_holds_only_two_fixt
             node.name
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
-            and any("fixture" in ast.unparse(d) for d in node.decorator_list)
+            and any("fixture" in ast.unparse(decorator) for decorator in node.decorator_list)
         )
         assert fixtures == ["member_root", "workspace_root"], member.name
 

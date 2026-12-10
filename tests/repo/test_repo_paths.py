@@ -95,8 +95,8 @@ def test_the_member_root_of_a_path_under_each_members_roots_is_that_members_dire
     for member in member_table.MEMBERS:
         expected = repo_paths.REPO_ROOT / member_table.member_dir(member)
         for root in (member.source_root, member.tests_root):
-            probe = repo_paths.REPO_ROOT / root / "deep" / "x.py"
-            assert repo_paths.member_root(probe) == expected, (member.name, root)
+            candidate = repo_paths.REPO_ROOT / root / "deep" / "x.py"
+            assert repo_paths.member_root(candidate) == expected, (member.name, root)
             assert repo_paths.member_root(repo_paths.REPO_ROOT / root) == expected
 
 
@@ -122,12 +122,12 @@ def test_the_residue_directory_is_never_the_answer_for_a_path_under_another_memb
 
 def test_a_hypothetical_member_is_answered_through_the_members_argument(tmp_path: Path) -> None:
     ghost = member_table.Member("g", "packages/g/src", ("g",), "packages/g/tests", ("unit",))
-    probe = tmp_path / "packages" / "g" / "src" / "g" / "m.py"
-    assert repo_paths.member_root(probe, root=tmp_path, members=(ghost,)) == (
+    candidate = tmp_path / "packages" / "g" / "src" / "g" / "m.py"
+    assert repo_paths.member_root(candidate, root=tmp_path, members=(ghost,)) == (
         tmp_path / "packages" / "g"
     )
     with pytest.raises(ValueError, match=r"no member directory"):
-        repo_paths.member_root(probe, root=tmp_path, members=())
+        repo_paths.member_root(candidate, root=tmp_path, members=())
 
 
 def test_a_path_outside_the_workspace_has_no_member_root(tmp_path: Path) -> None:

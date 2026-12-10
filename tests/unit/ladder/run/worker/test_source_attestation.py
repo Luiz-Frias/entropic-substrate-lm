@@ -167,7 +167,9 @@ def test_no_module_under_src_imports_from_scripts() -> None:
         path.stem for path in (repo_paths.REPO_ROOT / "scripts").glob("*.py")
     }
     hits: list[str] = []
-    for source in repo_paths.python_files(repo_paths.source_roots()):
+    sources = repo_paths.python_files(repo_paths.source_roots())
+    assert sources, "the source scan read no file, so it would pass on nothing"
+    for source in sources:
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             names: list[str] = []
             if isinstance(node, ast.Import):
