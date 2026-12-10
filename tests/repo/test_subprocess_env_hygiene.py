@@ -191,6 +191,14 @@ def test_the_live_scan_reads_every_members_tests_root() -> None:
     assert any("packages" in path.parts for path in repo_paths.python_files(roots))
 
 
+def test_the_default_scan_reads_the_last_members_tests_root(tmp_path: Path) -> None:
+    last = repo_paths.tests_roots(root=tmp_path)[-1].relative_to(tmp_path).as_posix()
+    _plant(tmp_path, f"{last}/test_zz_planted.py", _UV_RUN)
+    refused, allowed = _scan(tmp_path)
+    assert [site.split(":")[0] for site in refused] == [f"{last}/test_zz_planted.py"]
+    assert allowed == []
+
+
 def test_a_uv_argv_planted_in_a_members_test_is_refused(tmp_path: Path) -> None:
     _plant(tmp_path, "tests/repo/test_clean.py", "X = 1\n")
     assert _scan(tmp_path, _MEMBERS) == ([], [])
