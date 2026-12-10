@@ -89,6 +89,14 @@ def _is_glob_spelling(text: str, globs: frozenset[str]) -> bool:
     return "*" in text and any(text.startswith(glob) for glob in globs)
 
 
+def _is_pathspec(text: str, spelled: frozenset[str], globs: frozenset[str]) -> bool:
+    """A glob that starts at a spelling (``src/entropic_substrate/**``, ``tests/**/*.py``) or at
+    its ``packages/*`` form; one predicate for a bare constant and for the right side of a join."""
+    return "*" in text and (
+        any(text.startswith(f"{value}/") for value in spelled) or _is_glob_spelling(text, globs)
+    )
+
+
 def _join_right_site(text: str, spelled: frozenset[str], globs: frozenset[str]) -> str | None:
     """A multi-segment string that is the RIGHT operand of a path join: judged by its own text.
 
@@ -101,7 +109,7 @@ def _join_right_site(text: str, spelled: frozenset[str], globs: frozenset[str]) 
         return f"join {text!r}"
     if _names_a_directory(text, spelled):
         return f"directory {text!r}"
-    if _is_glob_spelling(text, globs):
+    if _is_pathspec(text, spelled, globs):
         return f"pathspec {text!r}"
     return None
 
@@ -225,10 +233,7 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
                 )
                 if not is_field:
                     found.add((node.lineno, f"string {text!r}"))
-            elif "*" in text and (
-                any(text.startswith(f"{value}/") for value in spelled)
-                or _is_glob_spelling(text, globs)
-            ):
+            elif _is_pathspec(text, spelled, globs):
                 found.add((node.lineno, f"pathspec {text!r}"))
             elif _names_a_directory(text, spelled):
                 found.add((node.lineno, f"directory {text!r}"))
@@ -442,6 +447,15 @@ def _forms(source: str, members: Sequence[member_table.Member] | None = None) ->
             'G = "packages/*/src/entropic_kernel/**"\n',
             "pathspec 'packages/*/src/entropic_kernel/**'",
         ),
+        (
+            'G = ROOT / "src/entropic_substrate/**/*.py"\n',
+            "pathspec 'src/entropic_substrate/**/*.py'",
+        ),
+        ('G = ROOT / "tests/**/*.py"\n', "pathspec 'tests/**/*.py'"),
+        (
+            'G = ROOT / "packages/entropic-kernel/src/**/*.py"\n',
+            "pathspec 'packages/entropic-kernel/src/**/*.py'",
+        ),
         ("PKG = Path(kernel.__file__).resolve().parents[1]\n", "module file walk"),
         ("PKG = Path(kernel.__file__).parent.parent\n", "module file walk"),
         ('SRC = Path(a.b.__file__).resolve().parents[2] / "ladder"\n', "module file walk"),
@@ -478,6 +492,9 @@ def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
         'P = REPO / member.source_root / "entropic_substrate" / "core"\n',
         'FILE = Path(".") / "src/entropic_substrate/ladder/run/runner.py"\n',
         'LABEL = f"{name}: src/entropic_substrate ran"\n',
+        'G = ROOT / "docs/**/*.md"\n',
+        'G = ROOT / "tests_data/**"\n',
+        'G = ROOT / "srcs/**/*.py"\n',
     ],
 )
 def test_a_field_name_a_docstring_a_named_file_and_a_foreign_path_are_not_sites(
