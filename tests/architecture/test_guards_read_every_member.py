@@ -14,7 +14,17 @@ imports a guard, which would add a test-to-test edge), and judges each site:
   enclosing helper's own ``members`` parameter passed through, and that parameter's default is
   ``None`` or ``member_table.MEMBERS`` (a default cut to part of the table narrows every caller);
 * the acquired roots are not indexed or sliced in the same expression, so ``(...)[:1]`` and
-  ``list(...)[0]`` both fail.
+  ``list(...)[0]`` both fail;
+* when the site is bound to a name (``ROOTS = repo_paths.source_roots()``, bare or wrapped in a
+  comprehension, tuple or call), every read of that name in its scope is judged the same way, so
+  ``scan(ROOTS[:1])`` fails the id even though the acquisition itself is whole. A name bound at
+  module level is followed through the whole file; one bound in a function, through that function.
+  ``next(...)`` or ``itertools.islice(...)`` applied straight to the name fails too.
+
+The judgement is syntactic. It follows a bound name, not an alias of it (``first = ROOTS``) and
+not a parameter a helper receives, so a helper that narrows its own argument is not seen. Every
+bound name in the guards today is read whole; ``test_a_bound_name_cut_at_a_read_is_refused`` holds
+the shapes the rule refuses.
 
 A guard whose site is narrowed fails its id; one whose site was removed fails the count in
 ``GUARDS`` (a count that is not stated is not held). A file that holds a site and is neither in
@@ -175,6 +185,70 @@ def narrowing(source: str, ordinal: int) -> str | None:
         if isinstance(above, ast.Subscript) and above.value is current:
             return f"{shown}: the acquired roots are indexed or sliced ({ast.unparse(above)})"
         current = above
+    for name in _bound_names(current):
+        scope = _enclosing_function(site, parents) or tree
+        for use in _reads_of(name, scope):
+            cut = _narrowing_use(use, parents)
+            if cut is not None:
+                return f"{shown}: the roots bound to {name} are narrowed at a read ({cut})"
+    return None
+
+
+def _bound_names(statement: ast.AST) -> set[str]:
+    """The plain names a statement binds its right-hand side to, nothing for any other statement."""
+    if isinstance(statement, ast.Assign):
+        targets: list[ast.expr] = statement.targets
+    elif isinstance(statement, ast.AnnAssign):
+        targets = [statement.target]
+    else:
+        return set()
+    return {
+        node.id
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _reads_of(name: str, scope: ast.AST) -> list[ast.Name]:
+    return [
+        node
+        for node in ast.walk(scope)
+        if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Load)
+    ]
+
+
+def _callee_name(call: ast.Call) -> str:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return ""
+
+
+def _narrowing_use(use: ast.Name, parents: dict[ast.AST, ast.AST]) -> str | None:
+    """The expression that cuts the roots a name holds down to part, or ``None`` for a whole read.
+
+    A subscript on the name, or on anything built from it, cuts. ``next`` and ``islice`` cut only
+    while the walk has not passed through a comprehension: ``next(r for r in ROOTS if ...)`` is a
+    search over every root, not a first-root pick.
+    """
+    current: ast.AST = use
+    in_comprehension = False
+    while current in parents and not isinstance(current, ast.stmt):
+        above = parents[current]
+        if isinstance(above, ast.Subscript) and above.value is current:
+            return ast.unparse(above)
+        in_comprehension = in_comprehension or isinstance(above, ast.comprehension)
+        if (
+            isinstance(above, ast.Call)
+            and not in_comprehension
+            and _callee_name(above) in {"next", "islice"}
+            and above.args
+            and above.args[0] is current
+        ):
+            return ast.unparse(above)
+        current = above
     return None
 
 
@@ -307,6 +381,82 @@ def test_a_narrowed_acquisition_is_refused(source: str) -> None:
 )
 def test_the_whole_table_acquisition_is_accepted(source: str) -> None:
     assert narrowing(source, 0) is None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "ROOTS = repo_paths.source_roots()\nscan(ROOTS[:1])\n",
+        "ROOTS = repo_paths.tests_roots()\nfor root in ROOTS[0:1]:\n    scan(root)\n",
+        "ROOTS = [str(p) for p in repo_paths.source_roots()]\nscan(ROOTS[0])\n",
+        "ROOTS = (*member_table.source_roots(), 'extra')\nscan(list(ROOTS)[:1])\n",
+        "ROOTS: tuple = repo_paths.source_roots()\nscan(ROOTS[1:])\n",
+        "ROOTS = repo_paths.source_roots()\ndef check():\n    return scan(ROOTS[:1])\n",
+        "def helper():\n    roots = repo_paths.tests_roots()\n    return scan(roots[:1])\n",
+        "ROOTS = repo_paths.source_roots()\nscan(next(iter(ROOTS)))\n",
+        "ROOTS = repo_paths.source_roots()\nscan(islice(ROOTS, 1))\n",
+        "ROOTS = repo_paths.source_roots()\nscan(itertools.islice(ROOTS, 1))\n",
+        "ROOTS = repo_paths.source_roots()\nscan([r for r in ROOTS][:1])\n",
+    ],
+    ids=[
+        "slice_at_use",
+        "loop_slice",
+        "index_after_wrapping",
+        "list_slice_after_star",
+        "annotated_binding",
+        "module_name_cut_in_a_function",
+        "function_name_cut_in_the_function",
+        "next_iter",
+        "islice",
+        "qualified_islice",
+        "slice_of_a_comprehension",
+    ],
+)
+def test_a_bound_name_cut_at_a_read_is_refused(source: str) -> None:
+    assert "narrowed at a read" in (narrowing(source, 0) or "")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "ROOTS = repo_paths.source_roots()\nscan(ROOTS)\n",
+        "ROOTS = [str(p) for p in repo_paths.source_roots()]\nscan([root, *ROOTS, other])\n",
+        "ROOTS = repo_paths.tests_roots()\nfound = next(r for r in ROOTS if r.is_dir())\n",
+        "ROOTS = repo_paths.tests_roots()\nfound = [r[:1] for r in ROOTS]\n",
+        "ROOTS = repo_paths.tests_roots()\nassert len(ROOTS) == 8\n",
+        "def helper():\n    roots = repo_paths.tests_roots()\n    return scan(roots)\n"
+        "def other():\n    roots = ['a']\n    return roots[:1]\n",
+        "ROOTS = repo_paths.source_roots()\nother = ['a']\nscan(other[:1])\n",
+    ],
+    ids=[
+        "whole_read",
+        "starred_read",
+        "search_not_a_pick",
+        "slice_of_each_element",
+        "length_only",
+        "same_name_in_another_function",
+        "another_name_sliced",
+    ],
+)
+def test_a_bound_name_read_whole_is_accepted(source: str) -> None:
+    assert narrowing(source, 0) is None
+
+
+def test_the_live_guards_that_bind_their_roots_to_a_name_are_read_whole() -> None:
+    """Every site of every stated guard that binds to a name is judged through its reads."""
+    bound = 0
+    for label, (relative, _) in GUARDS.items():
+        source = (ROOT / relative).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        parents = _parents(tree)
+        for ordinal, site in enumerate(_sites_in(tree)):
+            statement: ast.AST = site
+            while statement in parents and not isinstance(statement, ast.stmt):
+                statement = parents[statement]
+            if _bound_names(statement) and (label, ordinal) not in NARROWS_ON_PURPOSE:
+                bound += 1
+                assert narrowing(source, ordinal) is None, (label, ordinal)
+    assert bound >= 1, "no guard binds its roots to a name; the follow rule has nothing to judge"
 
 
 def test_a_site_removed_or_added_is_refused_by_the_stated_count(
