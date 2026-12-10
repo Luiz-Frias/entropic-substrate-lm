@@ -29,6 +29,10 @@ one NAMED package through ``repo_paths.package_dirs``, ``package_files`` or ``pa
 take a dotted name and are not a scan of all roots. ``member_table.package_dirs`` consumers read a
 configuration against the table and are not scans of source either.
 
+A site that narrows on purpose (a guard's own self-test) is counted in ``GUARDS`` and carries no
+id: nothing it reads is a scan, so no id could be falsified by narrowing it, and it is held by a
+check that it still narrows.
+
 Ids are the guard's label and the site's ordinal in source order, so they carry no series token
 and do not move when a line does.
 """
@@ -181,8 +185,6 @@ def holds(label: str, ordinal: int) -> str | None:
     found = len(find_sites(source))
     if found != count:
         return f"{relative} holds {found} sites, the table states {count}"
-    if (label, ordinal) in NARROWS_ON_PURPOSE:
-        return None
     return narrowing(source, ordinal)
 
 
@@ -191,6 +193,7 @@ def site_ids() -> list[pytest.ParameterSet]:
         pytest.param(label, ordinal, id=f"{label}-{ordinal}")
         for label, (_, count) in GUARDS.items()
         for ordinal in range(count)
+        if (label, ordinal) not in NARROWS_ON_PURPOSE
     ]
 
 
@@ -228,6 +231,7 @@ def test_every_purposeful_narrowing_names_a_site_that_exists_and_still_narrows()
         assert ordinal < count, (label, ordinal)
         assert reason
         source = (ROOT / relative).read_text(encoding="utf-8")
+        assert len(find_sites(source)) == count, f"{relative} no longer holds {count} sites"
         assert narrowing(source, ordinal) is not None, f"{label}-{ordinal} no longer narrows"
 
 
@@ -238,7 +242,7 @@ def test_the_guard_labels_and_ids_carry_no_series_token() -> None:
 
 
 def test_the_collected_ids_name_each_guard() -> None:
-    assert len(site_ids()) == sum(count for _, count in GUARDS.values())
+    assert len(site_ids()) == sum(count for _, count in GUARDS.values()) - len(NARROWS_ON_PURPOSE)
     assert {str(param.values[0]) for param in site_ids()} == set(GUARDS)
 
 

@@ -88,7 +88,9 @@ def test_no_name_outside_the_baseline_carries_a_series_token() -> None:
     assert gained == [], (
         "a name that carries a series token was added outside a series' own member; use a "
         "series-neutral name (candidate, sample, planted, subject). The baseline never takes "
-        "a new name:\n" + "\n".join(f"  {file}: {name}" for file, name in gained)
+        "a new name. The command that regenerates the baseline only removes stale rows, so "
+        f"running it ({regenerate_command()}) does not clear this:\n"
+        + "\n".join(f"  {file}: {name}" for file, name in gained)
     )
 
 
