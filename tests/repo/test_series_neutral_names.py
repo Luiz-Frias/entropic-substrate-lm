@@ -71,6 +71,18 @@ def _committed() -> set[collector.Row]:
     return collector.parse(BASELINE.read_text(encoding="utf-8"))
 
 
+# The stated row count. A hand edit that adds a row must also edit this number, so growth is a
+# visible change in review; the regenerator can only lower it, and this pin then moves with it.
+BASELINE_ROW_COUNT = 340
+
+
+def test_the_baseline_row_count_is_stated_and_only_shrinks() -> None:
+    assert len(_committed()) == BASELINE_ROW_COUNT, (
+        f"the baseline holds {len(_committed())} rows, the test states {BASELINE_ROW_COUNT}; "
+        "a row was added or removed by hand, which the regenerator never does"
+    )
+
+
 def test_the_scan_reads_every_member_and_is_never_empty() -> None:
     read, rows = collector.collect(repo_paths.REPO_ROOT)
     assert read, "a scan that read no file proves nothing"

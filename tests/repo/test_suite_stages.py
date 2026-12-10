@@ -38,12 +38,12 @@ def folders_with_tests(
     name is satisfied by one member's folder for any other member's.
     """
     found: set[str] = set()
-    for member in members:
-        tests = root / member.tests_root
+    for tests in repo_paths.tests_roots(root=root, members=members):
+        relative = tests.relative_to(root).as_posix()
         for path in tests.rglob("test_*.py"):
             parts = path.relative_to(tests).parts
             if len(parts) > 1:
-                found.add(f"{member.tests_root}/{parts[0]}")
+                found.add(f"{relative}/{parts[0]}")
     return found
 
 

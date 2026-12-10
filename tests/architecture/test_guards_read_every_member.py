@@ -67,7 +67,7 @@ GUARDS: dict[str, tuple[str, int]] = {
     "observability": ("tests/repo/test_observability_conformance.py", 1),
     "roots_guard": ("tests/repo/test_roots_come_from_the_member_table.py", 1),
     "subprocess_env": ("tests/repo/test_subprocess_env_hygiene.py", 3),
-    "suite_stages": ("tests/repo/test_suite_stages.py", 2),
+    "suite_stages": ("tests/repo/test_suite_stages.py", 3),
     "suite_tiers": ("tests/repo/test_suite_tiers.py", 1),
     "type_checker_paths": ("tests/repo/test_type_checker_search_paths.py", 3),
     "name_collector": ("tests/support/name_collector.py", 1),
