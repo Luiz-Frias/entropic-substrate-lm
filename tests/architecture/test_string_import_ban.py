@@ -165,16 +165,26 @@ def _check(root: Path) -> list[str]:
     )
 
 
-def _live() -> list[str]:
+def _live(
+    root: Path = repo_paths.REPO_ROOT, members: Sequence[member_table.Member] | None = None
+) -> list[str]:
     return violations(
-        repo_paths.REPO_ROOT,
-        repo_paths.source_roots(),
-        skip=repo_paths.package_dirs(COMPOSITION),
+        root,
+        repo_paths.source_roots(root=root, members=members),
+        skip=repo_paths.package_dirs(COMPOSITION, root=root, members=members),
     )
 
 
 def test_the_live_tree_has_no_string_import_outside_the_composition_root() -> None:
     assert _live() == []
+
+
+def test_the_live_scan_goes_red_on_a_planted_import_in_a_ghost_member(tmp_path: Path) -> None:
+    root = _fake(tmp_path)
+    members = (member_table.MEMBERS[0], _GHOST)
+    assert _live(root, members) == []
+    _write(root / "packages" / "ghost" / "src" / "ghost" / "planted.py", _REACH)
+    assert _live(root, members) == ["packages/ghost/src/ghost/planted.py:reach"]
 
 
 def test_the_live_scan_reads_every_members_source_root_and_skips_one_directory() -> None:
