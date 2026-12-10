@@ -9,10 +9,13 @@ activated and no workspace test support on the path:
 * ``workspace_root``: the nearest directory above it whose ``pyproject.toml`` declares
   ``[tool.uv.workspace]``.
 
-It holds nothing else: no plugin, no hook, no autouse fixture and no change to ``sys.path``,
-so nothing here runs unless a test asks. Every ``pyproject.toml`` on the walk is parsed and one
-that does not parse stops the search by name, because skipping it could carry the walk out of
-this workspace into another one.
+A member lifts out of the workspace whole, so its tests collect with no workspace above them:
+nothing is resolved when this file is imported, the member root never depends on a workspace,
+and the workspace root is looked for only when a test asks for it, then refused by name when
+there is none. It holds nothing else: no plugin, no hook, no autouse fixture and no change to
+``sys.path``, so nothing here runs unless a test asks. Every ``pyproject.toml`` on the
+workspace walk is parsed and one that does not parse stops the search by name, because skipping
+it could carry the walk out of this workspace into another one.
 """
 
 from __future__ import annotations
@@ -34,32 +37,34 @@ def _read_project(project_file: Path) -> dict[str, Any]:
         raise RuntimeError(message) from error
 
 
-def find_roots(start: Path) -> tuple[Path, Path]:
-    """``(member root, workspace root)`` for a file whose directory is ``start``."""
-    member: Path | None = None
+def find_member_root(start: Path) -> Path:
+    """The member root for a file whose directory is ``start``: its nearest project file."""
+    for directory in (start, *start.parents):
+        if (directory / PROJECT_FILE).is_file():
+            return directory
+    message = f"no {PROJECT_FILE} at or above {start}"
+    raise RuntimeError(message)
+
+
+def find_workspace_root(start: Path) -> Path:
+    """The workspace root for a file whose directory is ``start``, or a refusal by name."""
     for directory in (start, *start.parents):
         project_file = directory / PROJECT_FILE
         if not project_file.is_file():
             continue
-        project = _read_project(project_file)
-        if member is None:
-            member = directory
-        if "workspace" in project.get("tool", {}).get("uv", {}):
-            return member, directory
+        if "workspace" in _read_project(project_file).get("tool", {}).get("uv", {}):
+            return directory
     message = f"no {PROJECT_FILE} declaring [tool.uv.workspace] at or above {start}"
     raise RuntimeError(message)
-
-
-_ROOTS = find_roots(Path(__file__).resolve().parent)
 
 
 @pytest.fixture(scope="session")
 def member_root() -> Path:
     """The directory of the member these tests belong to."""
-    return _ROOTS[0]
+    return find_member_root(Path(__file__).resolve().parent)
 
 
 @pytest.fixture(scope="session")
 def workspace_root() -> Path:
     """The workspace root: the directory whose project file declares the uv workspace."""
-    return _ROOTS[1]
+    return find_workspace_root(Path(__file__).resolve().parent)

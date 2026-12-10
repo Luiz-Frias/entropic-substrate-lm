@@ -12,7 +12,10 @@ statements of one rule drift unless something compares them, so this file pins:
   exist yet;
 * the answers hold in the three regimes that reach a member test: a root run, a run whose
   only argument is one member's unit folder, and the bare-directory run (working directory the
-  member, no ``VIRTUAL_ENV``, a ``PATH`` of system directories, the stage's source paths).
+  member, no ``VIRTUAL_ENV``, a ``PATH`` of system directories, the stage's source paths);
+* the lift: a member directory copied out alone collects and passes its tests, because the
+  member root never depends on a workspace; a test that asks for the workspace root there is
+  refused by name, and under a workspace the same file answers both roots.
 
 The one import beyond the standard library is ``pytest``: a fixture cannot be declared without it.
 """
@@ -22,6 +25,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import os
+import shutil
 import subprocess  # nosec B404 -- this interpreter, fixed argv, no shell
 import sys
 import xml.etree.ElementTree as ET  # nosec B405 -- a file this test just had pytest write
@@ -39,7 +43,18 @@ REPO_ROOT = repo_paths.REPO_ROOT
 MEMBERS = [member for member in member_table.MEMBERS if member.name != "residue"]
 ALLOWED_IMPORTS = frozenset({"__future__", "tomllib", "pathlib", "typing", "pytest"})
 TIMEOUT_SECONDS = 300
-ROOTS_TEST = "test_the_two_roots_are_this_member_and_the_workspace"
+ROOTS_TEST = "test_the_member_root_is_this_member"
+PROBE = """
+from collections.abc import Callable
+from pathlib import Path
+
+
+def test_probe(
+    member_root: Path, workspace_root: Path, record_property: Callable[[str, object], None]
+) -> None:
+    record_property("member_root", str(member_root))
+    record_property("workspace_root", str(workspace_root))
+"""
 
 
 def _conftest(member: member_table.Member) -> Path:
@@ -164,10 +179,11 @@ def test_no_file_under_a_members_tests_root_spells_the_depth_pattern_anywhere() 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
 def test_the_conftest_and_repo_paths_agree_for_every_member(member: member_table.Member) -> None:
     conftest = _conftest(member)
-    member_root, workspace_root = _load(conftest).find_roots(conftest.resolve().parent)
+    module = _load(conftest)
+    member_root = module.find_member_root(conftest.resolve().parent)
     assert member_root == REPO_ROOT / member_table.member_dir(member)
     assert member_root == repo_paths.member_root(conftest)
-    assert workspace_root == REPO_ROOT
+    assert module.find_workspace_root(conftest.resolve().parent) == REPO_ROOT
 
 
 def _workspace(tmp: Path) -> Path:
@@ -192,16 +208,29 @@ def test_the_conftest_and_repo_paths_agree_for_a_member_that_does_not_exist_yet(
 ) -> None:
     tree = _workspace(tmp_path.resolve())
     ghost, copy = _ghost(tree)
-    member_root, workspace_root = _load(copy).find_roots(copy.resolve().parent)
+    module = _load(copy)
+    member_root = module.find_member_root(copy.resolve().parent)
     assert member_root == tree / "packages" / "ghost"
-    assert workspace_root == tree
+    assert module.find_workspace_root(copy.resolve().parent) == tree
     assert member_root == repo_paths.member_root(copy, root=tree, members=(ghost,))
 
 
-def test_the_workspace_search_raises_by_name_when_no_ancestor_declares_one(tmp_path: Path) -> None:
+def test_the_workspace_search_raises_by_name_only_when_asked_and_none_is_declared(
+    tmp_path: Path,
+) -> None:
     _, copy = _ghost(tmp_path.resolve())  # no workspace root above it
+    module = _load(copy)  # importing resolves nothing: a member loads with no workspace above
+    assert module.find_member_root(copy.resolve().parent) == tmp_path.resolve() / "packages/ghost"
     with pytest.raises(RuntimeError, match=r"no pyproject\.toml declaring \[tool\.uv\.workspace\]"):
-        _load(copy).find_roots(copy.resolve().parent)
+        module.find_workspace_root(copy.resolve().parent)
+
+
+def test_the_member_root_search_raises_by_name_when_no_project_file_is_above(
+    tmp_path: Path,
+) -> None:
+    module = _load(_conftest(MEMBERS[0]))
+    with pytest.raises(RuntimeError, match=r"no pyproject\.toml at or above"):
+        module.find_member_root(tmp_path.resolve() / "nowhere")
 
 
 def test_a_project_file_that_does_not_parse_stops_the_walk_and_is_never_skipped(
@@ -212,13 +241,13 @@ def test_a_project_file_that_does_not_parse_stops_the_walk_and_is_never_skipped(
     broken = tree / "packages" / "ghost" / "pyproject.toml"
     broken.write_text("this is = = not toml\n")
     with pytest.raises(RuntimeError, match=r"cannot read .*ghost.*pyproject\.toml"):
-        _load(copy).find_roots(copy.resolve().parent)
+        _load(copy).find_workspace_root(copy.resolve().parent)
     # An unreadable file higher up stops it too: a skipped file could carry the walk out of
     # this workspace into another one (this checkout is nested under the main one).
     broken.write_text("[project]\nname = 'ghost'\n")
     (tree / "pyproject.toml").write_text("[tool.uv\n")
     with pytest.raises(RuntimeError, match=r"cannot read"):
-        _load(copy).find_roots(copy.resolve().parent)
+        _load(copy).find_workspace_root(copy.resolve().parent)
 
 
 def test_the_nearest_declaring_ancestor_is_the_workspace_even_under_another(tmp_path: Path) -> None:
@@ -227,45 +256,56 @@ def test_the_nearest_declaring_ancestor_is_the_workspace_even_under_another(tmp_
     inner.mkdir()
     _workspace(inner)
     _, copy = _ghost(inner)
-    assert _load(copy).find_roots(copy.resolve().parent)[1] == inner
+    assert _load(copy).find_workspace_root(copy.resolve().parent) == inner
 
 
-# --- three regimes ---------------------------------------------------------------------------
+# --- three regimes (a member root from each; the workspace root is asked for by the lift) ---
 
 
-def _bare_env() -> dict[str, str]:
-    path = os.pathsep.join(str(root) for root in stages.source_paths(REPO_ROOT))
+def _bare_env(source_paths: Sequence[Path] | None = None) -> dict[str, str]:
+    roots = stages.source_paths(REPO_ROOT) if source_paths is None else source_paths
+    path = os.pathsep.join(str(root) for root in roots)
     return {"HOME": os.environ.get("HOME", "/"), "PATH": "/usr/bin:/bin", "PYTHONPATH": path}
 
 
-def _child_answers(
-    member: member_table.Member, *, cwd: Path, args: Sequence[str], report: Path
-) -> dict[str, str]:
-    done = subprocess.run(  # nosec B603 -- this interpreter, fixed argv, no shell
+def _run_child(
+    *, cwd: Path, args: Sequence[str], report: Path, env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # nosec B603 -- this interpreter, fixed argv, no shell
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", f"--junitxml={report}", *args],
         cwd=cwd,
-        env=_bare_env(),
+        env=env,
         check=False,
         capture_output=True,
         text=True,
         timeout=TIMEOUT_SECONDS,
     )
-    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+
+
+def _properties(report: Path, test: str) -> dict[str, str]:
     answers: dict[str, str] = {}
     for case in ET.parse(report).getroot().iter("testcase"):
-        if case.get("name") == ROOTS_TEST:
+        if case.get("name") == test:
             answers = {p.get("name", ""): p.get("value", "") for p in case.iter("property")}
-    assert set(answers) == {"member_root", "workspace_root"}, (member.name, answers)
+    return answers
+
+
+def _child_answers(
+    member: member_table.Member, *, cwd: Path, args: Sequence[str], report: Path
+) -> dict[str, str]:
+    done = _run_child(cwd=cwd, args=args, report=report, env=_bare_env())
+    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+    answers = _properties(report, ROOTS_TEST)
+    assert set(answers) == {"member_root"}, (member.name, answers)
     return answers
 
 
 def _expect(member: member_table.Member, answers: dict[str, str]) -> None:
     assert Path(answers["member_root"]) == REPO_ROOT / member_table.member_dir(member)
-    assert Path(answers["workspace_root"]) == REPO_ROOT
 
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
-def test_a_run_whose_only_argument_is_one_members_unit_folder_gets_both_answers(
+def test_a_run_whose_only_argument_is_one_members_unit_folder_gets_the_member_root(
     member: member_table.Member, tmp_path: Path
 ) -> None:
     unit = f"{member.tests_root}/unit"
@@ -274,7 +314,7 @@ def test_a_run_whose_only_argument_is_one_members_unit_folder_gets_both_answers(
 
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
-def test_the_bare_directory_run_gets_both_answers_from_the_members_own_directory(
+def test_the_bare_directory_run_gets_the_member_root_from_the_members_own_directory(
     member: member_table.Member, tmp_path: Path
 ) -> None:
     member_dir = REPO_ROOT / member_table.member_dir(member)
@@ -292,3 +332,91 @@ def test_the_root_run_in_this_tree_gets_both_answers_from_repo_paths() -> None:
         assert repo_paths.member_root(REPO_ROOT / member.tests_root / "unit") == expected
     assert repo_paths.member_root(Path(__file__)) == REPO_ROOT
     assert repo_paths.REPO_ROOT == REPO_ROOT
+
+
+# --- the lift: a member directory copied out alone ------------------------------------------
+
+
+def _lift(member: member_table.Member, destination: Path) -> Path:
+    """Copy one member's directory to ``destination``; return the copy and nothing else of it."""
+    copy = destination / Path(member_table.member_dir(member)).name
+    shutil.copytree(
+        REPO_ROOT / member_table.member_dir(member),
+        copy,
+        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"),
+    )
+    return copy
+
+
+def _inside(member: member_table.Member, copy: Path, row_path: str) -> Path:
+    """A path the member table gives as a repo path, taken inside a lifted copy of the member."""
+    return copy / Path(row_path).relative_to(member_table.member_dir(member))
+
+
+def _lone_env(member: member_table.Member, copy: Path) -> dict[str, str]:
+    return _bare_env([_inside(member, copy, member.source_root)])
+
+
+def _plant_probe(member: member_table.Member, copy: Path) -> Path:
+    probe = _inside(member, copy, member.tests_root) / member.kinds[0] / "test_probe.py"
+    probe.write_text(PROBE, encoding="utf-8")
+    return probe.relative_to(copy)
+
+
+@pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
+def test_a_member_copied_out_alone_collects_and_passes_its_tests(
+    member: member_table.Member, tmp_path: Path
+) -> None:
+    """The member root never depends on a workspace: with none above it the member's tests
+    still collect and pass (the parent tip of this lane is the control that already did)."""
+    copy = _lift(member, tmp_path.resolve())
+    report = tmp_path / "r.xml"
+    tests = _inside(member, copy, member.tests_root).relative_to(copy)
+    done = _run_child(cwd=copy, args=[str(tests)], report=report, env=_lone_env(member, copy))
+    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+    assert list(ET.parse(report).getroot().iter("testcase")), "the lone copy collected nothing"
+    assert _properties(report, ROOTS_TEST) == {"member_root": str(copy)}
+
+
+@pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
+def test_a_test_that_asks_a_lone_member_for_the_workspace_root_is_refused_by_name(
+    member: member_table.Member, tmp_path: Path
+) -> None:
+    copy = _lift(member, tmp_path.resolve())
+    probe = _plant_probe(member, copy)
+    done = _run_child(
+        cwd=copy, args=[str(probe)], report=tmp_path / "r.xml", env=_lone_env(member, copy)
+    )
+    assert done.returncode != 0
+    assert "no pyproject.toml declaring [tool.uv.workspace]" in done.stdout
+
+
+@pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
+def test_the_same_member_under_a_workspace_answers_both_roots(
+    member: member_table.Member, tmp_path: Path
+) -> None:
+    tree = _workspace(tmp_path.resolve())
+    copy = _lift(member, tree / "packages")
+    probe = _plant_probe(member, copy)
+    report = tmp_path / "r.xml"
+    done = _run_child(cwd=copy, args=[str(probe)], report=report, env=_lone_env(member, copy))
+    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+    assert _properties(report, "test_probe") == {
+        "member_root": str(copy),
+        "workspace_root": str(tree),
+    }
+
+
+def test_core_resolves_to_the_residue_not_to_the_core_member() -> None:
+    """The residue-resolution assertion of the core member, in the one place a workspace is
+    above it: a member copied out alone has no residue to resolve to, by design."""
+    core = next(member for member in MEMBERS if member.name == "entropic-core")
+    spec = importlib.util.find_spec("entropic_substrate.core")
+    assert spec is not None
+    assert spec.origin is not None
+    origin = Path(spec.origin).resolve()
+    # The residue is the part of the workspace that is no member under ``packages``.
+    inside = origin.relative_to(REPO_ROOT)
+    assert inside.parts[0] != "packages"
+    assert inside.parts[-3:] == ("entropic_substrate", "core", "__init__.py")
+    assert not origin.is_relative_to(REPO_ROOT / member_table.member_dir(core))

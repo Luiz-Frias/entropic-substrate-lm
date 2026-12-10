@@ -35,12 +35,10 @@ def test_this_members_portion_is_listed_by_the_shared_namespace(member_root: Pat
     assert not (portion / "__init__.py").exists(), "a namespace portion never holds __init__.py"
 
 
-def test_the_two_roots_are_this_member_and_the_workspace(
-    member_root: Path, workspace_root: Path, record_property: Callable[[str, object], None]
+def test_the_member_root_is_this_member(
+    member_root: Path, record_property: Callable[[str, object], None]
 ) -> None:
-    """Asked from the member's own directory, with no environment, never from a depth."""
+    """Asked from the member's own directory, with no environment and no workspace above it."""
     record_property("member_root", str(member_root))
-    record_property("workspace_root", str(workspace_root))
-    assert member_root.relative_to(workspace_root).as_posix() == "packages/entropic-series-h"
+    assert member_root.name == "entropic-series-h"
     assert (member_root / "pyproject.toml").is_file()
-    assert (workspace_root / "pyproject.toml").is_file()

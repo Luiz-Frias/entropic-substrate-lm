@@ -4,12 +4,13 @@ Horizon M4 moves the residue's ``core`` package here whole. Until then the resid
 ``core/__init__.py`` makes ``core`` a regular package, and a regular package's first
 directory wins whole, so this member must hold nothing under ``core/``. The type
 checker and the dependency check read zero Python files of this member; these
-tests are what exercises it.
+tests are what exercises it. That ``entropic_substrate.core`` resolves to the residue is a
+claim about the workspace, so it is pinned in ``tests/repo/test_member_roots.py``; a member
+copied out alone has no residue to resolve to, by design.
 """
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Callable
 from pathlib import Path
 
@@ -39,26 +40,10 @@ def test_the_portion_holds_no_importable_name(member_root: Path) -> None:
     assert not list(portion.parent.glob("*.py"))
 
 
-def test_core_resolves_to_the_residue_not_to_this_member(
-    member_root: Path, workspace_root: Path
+def test_the_member_root_is_this_member(
+    member_root: Path, record_property: Callable[[str, object], None]
 ) -> None:
-    spec = importlib.util.find_spec("entropic_substrate.core")
-    assert spec is not None
-    assert spec.origin is not None
-    origin = Path(spec.origin).resolve()
-    # The residue is the part of the workspace that is no member under ``packages``.
-    inside = origin.relative_to(workspace_root)
-    assert inside.parts[0] != "packages"
-    assert inside.parts[-3:] == ("entropic_substrate", "core", "__init__.py")
-    assert not origin.is_relative_to(member_root)
-
-
-def test_the_two_roots_are_this_member_and_the_workspace(
-    member_root: Path, workspace_root: Path, record_property: Callable[[str, object], None]
-) -> None:
-    """Asked from the member's own directory, with no environment, never from a depth."""
+    """Asked from the member's own directory, with no environment and no workspace above it."""
     record_property("member_root", str(member_root))
-    record_property("workspace_root", str(workspace_root))
-    assert member_root.relative_to(workspace_root).as_posix() == "packages/entropic-core"
+    assert member_root.name == "entropic-core"
     assert (member_root / "pyproject.toml").is_file()
-    assert (workspace_root / "pyproject.toml").is_file()
