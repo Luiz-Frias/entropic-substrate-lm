@@ -117,12 +117,54 @@ with DECISION; the conductor writes it here before anything resumes.
       the inspect measurement of ruling 18 with a dated RETRACTED line. `justfile` is
       conductor-committed.
   21. **The comment above `COPY packages/` in `Containerfile`** says the members "are NOT
-      importable in this image" and that the gap is held open by the placeholder test. The
-      lane does not touch it. Both statements become false with the ruled line, and correcting them is more
-      bytes than the operator granted. The conductor has asked; if the answer is yes, the
-      conductor makes that comment correction in the hand-off commit, and the stages after it
-      judge the tree with it. If there is no answer, the comment stays and the conductor names
-      it in the exit record.
+      importable in this image" and that the gap is held open by the placeholder test. Both
+      statements become false with the ruled line. The lane does not touch it. RULED
+      2026-12-10 after this brief was committed (operator ruling 12, heard first-hand in
+      answer to "May I also correct the Containerfile comment above COPY packages/, comment
+      text only?": "Yes, comment only"; plan row D40): the conductor retracts those sentences
+      in place with a dated line, in its own commit above the hand-off. So at the tip
+      `Containerfile` differs from the parent tip by the one path line and that comment block,
+      and by nothing else.
+      Items 22 to 27 were added 2026-12-10 at the hand-off (commit
+      `99e6f18277efbb044064c749040c42d6ad482153`); each answers a divergence the lane
+      reported and none changes the contract.
+  22. **`uv.lock` is written by the image's pinned `uv`, version 0.11.6.** The host's `uv` is
+      0.13.5 (mise pins "latest", Linear FOR-1900) and its `uv lock` rewrote the header
+      (`revision = 3` to `5`) and the markers of about fifteen unrelated entries; the lane
+      staged none of that. Conductor-measured in a scratch copy of the project files: `uv`
+      0.11.6 `lock` on the parent lock plus the platform's new dependency adds exactly six
+      lines, and the result is byte-identical to the edge-only file the lane left unstaged.
+      That file is what the hand-off commit carries. The reason is a small, reviewable diff
+      from one writer version, not a break: also conductor-measured, `uv` 0.11.6 accepts the
+      0.13.5-written lock as fresh (`lock --check` exit 0) and exports from it, with the
+      image's exact flags, the same requirement list as from the committed lock. Which version
+      writes the lock is Linear FOR-1900's to settle.
+  23. **`packages/entropic-kernel/src/entropic_kernel/py.typed` is admitted.** An empty marker
+      (PEP 561): without it the type checker run from the platform member's own directory
+      reports missing stubs for every kernel import. A liftable library ships its types.
+  24. **Imports inside `entropic_kernel/spec` are relative.** An absolute self-import is a
+      transitive-dependency error for `deptry` run from the kernel's own directory, and the
+      kernel's project file may not carry a first-party list. Revisited when horizon M4 grows
+      the kernel.
+  25. **`entropic_platform.spec.schema` has one entry point**, `python -m
+        entropic_platform.spec.schema FILE`, which prints the digest of a spec file. It is the
+      instrument a deliberate re-pin uses. It is also the module's only reader outside tests
+      in this horizon (ruling 9: the readers of the pins move later), and it is why the
+      dead-code report still reads the same with and without the members. The conductor
+      names that plainly in the exit record; it is not a finding against this slice.
+  26. **The parity test is not a row of `tests/architecture/test_guards_read_every_member.py`.**
+      It reads the member table's rows directly and proves its own reach with a planted site
+      under every row, under `scripts/` and under `tools/`, each RED. That behavioural proof is
+      stronger than the registry's source-reading arm; folding it into the registry belongs to
+      Linear FOR-1906.
+  27. **`scripts/CLAUDE.md` gains the pinned spec file in its sentence on the commit stage**, in
+      the conductor's commit. Documentation of a script the lane changed.
+
+RETRACTED 2026-12-10: acceptance row A9 of this slice's launch arguments says the path line as
+it was at the parent tip is "RED naming six members". By the member table it leaves seven
+member rows uncovered, and the standing test names seven. Six was the count of tracked package
+markers in the conductor's scratch import measurement, not the count of rows. Found by the
+design gate; the test was never shaped to six.
 
 ## Measured state
 
