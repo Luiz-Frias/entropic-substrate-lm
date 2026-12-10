@@ -255,3 +255,23 @@ the seam that reads it, and for a reviewer that seam is this file.
    when the guard's scan narrows to the residue's root; and the bare-folder-name comparison in
    `tests/repo/test_suite_stages.py::_folders_with_tests`. The one-time plants of contract
    item 5 stand for this slice.
+5. **A member's tests collect with no workspace above them (ruled 2026-12-10).** The second
+   integration check, at `accf732b`, found that the member `conftest.py` resolves both roots
+   when it is imported and raises when no ancestor `pyproject.toml` declares
+   `[tool.uv.workspace]`. A member directory copied out on its own then fails at collection,
+   where the parent tip passed. That breaks the lift property the plan requires of a member
+   (R5, R8, R14), and the shape came from this brief's own recommendation in contract item 1,
+   which said where the workspace root is found and did not say what happens when there is
+   none. Ruled: the member root never depends on a workspace; the workspace root is resolved
+   only when a test asks for it, and then refuses by name if there is none. The seven files stay
+   byte-identical. Arms: a member directory copied alone into a scratch directory collects and
+   passes its tests, with the parent tip as the control; a test that asks for the workspace
+   root there is refused by name; inside the repository both answers are unchanged.
+6. **Where the live gate is judged (ruled 2026-12-10).** `just container-test` needs the DVC
+   payload, which only the launch checkout holds. A gate check that runs in an isolation
+   worktree therefore does not judge the live gate, and its absence there is neither a finding
+   nor a stop. The live gate for this slice is judged at the launch checkout: by the validation
+   stage at the certified tip, and again by the publish recipe, which the scope guard sends
+   down the full gate for this stack. Relayed evidence so far: the lane ran it green at
+   `1399b3a4` and a gate check ran it green at `02b1963e`; only tests and this brief have
+   changed since.
