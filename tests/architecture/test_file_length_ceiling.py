@@ -148,10 +148,11 @@ def test_a_file_padded_past_the_ceiling_in_a_scratch_tree_goes_red(tmp_path: Pat
     assert "padded.py" in message
 
 
-def test_the_stated_ceiling_raised_by_one_goes_red() -> None:
-    measured = lengths(ROOT)
-    assert verdict(measured, _ceiling() + 1) is not None
-    assert verdict(measured, _ceiling() - 1) is not None
+def test_the_stated_ceiling_moved_by_one_either_way_goes_red() -> None:
+    measured = {"first.py": 5, "second.py": 9}
+    assert verdict(measured, 9) is None
+    assert verdict(measured, 10) is not None
+    assert verdict(measured, 8) is not None
 
 
 def test_a_file_in_a_members_own_root_is_judged_too(tmp_path: Path) -> None:
