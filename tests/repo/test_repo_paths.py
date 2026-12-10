@@ -55,16 +55,24 @@ def _depth_offenders(files: list[Path], *, root: Path) -> list[str]:
         if relative in _DEPTH_EXEMPT or relative == _OWN_RELATIVE:
             continue
         for node in ast.walk(ast.parse(path.read_text())):
-            if not isinstance(node, ast.Subscript | ast.Attribute):
+            if not isinstance(node, ast.Subscript | ast.Attribute | ast.Call):
                 continue
             text = ast.unparse(node)
             if not own_file.search(text):
                 continue
-            if (isinstance(node, ast.Subscript) and ".parents[" in text) or text.endswith(
+            if isinstance(node, ast.Call):
+                # os.path.dirname applied twice or more over __file__ is the same depth
+                # arithmetic spelled as a call chain; one dirname is the file's own directory.
+                chained = ast.unparse(node.func).split(".")[-1] == "dirname" and (
+                    len(re.findall(r"(?<![.\w])(?:[\w.]*\.)?dirname\(", text)) >= 2
+                )
+                if chained:
+                    offenders.append(f"{relative}:{node.lineno}")
+            elif (isinstance(node, ast.Subscript) and ".parents[" in text) or text.endswith(
                 ".parent.parent"
             ):
                 offenders.append(f"{relative}:{node.lineno}")
-    return offenders
+    return list(dict.fromkeys(offenders))
 
 
 def test_no_test_module_derives_the_root_from_its_own_depth() -> None:
@@ -78,6 +86,29 @@ def test_a_member_test_that_derives_its_root_from_its_depth_is_refused(tmp_path:
     planted.parent.mkdir(parents=True)
     planted.write_text("from pathlib import Path\nM = Path(__file__).resolve().parents[2]\n")
     assert _depth_offenders([planted], root=tmp_path) == ["packages/m/tests/unit/test_x.py:2"]
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "os.path.dirname(os.path.dirname(__file__))",
+        "os.path.dirname(os.path.dirname(os.path.abspath(__file__)))",
+        "os.path.dirname(os.path.dirname(os.path.dirname(__file__)))",
+        "dirname(dirname(__file__))",
+    ],
+)
+def test_a_dirname_chain_over_the_files_own_path_is_refused(tmp_path: Path, spelling: str) -> None:
+    planted = tmp_path / "packages" / "m" / "tests" / "unit" / "test_x.py"
+    planted.parent.mkdir(parents=True)
+    planted.write_text(f"import os\nfrom os.path import dirname\nM = {spelling}\n")
+    assert _depth_offenders([planted], root=tmp_path) == ["packages/m/tests/unit/test_x.py:3"]
+
+
+def test_a_single_dirname_over_the_file_is_its_own_directory_not_depth(tmp_path: Path) -> None:
+    planted = tmp_path / "packages" / "m" / "tests" / "unit" / "test_x.py"
+    planted.parent.mkdir(parents=True)
+    planted.write_text("import os\nM = os.path.dirname(os.path.abspath(__file__))\n")
+    assert _depth_offenders([planted], root=tmp_path) == []
 
 
 def test_a_member_file_named_like_an_exempt_file_is_not_exempt(tmp_path: Path) -> None:
