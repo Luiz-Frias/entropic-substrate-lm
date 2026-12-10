@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tomllib
 
 import pytest
@@ -54,3 +55,18 @@ def test_a_text_with_no_duplicate_is_none_even_when_it_loads() -> None:
 
 def test_the_first_duplicate_wins_over_a_later_one() -> None:
     assert locate("a = 1\na = 2\n[t]\nx = 1\nx = 2\n") == ("a",)
+
+
+def test_a_dotted_key_as_deep_as_the_parser_admits_does_not_hide_a_later_duplicate() -> None:
+    """The traversal of a statement's keys is iterative, so its depth is bounded by memory.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review, loop 3): the parser admits a
+    dotted key of as many parts as the recursion limit; a recursive walk of that key then raised
+    ``RecursionError`` out of ``locate`` and the duplicate below it was never found.
+    """
+    deepest = ".".join(["a"] * sys.getrecursionlimit())
+    assert tomllib.loads(f"{deepest} = 1\n"), (
+        "the parser must admit the key, or this proves nothing"
+    )
+    assert locate(f"{deepest} = 1\nx = 1\nx = 2\n") == ("x",)
+    assert locate(f"{deepest} = 1\nx = 1\ny = 2\n") is None

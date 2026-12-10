@@ -91,7 +91,14 @@ def _build(table: Table, data: object, path: tuple[str, ...], file: str) -> obje
         else:
             _check_scalar(found[item.name], item, here, file)
             values[item.name] = found[item.name]
-    return table.cls(**values)
+    try:
+        return table.cls(**values)
+    except TypeError as error:
+        # The one call that runs schema code. A class body that defines its own __init__ keeps
+        # it whatever init says, so a constructor that does not take the declared fields is the
+        # schema's fault, never the file's. MEASURED 2026-12-10, Python 3.12.15 (CodeRabbit loop 3).
+        message = f"{table.cls.__name__} cannot be built from its declared fields: {error}"
+        raise _refuse(file, path, Reason.SCHEMA, message) from error
 
 
 def _gate(root: Table, data: dict[str, object], versions: Sequence[int], file: str) -> None:

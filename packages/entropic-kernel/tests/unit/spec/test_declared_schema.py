@@ -121,6 +121,14 @@ class NoConstructor:
 
 
 @dataclass(frozen=True, slots=True)
+class CustomConstructor:
+    spec_version: int
+
+    def __init__(self) -> None:
+        """Kept by the dataclass decorator, which never replaces a constructor the class has."""
+
+
+@dataclass(frozen=True, slots=True)
 class NoVersion:
     name: str
 
@@ -256,6 +264,21 @@ def test_a_schema_with_no_generated_constructor_is_refused_as_a_schema_and_never
         load_spec("spec_version = 1\n", NoConstructor, file=FILE, versions=(1,))
     assert (raised.value.key_path, raised.value.reason) == ((), Reason.SCHEMA)
     assert raised.value.file == FILE
+
+
+def test_a_constructor_that_does_not_take_the_declared_fields_is_a_schema_refusal() -> None:
+    """The one place the loader runs schema code is the call that builds the value.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review, loop 3): with ``init=True`` a
+    class body that defines ``__init__`` keeps it, and the flag proves nothing about it. A
+    constructor that takes no ``spec_version`` raised ``TypeError`` from the build. The refusal
+    keeps the original fault as its cause.
+    """
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec("spec_version = 1\n", CustomConstructor, file=FILE, versions=(1,))
+    assert (raised.value.key_path, raised.value.reason) == ((), Reason.SCHEMA)
+    assert raised.value.file == FILE
+    assert isinstance(raised.value.__cause__, TypeError)
 
 
 def test_a_good_schema_still_loads_beside_the_refused_ones() -> None:

@@ -44,13 +44,21 @@ def _statements(text: str) -> Iterator[tuple[str, dict[str, object]]]:
 
 
 def _leaves(prefix: tuple[str, ...], value: object) -> Iterator[tuple[str, ...]]:
-    if isinstance(value, dict) and value:
-        # cast: isinstance narrows to dict[Unknown, Unknown]; TOML keys are str.
-        table = cast("dict[str, object]", value)
-        for key, item in table.items():
-            yield from _leaves((*prefix, key), item)
-    else:
-        yield prefix
+    """Each leaf path under ``value``, depth first in key order, by an explicit stack.
+
+    Not recursive: the parser admits a dotted key as many parts deep as the recursion limit, and
+    a walk that recursed once per part raised ``RecursionError`` out of ``locate``. MEASURED
+    2026-12-10, Python 3.12.15 (CodeRabbit loop 3).
+    """
+    pending: list[tuple[tuple[str, ...], object]] = [(prefix, value)]
+    while pending:
+        path, item = pending.pop()
+        if isinstance(item, dict) and item:
+            # cast: isinstance narrows to dict[Unknown, Unknown]; TOML keys are str.
+            table = cast("dict[str, object]", item)
+            pending.extend(((*path, key), table[key]) for key in reversed(table))
+        else:
+            yield path
 
 
 def locate(text: str) -> tuple[str, ...] | None:
