@@ -13,8 +13,8 @@ imports a guard, which would add a test-to-test edge), and judges each site:
 * the roots are the table's whole answer: a ``members=`` argument is refused unless it is the
   enclosing helper's own ``members`` parameter passed through, and that parameter's default is
   ``None`` or ``member_table.MEMBERS`` (a default cut to part of the table narrows every caller);
-* the acquired roots are not indexed or sliced in the same expression, so ``(...)[:1]`` and
-  ``list(...)[0]`` both fail;
+* the acquired roots are not indexed, sliced or picked from in the same expression, so
+  ``(...)[:1]``, ``list(...)[0]`` and ``[next(iter(...))]`` all fail;
 * when the site is bound to a name (``ROOTS = repo_paths.source_roots()``, bare or wrapped in a
   comprehension, tuple or call), every read of that name in its scope is judged the same way, so
   ``scan(ROOTS[:1])`` fails the id even though the acquisition itself is whole. A name bound at
@@ -179,12 +179,12 @@ def narrowing(source: str, ordinal: int) -> str | None:
             return f"{shown}: members= names a parameter the helper does not have"
         if default not in ALLOWED_DEFAULTS | {"<none declared>"}:
             return f"{shown}: the helper's members default is {default}, a part of the table"
+    cut = _narrowing_use(site, parents)
+    if cut is not None:
+        return f"{shown}: the acquired roots are indexed, sliced or picked from ({cut})"
     current: ast.AST = site
     while current in parents and not isinstance(current, ast.stmt):
-        above = parents[current]
-        if isinstance(above, ast.Subscript) and above.value is current:
-            return f"{shown}: the acquired roots are indexed or sliced ({ast.unparse(above)})"
-        current = above
+        current = parents[current]
     for name in _bound_names(current):
         scope = _enclosing_function(site, parents) or tree
         for use in _reads_of(name, scope):
@@ -337,6 +337,9 @@ def test_the_collected_ids_name_each_guard() -> None:
         "def helper():\n    return repo_paths.source_roots(members=members)\n",
         "def helper(other):\n    return repo_paths.source_roots(members=members)\n",
         "ROOTS = (*member_table.source_roots()[:1], 'x')\n",
+        "ROOTS = [next(iter(repo_paths.source_roots()))]\n",
+        "ROOTS = list(itertools.islice(repo_paths.tests_roots(), 1))\n",
+        "ROOTS = tuple(islice(member_table.source_roots(), 1))\n",
     ],
     ids=[
         "slice",
@@ -350,6 +353,9 @@ def test_the_collected_ids_name_each_guard() -> None:
         "members_not_a_parameter",
         "members_missing_parameter",
         "starred_slice",
+        "next_iter_in_a_list",
+        "qualified_islice_in_a_call",
+        "islice_in_a_call",
     ],
 )
 def test_a_narrowed_acquisition_is_refused(source: str) -> None:
@@ -367,6 +373,7 @@ def test_a_narrowed_acquisition_is_refused(source: str) -> None:
         "def helper(root, members):\n    return repo_paths.tests_roots(root=root, members=members)\n",
         "def helper(*, members=member_table.MEMBERS):\n    return member_table.source_roots(members=members)\n",
         "def helper(root=ROOT):\n    return repo_paths.source_roots(root=root)\n",
+        "found = next(r for r in repo_paths.tests_roots() if r.is_dir())\n",
     ],
     ids=[
         "plain",
@@ -377,6 +384,7 @@ def test_a_narrowed_acquisition_is_refused(source: str) -> None:
         "helper_required",
         "helper_default_table",
         "root_only",
+        "search_over_every_root",
     ],
 )
 def test_the_whole_table_acquisition_is_accepted(source: str) -> None:
