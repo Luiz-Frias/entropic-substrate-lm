@@ -29,7 +29,7 @@ _LINT_IMPORTS = "import sys\nfrom importlinter.cli import lint_imports_command\n
 
 def child_env(path: str) -> dict[str, str]:
     """The inherited environment with ``PYTHONPATH`` replaced by ``path`` and no virtualenv."""
-    env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH",)}
+    env = dict(os.environ)
     env.pop("VIRTUAL_ENV", None)
     env["PYTHONPATH"] = path
     return env
