@@ -42,6 +42,12 @@ KINDS: tuple[str, ...] = (
 )
 # Folders under a tests root that hold no tests of their own.
 NON_TEST_DIRS: tuple[str, ...] = ("support", "fixtures")
+# The members that are a series' own. Plan row D33 and ruling R27: every file outside one of
+# these is series-neutral, and a file inside one is outside the naming rule. The one statement
+# of it; no test reads a path or a name to decide it.
+SERIES_MEMBERS: frozenset[str] = frozenset(
+    {"entropic-series-e", "entropic-series-d", "entropic-series-h"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +126,11 @@ MEMBERS: tuple[Member, ...] = (
         kinds=("unit",),
     ),
 )
+
+
+def is_series_member(member: Member) -> bool:
+    """Whether the member is a series' own, so the series-neutral naming rule does not bind it."""
+    return member.name in SERIES_MEMBERS
 
 
 def tier_paths(*kinds: str, members: Sequence[Member] = MEMBERS) -> tuple[str, ...]:
