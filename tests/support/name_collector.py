@@ -8,7 +8,8 @@ began to bind. ``tests/repo/test_series_neutral_names.py`` judges the tree again
 ``tests/architecture/test_reader_door_hygiene.py`` uses the same definitions for its own rules.
 
 A row is ``(file, name)``: the repo-relative POSIX path of a scanned file and one name that file
-defines. The scanned files are every member's tests root plus ``scripts`` and ``tools``. A file
+defines, or the file's own base name when that carries a series prefix (the file-name row, which
+catches a tracked file named with a token even when it defines no token identifier). The scanned files are every member's tests root plus ``scripts`` and ``tools``. A file
 under a member the table marks as a series' own is outside the rule.
 
 The baseline only shrinks. ``regenerated`` is the one generation function: the committed rows that
@@ -88,6 +89,8 @@ def collect(
         read.append(relative)
         if not outside_the_rule(relative, table):
             rows |= {(relative, name) for name in found}
+            if SERIES_PREFIXES.search(path.name):
+                rows.add((relative, path.name))
     return read, rows
 
 

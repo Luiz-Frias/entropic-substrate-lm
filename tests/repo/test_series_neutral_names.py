@@ -15,8 +15,10 @@ the rule began to bind:
   tree still holds. A generator that rewrote the whole file would turn a new name into a
   baseline row and leave this test green (MEASURED 2026-12-03, FOR-1820).
 
-The collector sees names a module DEFINES: functions, classes, parameters and stored names. It
-does not see a string, a parametrize id or a file name; those are checked by reading the diff.
+The collector sees names a module DEFINES: functions, classes, parameters and stored names, and
+the base name of a scanned file that carries a series prefix (a file-name row, whose name is the
+file's own base name). It does not see a string or a parametrize id; those are checked by
+reading the diff.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ import repo_paths
 BASELINE = Path(__file__).resolve().with_name("series_neutral_names_baseline.txt")
 SERIES_MEMBERS = ("entropic-series-e", "entropic-series-d", "entropic-series-h")
 PLANTED = "d1_planted"
+PLANTED_FILE = "d1_planted_file.py"
 PLANTED_SOURCE = f"def {PLANTED}() -> None:\n    return None\n"
 TIMEOUT_SECONDS = 300
 
@@ -73,7 +76,7 @@ def _committed() -> set[collector.Row]:
 
 # The stated row count. A hand edit that adds a row must also edit this number, so growth is a
 # visible change in review; the regenerator can only lower it, and this pin then moves with it.
-BASELINE_ROW_COUNT = 340
+BASELINE_ROW_COUNT = 628
 
 
 def test_the_baseline_row_count_is_stated_and_only_shrinks() -> None:
@@ -164,6 +167,38 @@ def test_a_series_token_name_planted_in_each_scanned_root_is_found_by_file_and_n
     gained, lost = judge(set(), fresh)
     assert gained == [(relative, PLANTED)]
     assert lost == []
+
+
+@pytest.mark.parametrize("where", ["residue_tests", "member_tests", "scripts", "tools"])
+def test_a_series_token_file_name_planted_in_each_scanned_root_is_found(
+    tmp_path: Path, where: str
+) -> None:
+    """A file named with a token is a row even when it defines no token identifier."""
+    folder = {
+        "residue_tests": f"{member_table.MEMBERS[0].tests_root}/unit",
+        "member_tests": f"{_member('entropic-kernel').tests_root}/unit",
+        "scripts": "scripts",
+        "tools": "tools",
+    }[where]
+    relative = f"{folder}/{PLANTED_FILE}"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True)
+    target.write_text("VALUE = 1\n", encoding="utf-8")
+    _, fresh = collector.collect(tmp_path)
+    gained, lost = judge(set(), fresh)
+    assert gained == [(relative, PLANTED_FILE)]
+    assert lost == []
+
+
+def test_a_series_token_file_name_under_a_series_member_is_outside_the_rule(
+    tmp_path: Path,
+) -> None:
+    for name in SERIES_MEMBERS:
+        target = tmp_path / _member(name).tests_root / "unit" / PLANTED_FILE
+        target.parent.mkdir(parents=True)
+        target.write_text("VALUE = 1\n", encoding="utf-8")
+    _, rows = collector.collect(tmp_path)
+    assert rows == set()
 
 
 def test_a_baseline_row_whose_name_is_gone_is_found(tmp_path: Path) -> None:
