@@ -44,12 +44,12 @@ MEMBERS = [member for member in member_table.MEMBERS if member.name != "residue"
 ALLOWED_IMPORTS = frozenset({"__future__", "tomllib", "pathlib", "typing", "pytest"})
 TIMEOUT_SECONDS = 300
 ROOTS_TEST = "test_the_member_root_is_this_member"
-PROBE = """
+ROOTS_ASKING_TEST = """
 from collections.abc import Callable
 from pathlib import Path
 
 
-def test_probe(
+def test_roots_asked(
     member_root: Path, workspace_root: Path, record_property: Callable[[str, object], None]
 ) -> None:
     record_property("member_root", str(member_root))
@@ -357,10 +357,10 @@ def _lone_env(member: member_table.Member, copy: Path) -> dict[str, str]:
     return _bare_env([_inside(member, copy, member.source_root)])
 
 
-def _plant_probe(member: member_table.Member, copy: Path) -> Path:
-    probe = _inside(member, copy, member.tests_root) / member.kinds[0] / "test_probe.py"
-    probe.write_text(PROBE, encoding="utf-8")
-    return probe.relative_to(copy)
+def _plant_roots_test(member: member_table.Member, copy: Path) -> Path:
+    planted = _inside(member, copy, member.tests_root) / member.kinds[0] / "test_roots_asked.py"
+    planted.write_text(ROOTS_ASKING_TEST, encoding="utf-8")
+    return planted.relative_to(copy)
 
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
@@ -383,9 +383,9 @@ def test_a_test_that_asks_a_lone_member_for_the_workspace_root_is_refused_by_nam
     member: member_table.Member, tmp_path: Path
 ) -> None:
     copy = _lift(member, tmp_path.resolve())
-    probe = _plant_probe(member, copy)
+    planted = _plant_roots_test(member, copy)
     done = _run_child(
-        cwd=copy, args=[str(probe)], report=tmp_path / "r.xml", env=_lone_env(member, copy)
+        cwd=copy, args=[str(planted)], report=tmp_path / "r.xml", env=_lone_env(member, copy)
     )
     assert done.returncode != 0
     assert "no pyproject.toml declaring [tool.uv.workspace]" in done.stdout
@@ -397,11 +397,11 @@ def test_the_same_member_under_a_workspace_answers_both_roots(
 ) -> None:
     tree = _workspace(tmp_path.resolve())
     copy = _lift(member, tree / "packages")
-    probe = _plant_probe(member, copy)
+    planted = _plant_roots_test(member, copy)
     report = tmp_path / "r.xml"
-    done = _run_child(cwd=copy, args=[str(probe)], report=report, env=_lone_env(member, copy))
+    done = _run_child(cwd=copy, args=[str(planted)], report=report, env=_lone_env(member, copy))
     assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
-    assert _properties(report, "test_probe") == {
+    assert _properties(report, "test_roots_asked") == {
         "member_root": str(copy),
         "workspace_root": str(tree),
     }
@@ -411,12 +411,11 @@ def test_core_resolves_to_the_residue_not_to_the_core_member() -> None:
     """The residue-resolution assertion of the core member, in the one place a workspace is
     above it: a member copied out alone has no residue to resolve to, by design."""
     core = next(member for member in MEMBERS if member.name == "entropic-core")
+    residue = next(member for member in member_table.MEMBERS if member.name == "residue")
     spec = importlib.util.find_spec("entropic_substrate.core")
     assert spec is not None
     assert spec.origin is not None
     origin = Path(spec.origin).resolve()
-    # The residue is the part of the workspace that is no member under ``packages``.
-    inside = origin.relative_to(REPO_ROOT)
-    assert inside.parts[0] != "packages"
-    assert inside.parts[-3:] == ("entropic_substrate", "core", "__init__.py")
+    expected = REPO_ROOT / residue.source_root / "entropic_substrate" / "core" / "__init__.py"
+    assert origin == expected.resolve()
     assert not origin.is_relative_to(REPO_ROOT / member_table.member_dir(core))
