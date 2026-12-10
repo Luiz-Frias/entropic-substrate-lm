@@ -26,6 +26,7 @@ namespace's member parts is a real import of a member's part.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import member_table
@@ -47,6 +48,7 @@ from ban_contracts import (
     revert,
     root_of,
     shared_roots,
+    tail,
     unbanned_roots,
 )
 
@@ -199,3 +201,16 @@ def test_an_ignore_line_would_leave_the_planted_import_kept_and_the_pin_refuses_
     plant(scratch, KERNEL, f"import {NAMESPACE_KERNEL}\n")
     done = lint(scratch, [ban])
     assert_kept(done, [ban])
+
+
+# The scratch analysed by the child: MEASURED 2026-12-10 on this layout (five modules plus two
+# implicit packages). A child that loses ``-S`` also reads the real tree, which analyses hundreds.
+SCRATCH_ANALYSED_FILES = 7
+
+
+def test_the_scratch_child_analyses_only_the_scratch(tmp_path: Path) -> None:
+    """``-S`` gives the scratch its own graph: the analysed count is the scratch's, not the tree's."""
+    done = lint(build_scratch(tmp_path), _found())
+    match = re.search(r"Analyzed (\d+) files", done.stdout)
+    assert done.returncode == 0 and match is not None, tail(done)
+    assert int(match.group(1)) == SCRATCH_ANALYSED_FILES, tail(done)

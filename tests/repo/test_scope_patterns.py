@@ -410,3 +410,35 @@ def test_pytest_collects_from_every_members_tests_root() -> None:
     testpaths = _table(_pyproject(), "tool", "pytest", "ini_options")["testpaths"]
     assert isinstance(testpaths, list)
     assert sorted({member.tests_root for member in member_table.MEMBERS} - set(testpaths)) == []
+
+
+@pytest.mark.parametrize(
+    "header_key",
+    [
+        pytest.param("exclude_type_checking_imports = True\n", id="type-checking-guarded"),
+        pytest.param("unmatched_ignore_imports_alerting = none\n", id="alerting"),
+    ],
+)
+def test_a_header_key_beyond_the_allow_list_counts_every_ban_as_absent(header_key: str) -> None:
+    """A header option reaches every contract, so it must count as a weakening of all of them."""
+    text = ban_contracts.committed_text().replace(
+        "[importlinter]\n", "[importlinter]\n" + header_key, 1
+    )
+    assert _unbanned(text) == list(ban_contracts.liftable_roots(member_table.MEMBERS))
+
+
+def test_the_committed_header_carries_only_the_allow_listed_keys() -> None:
+    assert ban_contracts.header_is_closed(ban_contracts.parse(ban_contracts.committed_text()))
+
+
+def test_the_import_gate_runs_every_contract_and_no_narrowed_subset() -> None:
+    """A ``--contract`` flag in the gate would run a subset of the bans and report green."""
+    justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
+    recipe = ship_scope.recipe_text(justfile, "lint-imports")
+    assert recipe != ""
+    assert "lint-imports" in recipe
+    assert "--contract" not in recipe, "the lint-imports recipe runs a subset of the contracts"
+    ci = (REPO_ROOT / ".github" / "workflows" / "ci.yaml").read_text(encoding="utf-8")
+    gate_lines = [line for line in ci.splitlines() if "lint-imports" in line and "run:" in line]
+    assert gate_lines, "the CI workflow has no lint-imports step"
+    assert not [line for line in gate_lines if "--contract" in line]

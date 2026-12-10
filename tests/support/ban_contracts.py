@@ -42,6 +42,9 @@ from import_linter_child import run_import_linter
 
 CONTRACT_PREFIX = "importlinter:contract:"
 CLOSED_KEYS = frozenset({"name", "type", "source_modules", "forbidden_modules"})
+# The only [importlinter] header keys the ban proof accepts: the roots the analysis reads and the
+# external-package setting. Any other header key is a header-level weakening (see header_is_closed).
+HEADER_KEYS = frozenset({"root_packages", "include_external_packages"})
 _MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
 
 # The modules of the shared namespace a plant can land on. Plain literals, each under a landed
@@ -134,10 +137,28 @@ def _ban_of(config: ConfigParser, section: str, shared: frozenset[str]) -> Ban |
     return Ban(section.removeprefix(CONTRACT_PREFIX), name, sources[0], forbidden)
 
 
+def header_is_closed(config: ConfigParser) -> bool:
+    """True when ``[importlinter]`` carries only the keys the ban proof was written against.
+
+    A header-level option such as ``exclude_type_checking_imports`` applies to every contract, so
+    it weakens a ban without touching the contract's own closed shape. The header is therefore
+    pinned by exact allow-list, not by ``_ban_of``.
+    """
+    if not config.has_section("importlinter"):
+        return True  # no header carries no header-level option; a contract's own parse still reads
+    return set(config["importlinter"]) <= HEADER_KEYS
+
+
 def bans(
     config: ConfigParser, members: Sequence[member_table.Member] = member_table.MEMBERS
 ) -> list[Ban]:
-    """Every contract in its closed ban shape whose one source is a liftable root."""
+    """Every contract in its closed ban shape whose one source is a liftable root.
+
+    A header outside ``HEADER_KEYS`` makes every ban count as ABSENT: the result is empty, so
+    ``unbanned_roots`` names every liftable root and the weakening reads as missing, never as kept.
+    """
+    if not header_is_closed(config):
+        return []
     shared, liftable = shared_roots(members), set(liftable_roots(members))
     found = (
         _ban_of(config, section, shared)
