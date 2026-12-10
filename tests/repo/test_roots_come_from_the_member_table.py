@@ -295,8 +295,12 @@ ALLOWLIST: dict[str, str] = {
         "hands the code under test a hypothetical one-member table"
     ),
     "tests/conftest.py": (
-        "the path bootstrap that runs before any plugin can import the table; its source and "
-        "scripts entries are slice 2b's decision (FOR-1898)"
+        "the path bootstrap that runs before any plugin can import the table, so it spells its own "
+        "source and scripts entries. RETRACTED 2026-12-10 (FOR-1898): \"its source and scripts "
+        "entries are slice 2b's decision\" as an open decision. The ruling was to repair the child "
+        "fall-through in the stage runner, which gives an export stage an interpreter whose only "
+        "owned source roots are the export's (scripts/suite_stages.py); this bootstrap still "
+        "prunes the pytest process itself and is unchanged"
     ),
     "tests/live/test_h_worker_live_logs.py": (
         "an object-store key prefix of the live run, not a filesystem path"
