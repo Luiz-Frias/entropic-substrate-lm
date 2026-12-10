@@ -22,7 +22,9 @@ there extends this test without an edit here. A site is one of:
   a root. ``Path(__file__)`` is a file's own location, which ``tests/repo/test_repo_paths.py``
   forbids under the member tests separately;
 * a path join whose leading string parts, taken from its first, equal a spelling:
-  ``root / "src"``, ``root / "src" / "entropic_substrate" / "kernel"``;
+  ``root / "src"``, ``root / "src" / "entropic_substrate" / "kernel"``; a part after the
+  first that is not a string stands for any one segment, so ``root / "packages" / name / "src"``
+  (a hand-rolled walk over the members) is a site, while a join that starts at a name is not;
 * the name ``TESTS_ROOT`` (the residue's tests root, ``tests/support/repo_paths.py``).
 
 A one-segment spelling (``"src"``, ``"tests"``) used as a subscript or a dict key is a field
@@ -142,8 +144,9 @@ def _is_module_file_walk(node: ast.AST) -> bool:
     return False
 
 
-def _join_prefixes(node: ast.BinOp) -> list[str]:
-    """The ``/``-joined leading string parts of a path join, shortest first."""
+def _join_parts(node: ast.BinOp) -> list[str | None]:
+    """The parts of a ``/`` path join, left to right: a string constant, or ``None`` for any
+    operand that is not one (a name, a call). The leftmost operand is not a part."""
     parts: list[str | None] = []
     current: ast.expr = node
     while isinstance(current, ast.BinOp) and isinstance(current.op, ast.Div):
@@ -155,14 +158,37 @@ def _join_prefixes(node: ast.BinOp) -> list[str]:
         )
         current = current.left
     parts.reverse()
+    return parts
+
+
+def _join_prefixes(node: ast.BinOp) -> list[str]:
+    """The ``/``-joined leading string parts of a path join, shortest first."""
     prefixes: list[str] = []
     joined: list[str] = []
-    for part in parts:
+    for part in _join_parts(node):
         if part is None:
             break
         joined.append(part)
         prefixes.append("/".join(joined))
     return prefixes
+
+
+def _wildcard_join_hit(node: ast.BinOp, spelled: frozenset[str]) -> str | None:
+    """A join whose leading parts equal a spelling segment by segment, a non-constant part
+    standing for any one segment after the first: ``root / "packages" / name / "src"`` iterates
+    the members without the table. The first part must be a constant, so a join that starts at
+    a name is not a site. Returned as the form, with ``*`` for each wildcard part."""
+    parts = _join_parts(node)
+    for value in spelled:
+        segments = value.split("/")
+        head = parts[: len(segments)]
+        if len(head) != len(segments) or head[0] is None:
+            continue
+        if all(
+            part is None or part == segment for part, segment in zip(head, segments, strict=True)
+        ):
+            return "/".join("*" if part is None else part for part in head)
+    return None
 
 
 def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]:
@@ -214,6 +240,8 @@ def spelled_roots(source: str, spelled: frozenset[str]) -> list[tuple[int, str]]
             ):
                 continue  # only the outermost join of a chain
             hit = next((prefix for prefix in _join_prefixes(node) if prefix in spelled), None)
+            if hit is None:
+                hit = _wildcard_join_hit(node, spelled)
             if hit is not None:
                 found.add((node.lineno, f"join {hit!r}"))
         elif _is_module_file_walk(node):
@@ -417,6 +445,12 @@ def _forms(source: str, members: Sequence[member_table.Member] | None = None) ->
         ("PKG = Path(kernel.__file__).resolve().parents[1]\n", "module file walk"),
         ("PKG = Path(kernel.__file__).parent.parent\n", "module file walk"),
         ('SRC = Path(a.b.__file__).resolve().parents[2] / "ladder"\n', "module file walk"),
+        ('P = ROOT / "packages" / name / "src"\n', "join 'packages/*/src'"),
+        ('P = ROOT / "packages" / name / "tests" / "unit"\n', "join 'packages/*/tests'"),
+        (
+            'FILES = (ROOT / "packages" / name / "src").rglob("*.py")\n',
+            "join 'packages/*/src'",
+        ),
     ],
 )
 def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
@@ -439,6 +473,9 @@ def test_each_form_a_scan_takes_is_detected(source: str, expected: str) -> None:
         "HERE = Path(__file__).resolve().parents[1]\n",
         "P = REPO / name / other\n",
         'P = REPO / "docs" / "src"\n',
+        'P = REPO / "packages" / name / "docs"\n',
+        'P = REPO / name / "src" / other\n',
+        'P = REPO / member.source_root / "entropic_substrate" / "core"\n',
         'FILE = Path(".") / "src/entropic_substrate/ladder/run/runner.py"\n',
         'LABEL = f"{name}: src/entropic_substrate ran"\n',
     ],
