@@ -431,6 +431,22 @@ def test_the_committed_header_carries_only_the_allow_listed_keys() -> None:
     assert ban_contracts.header_is_closed(ban_contracts.parse(ban_contracts.committed_text()))
 
 
+def _ci_lint_imports_commands(workflow: str) -> list[str]:
+    """The complete ``run`` value of every workflow step that invokes ``lint-imports``.
+
+    The workflow is parsed, never scanned by line: a plain scalar folds its continuation lines
+    into the one command the runner executes, so a flag on a later physical line is part of it.
+    A document with no ``jobs`` mapping, or a job with no ``steps`` list, raises.
+    """
+    document = yaml.safe_load(workflow)
+    return [
+        step["run"]
+        for job in document["jobs"].values()
+        for step in job["steps"]
+        if isinstance(step.get("run"), str) and "lint-imports" in step["run"]
+    ]
+
+
 def test_the_import_gate_runs_every_contract_and_no_narrowed_subset() -> None:
     """A ``--contract`` flag in the gate would run a subset of the bans and report green."""
     justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
@@ -439,6 +455,32 @@ def test_the_import_gate_runs_every_contract_and_no_narrowed_subset() -> None:
     assert "lint-imports" in recipe
     assert "--contract" not in recipe, "the lint-imports recipe runs a subset of the contracts"
     ci = (REPO_ROOT / ".github" / "workflows" / "ci.yaml").read_text(encoding="utf-8")
-    gate_lines = [line for line in ci.splitlines() if "lint-imports" in line and "run:" in line]
-    assert gate_lines, "the CI workflow has no lint-imports step"
-    assert not [line for line in gate_lines if "--contract" in line]
+    commands = _ci_lint_imports_commands(ci)
+    assert commands, "the CI workflow has no lint-imports step"
+    assert not [command for command in commands if "--contract" in command]
+
+
+_FOLDED_STEP = (
+    "jobs:\n  gate:\n    steps:\n      - name: Import layers\n"
+    "        run: uv run --no-sync lint-imports\n          --contract landed-layers\n"
+)
+_BLOCK_STEP = (
+    "jobs:\n  gate:\n    steps:\n      - name: Import layers\n"
+    "        run: |\n          uv run --no-sync lint-imports \\\n            --contract landed-layers\n"
+)
+
+
+@pytest.mark.parametrize(
+    "step", [pytest.param(_FOLDED_STEP, id="folded"), pytest.param(_BLOCK_STEP, id="block")]
+)
+def test_a_narrowed_ci_command_is_seen_whole_however_the_yaml_wraps_it(step: str) -> None:
+    """The CI check reads each step's complete ``run`` value, not the physical line it starts on.
+
+    A plain scalar folds its continuation lines into one command, so ``--contract`` on the second
+    line narrows the gate while the first line (the only one a line scan reads) looks clean.
+    """
+    first_lines = [line for line in step.splitlines() if "lint-imports" in line and "run:" in line]
+    assert not [line for line in first_lines if "--contract" in line], "the line scan is blind here"
+    commands = _ci_lint_imports_commands(step)
+    assert len(commands) == 1
+    assert "--contract landed-layers" in " ".join(commands[0].replace("\\\n", " ").split())
