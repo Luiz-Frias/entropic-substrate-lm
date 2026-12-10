@@ -478,3 +478,130 @@ def test_a_file_that_gains_a_site_outside_the_table_is_found_by_the_completeness
     planted.parent.mkdir(parents=True)
     planted.write_text("ROOTS = repo_paths.source_roots()\n", encoding="utf-8")
     assert holders(tmp_path) == {f"{residue.tests_root}/unit/sample.py"}
+
+
+# --- no live caller narrows the members a judging helper reads ----------------------------------
+
+# Helpers that take a ``members`` argument and pass it to the table. Matched by callee name, so a
+# same-named function elsewhere is judged by the same rule: the rule only fires on a members
+# argument, and only a real live call passes one.
+MEMBERS_HELPERS = frozenset(
+    {"_live", "_scan", "scanned_files", "holders", "scan", "judge", "collect"}
+)
+# Helpers whose ``members`` is the second positional parameter, so ``f(root, members)`` is checked.
+MEMBERS_SECOND_POSITIONAL = frozenset({"_live", "_scan", "scanned_files", "holders"})
+
+# (repo-relative file, enclosing function) -> why that call passes a members argument that is not
+# the whole table. Exact rows, each with its reason; a row whose call goes away is stale and fails.
+CUT_ON_PURPOSE: dict[tuple[str, str], str] = {
+    (
+        "tests/architecture/test_residue_count.py",
+        "test_a_table_without_a_residue_row_is_refused_by_name",
+    ): "asserts the refusal of a table with no residue row; it raises before it reads a file",
+    (
+        "tests/support/name_collector.py",
+        "collect",
+    ): "passes table, which is members or the whole table: a derived pass-through, never a cut",
+}
+
+
+def _callee_of(call: ast.Call) -> str:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return ""
+
+
+def _parameter_names(function: ast.FunctionDef | ast.AsyncFunctionDef | None) -> set[str]:
+    if function is None:
+        return set()
+    arguments = function.args
+    return {
+        argument.arg
+        for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)
+    }
+
+
+def cut_members_callers(source: str) -> list[tuple[str, str]]:
+    """``(enclosing function, members argument)`` of every call that passes a non-pass-through members.
+
+    A members argument is a pass-through only when it is the bare name ``members`` and the enclosing
+    function takes ``members`` as a parameter. A scratch-tree self-test (its enclosing function takes
+    ``tmp_path``) builds its own table and is not a live judge, so it is not flagged.
+    """
+    tree = ast.parse(source)
+    parents = _parents(tree)
+    flagged: list[tuple[str, str]] = []
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or _callee_of(call) not in MEMBERS_HELPERS:
+            continue
+        values = [keyword.value for keyword in call.keywords if keyword.arg == "members"]
+        if _callee_of(call) in MEMBERS_SECOND_POSITIONAL and len(call.args) > 1:
+            values.append(call.args[1])
+        function = _enclosing_function(call, parents)
+        parameters = _parameter_names(function)
+        if "tmp_path" in parameters:
+            continue
+        for value in values:
+            passes_through = (
+                isinstance(value, ast.Name) and value.id == "members" and "members" in parameters
+            )
+            if not passes_through:
+                name = function.name if function is not None else "<module>"
+                flagged.append((name, ast.unparse(value)))
+    return flagged
+
+
+def _cut_members_in_tree(root: Path = ROOT) -> list[str]:
+    offenders: list[str] = []
+    for path in name_collector.scanned_files(root):
+        relative = path.relative_to(root).as_posix()
+        source = path.read_text(encoding="utf-8")
+        for function, text in cut_members_callers(source):
+            if (relative, function) not in CUT_ON_PURPOSE:
+                offenders.append(f"{relative}:{function}: {text}")
+    return offenders
+
+
+def test_no_live_caller_passes_a_cut_members_to_a_judging_helper() -> None:
+    assert _cut_members_in_tree() == []
+
+
+def test_every_cut_on_purpose_row_still_names_a_real_call() -> None:
+    present = {
+        (path.relative_to(ROOT).as_posix(), function)
+        for path in name_collector.scanned_files(ROOT)
+        for function, _ in cut_members_callers(path.read_text(encoding="utf-8"))
+    }
+    assert [row for row in CUT_ON_PURPOSE if row not in present] == []
+    assert all(reason for reason in CUT_ON_PURPOSE.values())
+
+
+def test_a_live_keyword_cut_is_refused() -> None:
+    planted = "def test_live_tree_is_clean():\n    assert _live(members=MEMBERS[:1]) == []\n"
+    assert cut_members_callers(planted) == [("test_live_tree_is_clean", "MEMBERS[:1]")]
+
+
+def test_a_live_positional_cut_is_refused() -> None:
+    planted = "def test_live_tree_is_clean():\n    assert _live(ROOT, MEMBERS[:1]) == []\n"
+    assert cut_members_callers(planted) == [("test_live_tree_is_clean", "MEMBERS[:1]")]
+
+
+def test_a_members_name_bound_to_a_cut_in_the_test_is_refused() -> None:
+    planted = (
+        "def test_live_tree_is_clean():\n"
+        "    members = MEMBERS[:1]\n"
+        "    assert _live(members=members) == []\n"
+    )
+    assert cut_members_callers(planted) == [("test_live_tree_is_clean", "members")]
+
+
+def test_a_scratch_tree_self_test_may_pass_its_own_table() -> None:
+    planted = "def test_planted(tmp_path):\n    assert _live(tmp_path, MEMBERS[:1])\n"
+    assert cut_members_callers(planted) == []
+
+
+def test_a_helper_that_passes_its_members_parameter_through_is_not_flagged() -> None:
+    planted = "def holders(root, members=None):\n    return scanned_files(root, members)\n"
+    assert cut_members_callers(planted) == []
