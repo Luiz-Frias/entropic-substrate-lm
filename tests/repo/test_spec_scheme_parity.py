@@ -125,3 +125,17 @@ def test_a_non_ascii_key_is_sorted_by_code_point_in_both() -> None:
     value = {"é": 1, "z": 2, "☃": 3, "A": 4}
     assert scheme.canonical_json(value) == d1_primitives.canonical_json(value)
     assert scheme.canonical_json(value).index('"A"') < scheme.canonical_json(value).index('"z"')
+
+
+def test_a_key_above_the_surrogates_sorts_before_a_supplementary_key_in_both() -> None:
+    """Code-point order puts U+E000 first; a UTF-16 code-unit order puts U+1F600 first.
+
+    The generated alphabet and the key sample above hold no pair that tells the two orders apart:
+    they differ only when one key holds a character in U+E000 to U+FFFF and another a
+    supplementary character at the same position. Python's ``sort_keys`` orders by code point,
+    and so does a reader that re-derives a digest; a port that sorted by UTF-16 unit would not.
+    """
+    value = {"\U0001f600": 1, "\ue000": 2}
+    written = scheme.canonical_json(value)
+    assert written == d1_primitives.canonical_json(value)
+    assert written == '{"\\ue000":2,"\\ud83d\\ude00":1}'

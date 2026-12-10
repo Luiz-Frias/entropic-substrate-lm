@@ -8,7 +8,9 @@ coerces a type and reads no environment variable. An accepted value always comes
 Refusal precedence is fixed, so one input always gives the same key path and reason class:
 
 1. the text does not parse: a duplicate key or table (``Reason.DUPLICATE``, key path from
-   ``duplicates.locate``) or any other decode fault (``Reason.DECODE``);
+   ``duplicates.locate``) or any other decode fault (``Reason.DECODE``), the parser's own
+   ``ValueError`` past the integer digit limit and its ``RecursionError`` on deep nesting
+   included;
 2. the ``spec_version`` gate, before any key set is read: missing, then the value checks
    below, then not one of the versions the caller enumerates in code
    (``Reason.UNLISTED_VERSION``), so a future version is refused as a version and never as an
@@ -106,6 +108,13 @@ def load_spec[T](text: str, schema: type[T], *, file: str, versions: Sequence[in
         if duplicate is None:
             raise _refuse(file, (), Reason.DECODE, str(error)) from error
         raise _refuse(file, duplicate, Reason.DUPLICATE, str(error)) from error
+    except (ValueError, RecursionError) as error:
+        # The parser converts its own syntax faults to TOMLDecodeError (caught above, a
+        # ValueError subclass) and nothing else. MEASURED 2026-12-10, Python 3.12.15: an integer
+        # of 5000 digits raised a bare ValueError from int() past the interpreter's digit limit,
+        # and 20000 nested arrays raised RecursionError. Both are text the parser could not
+        # read, so both are a decode refusal, never a second exception type for a spec file.
+        raise _refuse(file, (), Reason.DECODE, f"{type(error).__name__}: {error}") from error
     _gate(root, data, versions, file)
     value = _build(root, data, (), file)
     if not isinstance(value, schema):

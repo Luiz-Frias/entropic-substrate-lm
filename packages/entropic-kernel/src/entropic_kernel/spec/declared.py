@@ -9,9 +9,11 @@ A schema is a dataclass. Each field is one of:
 
 Nothing else is a declaration. ``Any``, ``object``, an optional, a float and an unparametrized
 container are refused here as a ``Reason.SCHEMA`` refusal and are never read as accept-anything.
-A schema class must be frozen and slotted, and no field may carry a default or be left out of
-``__init__``: the loader supplies every value from the file or refuses, so a default would be a
-value the file never wrote. The TOML key of a field is its own name.
+A schema class must be frozen and slotted, and no field may carry a default, be left out of
+``__init__`` or be an ``InitVar``: the loader supplies every value from the file or refuses, so a
+default would be a value the file never wrote, and an init-only variable is a constructor
+argument that is no field, so no key of the file could supply it. The TOML key of a field is
+its own name.
 """
 
 from __future__ import annotations
@@ -91,6 +93,14 @@ def _table(
         raise _refuse(
             file, path, f"the annotations of {cls.__name__} do not resolve: {error}"
         ) from error
+    for declared, annotation in hints.items():
+        # dataclasses.fields never lists an InitVar, yet the constructor requires it: a schema
+        # holding one would resolve and then fail in the build with a bare TypeError. MEASURED
+        # 2026-12-10, Python 3.12.15 (CodeRabbit local review).
+        if annotation is dataclasses.InitVar or isinstance(annotation, dataclasses.InitVar):
+            raise _refuse(
+                file, (*path, declared), "an init-only variable is never a key of the file"
+            )
     fields: list[Scalar | Table] = []
     for field in dataclasses.fields(cls):
         here = (*path, field.name)

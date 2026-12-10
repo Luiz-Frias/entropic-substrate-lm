@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
 import pytest
@@ -104,6 +104,18 @@ class BadPattern:
 
 
 @dataclass(frozen=True, slots=True)
+class InitOnlyField:
+    spec_version: int
+    token: InitVar[str]
+
+
+@dataclass(frozen=True, slots=True)
+class BareInitOnlyField:
+    spec_version: int
+    token: InitVar  # type: ignore[type-arg]  # the bare init-only declaration is the test
+
+
+@dataclass(frozen=True, slots=True)
 class NoVersion:
     name: str
 
@@ -167,6 +179,8 @@ def test_a_good_schema_resolves_to_its_tables_and_scalars_in_declaration_order()
         pytest.param(DefaultField, ("name",), id="default"),
         pytest.param(FactoryField, ("name",), id="default-factory"),
         pytest.param(NoInitField, ("name",), id="not-in-init"),
+        pytest.param(InitOnlyField, ("token",), id="init-only-variable"),
+        pytest.param(BareInitOnlyField, ("token",), id="bare-init-only-variable"),
         pytest.param(NotFrozen, (), id="not-frozen"),
         pytest.param(NotSlotted, (), id="not-slotted"),
         pytest.param(ShapeOnInt, ("count",), id="shape-on-an-int"),
@@ -204,6 +218,22 @@ def test_a_schema_refusal_comes_before_any_text_is_read(text: str) -> None:
         load_spec(text, AnyField, file=FILE, versions=(1,))
     assert raised.value.reason is Reason.SCHEMA
     assert raised.value.key_path == ("anything",)
+
+
+@pytest.mark.parametrize("schema", [InitOnlyField, BareInitOnlyField], ids=["typed", "bare"])
+def test_an_init_only_variable_is_refused_as_a_schema_and_never_as_a_type_error(
+    schema: type,
+) -> None:
+    """``dataclasses.fields`` never lists an ``InitVar``, yet the constructor requires it.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review): a root with ``spec_version: int``
+    and ``token: InitVar[str]`` resolved, and the build then raised ``TypeError: S.__init__()
+    missing 1 required positional argument: 'token'``, a second exception type for a spec file.
+    """
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec("spec_version = 1\n", schema, file=FILE, versions=(1,))
+    assert (raised.value.key_path, raised.value.reason) == (("token",), Reason.SCHEMA)
+    assert raised.value.file == FILE
 
 
 def test_a_good_schema_still_loads_beside_the_refused_ones() -> None:

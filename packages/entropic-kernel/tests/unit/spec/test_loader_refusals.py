@@ -8,6 +8,8 @@ for any reason at all.
 from __future__ import annotations
 
 import os
+import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -455,6 +457,59 @@ def test_a_missing_file_is_refused_as_unreadable_and_bytes_that_are_not_utf8_as_
     with pytest.raises(SpecRefusal) as raised:
         load_spec_file(latin, Sample, versions=VERSIONS)
     assert (raised.value.key_path, raised.value.reason) == ((), Reason.DECODE)
+
+
+@pytest.fixture
+def digit_limit() -> Iterator[int]:
+    """The interpreter's integer digit limit pinned to its smallest non-zero value, then restored.
+
+    The limit is process state (``PYTHONINTMAXSTRDIGITS`` can even disable it), so the test sets
+    the one value its text is built against and puts the old one back.
+    """
+    before = sys.get_int_max_str_digits()
+    limit = sys.int_info.str_digits_check_threshold
+    sys.set_int_max_str_digits(limit)
+    try:
+        yield limit
+    finally:
+        sys.set_int_max_str_digits(before)
+
+
+def test_an_integer_past_the_digit_limit_is_a_decode_refusal_and_never_a_value_error(
+    digit_limit: int,
+) -> None:
+    """The parser converts its own syntax faults only; ``int()`` past the limit escapes bare.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review): ``tomllib.loads`` of an
+    integer of 5000 digits raised ``ValueError: Exceeds the limit (4300 digits) for integer
+    string conversion``, which is not a ``TOMLDecodeError``, so a caller that handled
+    ``SpecRefusal`` alone missed it. The control is the same text at exactly the limit.
+    """
+    over = mend(SAMPLE_TEXT, "count = 3", f"count = {'9' * (digit_limit + 1)}")
+    refusal = refused(over)
+    assert (refusal.file, refusal.key_path, refusal.reason) == (FILE, (), Reason.DECODE)
+    assert "ValueError" in refusal.detail
+    assert FILE in str(refusal) and Reason.DECODE.value in str(refusal)
+    at_limit = mend(SAMPLE_TEXT, "count = 3", f"count = {'9' * digit_limit}")
+    assert attempt(at_limit) == Sample(1, "alpha", Inner("first", int("9" * digit_limit), True))
+
+
+def test_a_nesting_past_the_recursion_limit_is_a_decode_refusal_and_never_a_recursion_error() -> (
+    None
+):
+    """The same escape at the same line: the parser recurses once per nesting level.
+
+    MEASURED 2026-12-10 (Python 3.12.15, found beside the digit-limit fault): ``a = [[[...]]]``
+    nested 20000 deep raised ``RecursionError`` out of ``tomllib.loads``. The control is the
+    same text nested once.
+    """
+    depth = sys.getrecursionlimit() + 100
+    deep = mend(SAMPLE_TEXT, 'title = "alpha"', f"title = {'[' * depth}{']' * depth}")
+    refusal = refused(deep)
+    assert (refusal.file, refusal.key_path, refusal.reason) == (FILE, (), Reason.DECODE)
+    assert "RecursionError" in refusal.detail
+    shallow = mend(SAMPLE_TEXT, 'title = "alpha"', "title = [[]]")
+    assert refused(shallow).reason is Reason.TYPE
 
 
 @pytest.mark.parametrize("versions", [(), (True,), (1.0,), ("1",)], ids=repr)
