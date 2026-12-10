@@ -41,6 +41,17 @@ from .refusal import Reason, SpecRefusal
 __all__ = ["load_spec", "load_spec_file"]
 
 VERSION_KEY = "spec_version"
+# An integer wider than this is named by its width and never converted to decimal digits: the
+# conversion raises ValueError past the interpreter's digit limit, and a hexadecimal literal of
+# any width is a valid version to refuse. MEASURED 2026-12-10, Python 3.12.15 (CodeRabbit loop 2).
+_SHOWN_BITS = 64
+
+
+def _shown(value: object) -> str:
+    """A diagnostic spelling of ``value``: an oversized integer is told by its width."""
+    if isinstance(value, int) and value.bit_length() > _SHOWN_BITS:
+        return f"an integer of {value.bit_length()} bits"
+    return repr(value)
 
 
 def _refuse(file: str, path: tuple[str, ...], reason: Reason, detail: str) -> SpecRefusal:
@@ -92,7 +103,7 @@ def _gate(root: Table, data: dict[str, object], versions: Sequence[int], file: s
     )
     _check_scalar(data[VERSION_KEY], field, path, file)
     if data[VERSION_KEY] not in versions:
-        message = f"{data[VERSION_KEY]!r} is not one of {tuple(versions)!r}"
+        message = f"{_shown(data[VERSION_KEY])} is not one of {tuple(versions)!r}"
         raise _refuse(file, path, Reason.UNLISTED_VERSION, message)
 
 

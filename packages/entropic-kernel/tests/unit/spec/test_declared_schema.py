@@ -115,6 +115,11 @@ class BareInitOnlyField:
     token: InitVar  # type: ignore[type-arg]  # the bare init-only declaration is the test
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class NoConstructor:
+    spec_version: int
+
+
 @dataclass(frozen=True, slots=True)
 class NoVersion:
     name: str
@@ -183,6 +188,7 @@ def test_a_good_schema_resolves_to_its_tables_and_scalars_in_declaration_order()
         pytest.param(BareInitOnlyField, ("token",), id="bare-init-only-variable"),
         pytest.param(NotFrozen, (), id="not-frozen"),
         pytest.param(NotSlotted, (), id="not-slotted"),
+        pytest.param(NoConstructor, (), id="no-generated-constructor"),
         pytest.param(ShapeOnInt, ("count",), id="shape-on-an-int"),
         pytest.param(SecondAnnotation, ("name",), id="a-second-annotation"),
         pytest.param(BadPattern, ("name",), id="a-pattern-that-does-not-compile"),
@@ -233,6 +239,22 @@ def test_an_init_only_variable_is_refused_as_a_schema_and_never_as_a_type_error(
     with pytest.raises(SpecRefusal) as raised:
         load_spec("spec_version = 1\n", schema, file=FILE, versions=(1,))
     assert (raised.value.key_path, raised.value.reason) == (("token",), Reason.SCHEMA)
+    assert raised.value.file == FILE
+
+
+def test_a_schema_with_no_generated_constructor_is_refused_as_a_schema_and_never_as_a_type_error() -> (
+    None
+):
+    """``init=False`` leaves ``__init__`` to ``object``, which takes no arguments.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review, loop 2): a frozen, slotted root
+    with ``spec_version: int`` and ``init=False`` resolved, and the build then raised
+    ``TypeError: S() takes no arguments``. Each field still reads ``init=True``: the flag on the
+    class and the flag on the field are separate settings.
+    """
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec("spec_version = 1\n", NoConstructor, file=FILE, versions=(1,))
+    assert (raised.value.key_path, raised.value.reason) == ((), Reason.SCHEMA)
     assert raised.value.file == FILE
 
 

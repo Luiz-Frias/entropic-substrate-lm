@@ -5,7 +5,8 @@ path, and the prose is not a versioned interface. So nothing here reads the pars
 The text is cut into statements with the parser itself: lines accumulate until the
 accumulation parses on its own, and each statement's own parse says which key path it
 defines (a table header is told by its leading ``[``). The first statement to define a path
-an earlier statement defined is the duplicate.
+an earlier statement defined is the duplicate. A statement the parser meets a limit on (an
+integer past the digit limit, a nesting past the recursion limit) ends the scan.
 
 This runs only after ``tomllib`` has refused the whole text, and nothing it finds ever
 becomes a value. A refusal it cannot place (a syntax error, a duplicate inside one inline
@@ -32,6 +33,12 @@ def _statements(text: str) -> Iterator[tuple[str, dict[str, object]]]:
             parsed = tomllib.loads(statement)
         except tomllib.TOMLDecodeError:
             continue
+        except (ValueError, RecursionError):
+            # A parser limit (the integer digit limit, the nesting depth), not a syntax fault: the
+            # statement can be neither read nor placed, so the scan ends here and the caller keeps
+            # its decode refusal. MEASURED 2026-12-10, Python 3.12.15 (CodeRabbit loop 2): raised
+            # bare out of the caller's own handler.
+            return
         pending = []
         yield statement, parsed
 

@@ -9,7 +9,8 @@ A schema is a dataclass. Each field is one of:
 
 Nothing else is a declaration. ``Any``, ``object``, an optional, a float and an unparametrized
 container are refused here as a ``Reason.SCHEMA`` refusal and are never read as accept-anything.
-A schema class must be frozen and slotted, and no field may carry a default, be left out of
+A schema class must be frozen, slotted and keep its generated constructor, and no field may
+carry a default, be left out of
 ``__init__`` or be an ``InitVar``: the loader supplies every value from the file or refuses, so a
 default would be a value the file never wrote, and an init-only variable is a constructor
 argument that is no field, so no key of the file could supply it. The TOML key of a field is
@@ -87,6 +88,10 @@ def _table(
     params: object = getattr(cls, "__dataclass_params__", None)
     if getattr(params, "frozen", False) is not True or "__slots__" not in vars(cls):
         raise _refuse(file, path, f"{cls.__name__} must be a frozen, slotted dataclass")
+    if getattr(params, "init", False) is not True:
+        # init=False on the class leaves __init__ to object, which takes no arguments, while each
+        # field still reads init=True. MEASURED 2026-12-10, Python 3.12.15 (CodeRabbit loop 2).
+        raise _refuse(file, path, f"{cls.__name__} must keep its generated constructor")
     try:
         hints = typing.get_type_hints(cls, include_extras=True)
     except (NameError, TypeError) as error:

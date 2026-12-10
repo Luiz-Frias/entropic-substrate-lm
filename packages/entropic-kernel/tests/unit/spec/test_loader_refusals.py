@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -17,6 +17,7 @@ from typing import Annotated
 import pytest
 
 from entropic_kernel.spec.declared import Shape
+from entropic_kernel.spec.duplicates import locate
 from entropic_kernel.spec.loader import load_spec, load_spec_file
 from entropic_kernel.spec.refusal import Reason, SpecRefusal
 
@@ -510,6 +511,58 @@ def test_a_nesting_past_the_recursion_limit_is_a_decode_refusal_and_never_a_recu
     assert "RecursionError" in refusal.detail
     shallow = mend(SAMPLE_TEXT, 'title = "alpha"', "title = [[]]")
     assert refused(shallow).reason is Reason.TYPE
+
+
+def test_a_version_too_large_to_spell_in_decimal_is_an_unlisted_version_refusal(
+    digit_limit: int,
+) -> None:
+    """The diagnostic must not convert the refused integer to decimal digits.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review, loop 2): a hexadecimal version
+    of 4000 digits parses (hexadecimal conversion is exempt from the digit limit), and the
+    message built from its ``repr`` raised ``ValueError``, so the gate gave no refusal. The
+    control is the same text with that very version enumerated: it loads.
+    """
+    huge = mend(SAMPLE_TEXT, "spec_version = 1", f"spec_version = 0x{'f' * digit_limit}")
+    refusal = refused(huge)
+    assert (refusal.file, refusal.key_path) == (FILE, ("spec_version",))
+    assert refusal.reason is Reason.UNLISTED_VERSION
+    assert "bits" in refusal.detail
+    listed = attempt(huge, versions=(int("f" * digit_limit, 16),))
+    assert isinstance(listed, Sample)
+    assert listed.spec_version == int("f" * digit_limit, 16)
+    assert refused(mend(SAMPLE_TEXT, "spec_version = 1", "spec_version = 2")).detail == (
+        "2 is not one of (1,)"
+    )
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        pytest.param(lambda limit: f"n = {'1' * (limit + 1)}\n", id="digit-limit"),
+        pytest.param(
+            lambda _limit: f"n = {'[' * (sys.getrecursionlimit() + 100)}\n", id="nesting-limit"
+        ),
+    ],
+)
+def test_a_parser_limit_met_while_locating_a_duplicate_keeps_the_decode_refusal(
+    tail: Callable[[int], str], digit_limit: int
+) -> None:
+    """The locator re-parses statements after the parser refused; its own faults are contained.
+
+    MEASURED 2026-12-10 (Python 3.12.15, CodeRabbit local review, loop 2): the parser stops at
+    ``a = 2`` (a table made by the dotted key above it), but the locator reads on and met the
+    oversized statement, raising ``ValueError`` from inside the handler of the first refusal.
+    It now ends its scan there, finds nothing and the caller keeps the generic decode refusal.
+    """
+    text = mend(
+        SAMPLE_TEXT, 'title = "alpha"', f'title = "alpha"\nx.y = 1\nx = 2\n{tail(digit_limit)}'
+    )
+    assert locate(text) is None
+    refusal = refused(text)
+    assert (refusal.file, refusal.key_path, refusal.reason) == (FILE, (), Reason.DECODE)
+    duplicate = mend(SAMPLE_TEXT, 'title = "alpha"', 'title = "alpha"\nx = 1\nx = 2\n')
+    assert (refused(duplicate).key_path, refused(duplicate).reason) == (("x",), Reason.DUPLICATE)
 
 
 @pytest.mark.parametrize("versions", [(), (True,), (1.0,), ("1",)], ids=repr)
