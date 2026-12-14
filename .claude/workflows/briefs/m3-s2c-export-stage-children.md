@@ -76,6 +76,28 @@ with DECISION; the conductor writes it here before anything resumes.
   14. `scripts/suite_stages.py` is one of the two identity gate scripts: an edit selects the
       identity door at commit. That is expected and is not a finding. No hashed reader member
       changes and `_PINNED_MANIFEST_DIGEST` stays byte-identical.
+  15. **Ruling 2 and every "never `uv sync`" sentence bind the launch checkout's environment
+      only** (added 2026-12-14). A stage that works in its own isolation worktree finds no
+      environment there and builds one with the engine's install command, `uv sync
+      --all-groups`, run inside that worktree. That is the expected first step of such a
+      stage. It is not a breach of ruling 2, of the invariant that carries it or of the scope
+      text. Operator, 2026-12-14, heard first-hand in answer to "Resume the stopped FOR-1898
+      cascade run, which repeats `uv sync --all-groups` inside a fresh review worktree?":
+      "Yes, resume". What stays banned: any command that changes the launch checkout's
+      environment, and `uv run` without `--no-sync` in the launch checkout.
+  16. **Every refusal the mechanism raises has a standing arm, both sides** (house rule 5;
+      added 2026-12-14). That covers each `StageEnvironmentError` raised in
+      `scripts/suite_stages.py` `[M]`, the check in `build_stage_interpreter` that the new
+      interpreter's site directories lie inside the environment it built included, and each
+      refusal of the verification step. With the check removed its arm is RED; restored, green.
+  17. **The environment-unchanged arm (acceptance A6) reads the path files, their names and
+      their bytes, and nothing a normal run changes** (added 2026-12-14). It gives the same
+      answer on a virgin environment and on a used one, with bytecode writing on or off. A
+      listing that a bytecode cache directory can change is not that arm.
+  18. **No name that nothing reads is left behind** (added 2026-12-14). Ruling 6 gives no
+      stage a time bound, so a constant that names one and is read by nothing
+      (`STAGE_TIMEOUT_SECONDS` in `tests/repo/test_export_stage_children.py:45` `[M]`) is
+      removed.
 
 ## Measured state
 
