@@ -57,7 +57,7 @@ CHILD_SOURCE = textwrap.dedent(
     """
     import json, os, subprocess, sys
 
-    answer = {{"executable": sys.executable, "prefix": sys.prefix}}
+    answer = {{}}
     try:
         import {absent_root}
         answer["absent_root"] = {{"error": None, "file": {absent_root}.__file__}}
@@ -159,7 +159,6 @@ class Layout:
     """The names a scratch export is built from, all read from the member table."""
 
     residue: member_table.Member
-    other: member_table.Member
     namespace: str
     absent_root: str
     absent_sub: str
@@ -184,7 +183,7 @@ def _layout() -> Layout:
         if entry.is_dir() and (entry / "__init__.py").is_file() and entry.name != CONTROL
     )
     assert subs, "the residue's namespace holds no package, so no absent module can be named"
-    return Layout(residue, other, namespace, other.import_roots[0], subs[0])
+    return Layout(residue, namespace, other.import_roots[0], subs[0])
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -218,7 +217,7 @@ def _table_script(layout: Layout) -> str:
     )
 
 
-def _scratch_repo(root: Path, layout: Layout) -> tuple[Path, str, str]:
+def _scratch_repo(root: Path, layout: Layout) -> tuple[Path, str]:
     """A repository whose first commit is the one under test and whose second moves HEAD past it."""
     repo = root / "repo"
     repo.mkdir()
@@ -251,7 +250,7 @@ def _scratch_repo(root: Path, layout: Layout) -> tuple[Path, str, str]:
     (repo / "later.txt").write_text("a later commit moves HEAD past the one under test\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "a later commit")
-    return repo, below, _git(repo, "rev-parse", "HEAD")
+    return repo, below
 
 
 def _stage_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reports: Path) -> Path:
@@ -299,9 +298,6 @@ def _host_listing(site: Path | None = None) -> dict[str, str]:
 @dataclass(frozen=True)
 class Run:
     layout: Layout
-    repo: Path
-    below: str
-    head: str
     export_stage: tuple[bool | None, str]
     export_record_exists: bool
     export_report: dict[str, object]
@@ -321,7 +317,7 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> Run:
     try:
         tmp_path = tmp_path_factory.mktemp("export_children")
         layout = _layout()
-        repo, below, head = _scratch_repo(tmp_path, layout)
+        repo, below = _scratch_repo(tmp_path, layout)
         reports = tmp_path / "reports"
         reports.mkdir()
         private = _stage_environment(monkeypatch, tmp_path, reports)
@@ -349,9 +345,6 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> Run:
         left = sorted(entry.name for entry in private.iterdir())
         return Run(
             layout,
-            repo,
-            below,
-            head,
             export_stage,
             recorded,
             export_report,
@@ -541,7 +534,7 @@ def test_the_running_interpreters_site_and_script_directories_are_unchanged(run:
 # --- the environment the mechanism builds: what it carries, what it refuses ------------------
 
 
-def _host(root: Path, layout: Layout) -> stages.HostEnvironment:
+def _host(root: Path) -> stages.HostEnvironment:
     """A scratch running-interpreter environment: site entries of every kind, and a scripts dir."""
     site = root / "host-site"
     scripts = root / "host-scripts"
@@ -575,7 +568,7 @@ def test_the_new_environment_carries_every_package_and_no_path_file_of_the_host(
     tmp_path: Path,
 ) -> None:
     layout = _layout()
-    host = _host(tmp_path, layout)
+    host = _host(tmp_path)
     sources = _sources(tmp_path, layout)
     env = tmp_path / "env"
 
@@ -615,7 +608,7 @@ def test_the_new_environment_carries_every_package_and_no_path_file_of_the_host(
 
 def test_removing_the_environment_never_follows_a_link_into_the_host(tmp_path: Path) -> None:
     layout = _layout()
-    host = _host(tmp_path, layout)
+    host = _host(tmp_path)
     env = tmp_path / "env"
     stages.build_stage_interpreter(env, _sources(tmp_path, layout), host=host)
 
@@ -627,17 +620,22 @@ def test_removing_the_environment_never_follows_a_link_into_the_host(tmp_path: P
     assert (host.scripts / "tool").is_file()
 
 
-@pytest.mark.parametrize("form", ["package", "module"])
+@pytest.mark.parametrize("form", ["package", "module", "namespace"])
 def test_a_host_site_directory_that_holds_an_owned_root_is_refused_by_name(
     tmp_path: Path, form: str
 ) -> None:
     layout = _layout()
-    host = _host(tmp_path, layout)
+    host = _host(tmp_path)
     if form == "package":
         (host.purelib / layout.absent_root).mkdir()
         (host.purelib / layout.absent_root / "__init__.py").write_text("", encoding="utf-8")
-    else:
+    elif form == "module":
         (host.purelib / f"{layout.absent_root}.py").write_text("", encoding="utf-8")
+    else:
+        # The form the shared root takes: a bare directory, no initializer, a package inside.
+        inner = host.purelib / layout.absent_root / "inner"
+        inner.mkdir(parents=True)
+        (inner / "__init__.py").write_text("", encoding="utf-8")
     env = tmp_path / "env"
 
     with pytest.raises(stages.StageEnvironmentError, match=layout.absent_root):
@@ -651,7 +649,7 @@ def test_a_leaked_path_file_naming_an_owned_root_fails_the_verification(
 ) -> None:
     """Teeth of the verification: carry every path file, and the interpreter's own answer refuses."""
     layout = _layout()
-    host = _host(tmp_path, layout)
+    host = _host(tmp_path)
     outside = tmp_path / "outside"
     (outside / layout.absent_root).mkdir(parents=True)
     (outside / layout.absent_root / "__init__.py").write_text("", encoding="utf-8")
@@ -669,7 +667,7 @@ def test_a_build_fault_is_not_judged_writes_no_record_and_still_refuses_the_push
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     layout = _layout()
-    repo, below, _head = _scratch_repo(tmp_path, layout)
+    repo, below = _scratch_repo(tmp_path, layout)
     started: list[object] = []
 
     def refuse(_env: Path, _sources: object, **_kwargs: object) -> Path:
@@ -761,13 +759,14 @@ def test_an_interpreter_answer_with_unexpected_keys_is_refused(tmp_path: Path) -
         stages._ask_interpreter(fake)
 
 
-def test_a_fact_that_is_not_a_string_is_refused_by_name(tmp_path: Path) -> None:
+def test_a_fact_that_is_not_a_string_is_refused_by_name() -> None:
     with pytest.raises(stages.StageEnvironmentError, match="purelib is not a string: 3"):
         stages._text({"purelib": 3}, "purelib")
 
 
+@pytest.mark.parametrize("outside_key", ["purelib", "platlib"])
 def test_a_site_directory_of_the_new_interpreter_outside_its_environment_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outside_key: str
 ) -> None:
     layout = _layout()
     env = tmp_path / "env"
@@ -775,20 +774,17 @@ def test_a_site_directory_of_the_new_interpreter_outside_its_environment_is_refu
     monkeypatch.setattr(
         stages,
         "_ask_interpreter",
-        lambda _interpreter: _facts(env, purelib=str(outside), platlib=str(outside)),
+        lambda _interpreter: _facts(env, **{outside_key: str(outside)}),
     )
     with pytest.raises(stages.StageEnvironmentError, match="is outside"):
-        stages.build_stage_interpreter(
-            env, _sources(tmp_path, layout), host=_host(tmp_path, layout)
-        )
+        stages.build_stage_interpreter(env, _sources(tmp_path, layout), host=_host(tmp_path))
 
 
 def test_a_source_root_whose_path_holds_a_line_break_is_refused(tmp_path: Path) -> None:
-    layout = _layout()
     broken = tmp_path / "export" / "line\nbreak"
     broken.mkdir(parents=True)
     with pytest.raises(stages.StageEnvironmentError, match="holds a line break"):
-        stages.build_stage_interpreter(tmp_path / "env", [broken], host=_host(tmp_path, layout))
+        stages.build_stage_interpreter(tmp_path / "env", [broken], host=_host(tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -810,7 +806,7 @@ def test_a_fault_while_building_is_wrapped_as_a_build_failure(
         match=f"building the interpreter of the stage failed: {failure}",
     ):
         stages.build_stage_interpreter(
-            tmp_path / "env", _sources(tmp_path, layout), host=_host(tmp_path, layout)
+            tmp_path / "env", _sources(tmp_path, layout), host=_host(tmp_path)
         )
 
 
