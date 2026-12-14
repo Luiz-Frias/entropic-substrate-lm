@@ -42,7 +42,6 @@ CONTROL = "planted_control"
 COMMIT_STAGE_DIR = "commit_stage"
 PUSH_STAGE_DIR = "push_stage"
 REPORT_DIR_VARIABLE = "PLANTED_REPORT_DIR"
-STAGE_TIMEOUT_SECONDS = 600
 
 # What the runner's comment must name as not covered, one phrase each. The test reads the
 # comment, so a case cannot be dropped from it while this list still names it.
@@ -284,17 +283,17 @@ def _under(file: object, export: Path) -> bool:
     return isinstance(file, str) and Path(file).resolve().is_relative_to(export.resolve())
 
 
-def _host_listing() -> dict[str, str]:
-    """The names in the running interpreter's site and script directories, and the path files' bytes."""
-    site = Path(sysconfig.get_paths()["purelib"])
-    scripts = Path(sys.executable).parent
-    listing = {
-        "site": hashlib.sha256("\n".join(sorted(os.listdir(site))).encode()).hexdigest(),
-        "scripts": hashlib.sha256("\n".join(sorted(os.listdir(scripts))).encode()).hexdigest(),
+def _host_listing(site: Path | None = None) -> dict[str, str]:
+    """The path files of the running interpreter's site directory, by name and bytes.
+
+    Nothing a normal run changes is read: no directory listing, so a bytecode cache directory
+    and the scripts directory never move the answer (brief ruling 17).
+    """
+    directory = Path(sysconfig.get_paths()["purelib"]) if site is None else site
+    return {
+        path_file.name: hashlib.sha256(path_file.read_bytes()).hexdigest()
+        for path_file in sorted(directory.glob("*.pth"))
     }
-    for path_file in sorted(site.glob("*.pth")):
-        listing[path_file.name] = hashlib.sha256(path_file.read_bytes()).hexdigest()
-    return listing
 
 
 @dataclass(frozen=True)
@@ -696,3 +695,164 @@ def test_a_build_fault_is_not_judged_writes_no_record_and_still_refuses_the_push
     )
     assert admitted is False, "the push gate still refuses"
     assert "a host-side fault, named" in capsys.readouterr().err
+
+
+# --- the host listing reads path files only: a bytecode cache never moves its answer (ruling 17)
+
+
+def test_the_path_file_listing_ignores_a_bytecode_cache_directory(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "entry.pth").write_text("/some/where\n", encoding="utf-8")
+    before = _host_listing(site)
+    (site / "__pycache__").mkdir()
+    (site / "__pycache__" / "module.cpython-312.pyc").write_bytes(b"\x00")
+    (site / "package").mkdir()
+    assert _host_listing(site) == before, "a cache directory or a package folder is not a path file"
+
+
+def test_the_path_file_listing_moves_when_a_path_file_changes(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "entry.pth").write_text("/some/where\n", encoding="utf-8")
+    before = _host_listing(site)
+    (site / "entry.pth").write_text("/elsewhere\n", encoding="utf-8")
+    assert _host_listing(site) != before
+
+
+# --- every refusal the mechanism raises has an arm of its own (brief ruling 16) ---------------
+
+
+def _script(path: Path, body: str) -> Path:
+    path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _facts(env: Path, **overrides: object) -> dict[str, object]:
+    """An interpreter answer that passes every check, with the named keys replaced."""
+    facts: dict[str, object] = {
+        "prefix": str(env),
+        "base_prefix": sys.base_prefix,
+        "version": list(sys.version_info[:3]),
+        "path": [],
+        "purelib": str(env / "lib" / "site"),
+        "platlib": str(env / "lib" / "site"),
+    }
+    facts.update(overrides)
+    return facts
+
+
+def test_an_interpreter_that_exits_non_zero_is_refused_with_its_last_line(tmp_path: Path) -> None:
+    fake = _script(tmp_path / "python", "echo boom >&2\nexit 3")
+    with pytest.raises(stages.StageEnvironmentError, match=r"did not answer \(exit 3\): boom"):
+        stages._ask_interpreter(fake)
+
+
+def test_an_interpreter_whose_answer_is_not_json_is_refused(tmp_path: Path) -> None:
+    fake = _script(tmp_path / "python", "echo not-json")
+    with pytest.raises(stages.StageEnvironmentError, match="answer is not JSON"):
+        stages._ask_interpreter(fake)
+
+
+def test_an_interpreter_answer_with_unexpected_keys_is_refused(tmp_path: Path) -> None:
+    fake = _script(tmp_path / "python", 'echo \'{"prefix": "x"}\'')
+    with pytest.raises(stages.StageEnvironmentError, match="unexpected keys"):
+        stages._ask_interpreter(fake)
+
+
+def test_a_fact_that_is_not_a_string_is_refused_by_name(tmp_path: Path) -> None:
+    with pytest.raises(stages.StageEnvironmentError, match="purelib is not a string: 3"):
+        stages._text({"purelib": 3}, "purelib")
+
+
+def test_a_site_directory_of_the_new_interpreter_outside_its_environment_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = _layout()
+    env = tmp_path / "env"
+    outside = tmp_path / "elsewhere"
+    monkeypatch.setattr(
+        stages,
+        "_ask_interpreter",
+        lambda _interpreter: _facts(env, purelib=str(outside), platlib=str(outside)),
+    )
+    with pytest.raises(stages.StageEnvironmentError, match="is outside"):
+        stages.build_stage_interpreter(
+            env, _sources(tmp_path, layout), host=_host(tmp_path, layout)
+        )
+
+
+def test_a_source_root_whose_path_holds_a_line_break_is_refused(tmp_path: Path) -> None:
+    layout = _layout()
+    broken = tmp_path / "export" / "line\nbreak"
+    broken.mkdir(parents=True)
+    with pytest.raises(stages.StageEnvironmentError, match="holds a line break"):
+        stages.build_stage_interpreter(tmp_path / "env", [broken], host=_host(tmp_path, layout))
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [OSError("disk gone"), subprocess.SubprocessError("no spawn")],
+    ids=["os", "subprocess"],
+)
+def test_a_fault_while_building_is_wrapped_as_a_build_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    layout = _layout()
+
+    def fault(_interpreter: Path) -> dict[str, object]:
+        raise failure
+
+    monkeypatch.setattr(stages, "_ask_interpreter", fault)
+    with pytest.raises(
+        stages.StageEnvironmentError,
+        match=f"building the interpreter of the stage failed: {failure}",
+    ):
+        stages.build_stage_interpreter(
+            tmp_path / "env", _sources(tmp_path, layout), host=_host(tmp_path, layout)
+        )
+
+
+def test_an_interpreter_whose_prefix_is_not_its_environment_fails_the_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / "env"
+    monkeypatch.setattr(stages, "_ask_interpreter", lambda _i: _facts(tmp_path / "other"))
+    with pytest.raises(stages.StageEnvironmentError, match="prefix is "):
+        stages._verify_interpreter(tmp_path / "python", env, [], frozenset())
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"base_prefix": "/nonexistent-base"}, {"version": [0, 0, 0]}],
+    ids=["base", "version"],
+)
+def test_an_interpreter_on_another_base_or_version_fails_the_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: dict[str, object]
+) -> None:
+    env = tmp_path / "env"
+    monkeypatch.setattr(stages, "_ask_interpreter", lambda _i: _facts(env, **override))
+    with pytest.raises(stages.StageEnvironmentError, match="is on base"):
+        stages._verify_interpreter(tmp_path / "python", env, [], frozenset())
+
+
+@pytest.mark.parametrize("path", ["not a list", [1]], ids=["string", "non-string-entry"])
+def test_a_sys_path_that_is_not_a_list_of_strings_fails_the_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: object
+) -> None:
+    env = tmp_path / "env"
+    monkeypatch.setattr(stages, "_ask_interpreter", lambda _i: _facts(env, path=path))
+    with pytest.raises(stages.StageEnvironmentError, match="is not a list of strings"):
+        stages._verify_interpreter(tmp_path / "python", env, [], frozenset())
+
+
+def test_an_export_source_root_missing_from_sys_path_fails_the_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / "env"
+    source = tmp_path / "export" / "src"
+    source.mkdir(parents=True)
+    monkeypatch.setattr(stages, "_ask_interpreter", lambda _i: _facts(env, path=[]))
+    with pytest.raises(stages.StageEnvironmentError, match="is not on the new interpreter"):
+        stages._verify_interpreter(tmp_path / "python", env, [source], frozenset())
