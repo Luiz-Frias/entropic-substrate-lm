@@ -98,6 +98,31 @@ with DECISION; the conductor writes it here before anything resumes.
       stage a time bound, so a constant that names one and is read by nothing
       (`STAGE_TIMEOUT_SECONDS` in `tests/repo/test_export_stage_children.py:45` `[M]`) is
       removed.
+  19. **A stage that commits stays in its turn until `git commit` has exited, its
+      post-commit stage included** (added 2026-12-14). That stage writes the tree's record
+      under the git common dir. A stage that returns while it runs kills it and leaves the
+      tree with no record (FOR-1920). After the commit exits, the stage reads
+      `<git common dir>/suite-records/<tree>.json` for the tree of `HEAD` and quotes it. An
+      absent or a failed record is reported as it is, never as green.
+  20. **A stage in an isolation worktree never produces a post-commit record** (added
+      2026-12-14). Such a worktree holds no DVC payload, so an export made from it cannot
+      judge the integration tier, and a record it writes lands in the store every worktree
+      shares (FOR-1919). Before it runs the exit gate there, a stage reads the record for the
+      tip tree. With a passing record it proceeds. With none, or with a failed one, it does
+      not run the exit gate: it stops with DECISION and quotes what it found. No stage deletes
+      or rewrites a record.
+  21. **Operator, 2026-12-14, heard first-hand** in answer to "Run the post-commit stage for
+      tip `d7c8c57a` at this checkout, replacing the failed suite record: run it here, or
+      hold?": "Run it here". The record for tree `b306fa99f90e` had been written at 18:57Z by
+      a review stage's exit gate in a payload-less worktree ("2 failed, 955 passed"). The
+      conductor ran the stage at the launch checkout at 20:07Z and the record now reads
+      "2943 passed" `[M]`. That is no precedent: any other failed record is the operator's to
+      rule on.
+  22. **No stage writes git configuration**, in any repository, scratch ones included; a hook
+      holds that for the operator (added 2026-12-14). A probe that would need it is not run:
+      the lane's standing test carries acceptance rows A1 to A3. A denial by a hook or by the
+      permission classifier is a stop with DECISION that quotes it, and the stage does nothing
+      further toward the same evidence.
 
 ## Measured state
 
