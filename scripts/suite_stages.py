@@ -53,12 +53,16 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.machinery
 import json
 import os
 import shutil
+import site
 import subprocess  # nosec B404 -- fixed git and pytest argv, no shell
 import sys
+import sysconfig
 import tempfile
+import venv
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -709,12 +713,26 @@ def source_paths(root: Path, source_roots: Sequence[str] | None = None) -> tuple
     return tuple(root / source for source in roots)
 
 
-def run_stage(stage: Stage, *, cwd: Path, sources: Sequence[Path]) -> tuple[bool | None, str]:
-    """Run one stage's tests in ``cwd`` against the packages under ``sources``."""
+def run_stage(
+    stage: Stage, *, cwd: Path, sources: Sequence[Path], interpreter: Path | None = None
+) -> tuple[bool | None, str]:
+    """Run one stage's tests in ``cwd`` against the packages under ``sources``.
+
+    ``interpreter`` is the export's own (``build_stage_interpreter``); None is this
+    interpreter, which is right only when ``cwd`` is the checkout that interpreter's
+    environment names (the live stage: see the paragraph above ``StageEnvironmentError``).
+    """
     env = _clean_env()
     env["PYTHONPATH"] = os.pathsep.join(str(source) for source in sources)
-    done = subprocess.run(  # nosec B603 -- this interpreter, fixed pytest argv
-        [sys.executable, "-m", "pytest", *pytest_argv(stage), "-p", "no:cacheprovider"],
+    done = subprocess.run(  # nosec B603 -- the stage's interpreter, fixed pytest argv
+        [
+            str(interpreter) if interpreter is not None else sys.executable,
+            "-m",
+            "pytest",
+            *pytest_argv(stage),
+            "-p",
+            "no:cacheprovider",
+        ],
         cwd=cwd,
         env=env,
         check=False,
@@ -773,6 +791,317 @@ def link_dvc_data(repo: Path, export: Path) -> list[str]:
     return linked
 
 
+# --- an export stage's children resolve owned code only from the export ----------------------
+#
+# A stage that tests a throwaway export of a commit used to start THIS interpreter. Its
+# environment holds editable path entries that name the checkout (MEASURED 2026-12-10: eight
+# ``__editable__.*.pth`` files, one per workspace member and one for the residue, each naming a
+# source root inside the checkout). A new interpreter re-reads them, so a child a test started
+# with ``sys.executable`` found an owned module that was ABSENT from the export in the checkout,
+# and the stage vouched for code the commit does not hold. The pytest process was already
+# protected (tests/import_isolation.py drops those entries, tests/suite_plugin.py refuses a
+# session that loaded owned code from elsewhere); a child runs neither.
+#
+# THE MECHANISM. An export stage runs under an interpreter of its own, a virtual environment in
+# the stage's scratch directory beside the export, on the same base interpreter and version as
+# the one running this script. Its site directory holds:
+#
+# * one link per entry of the running interpreter's site directories (so every third-party
+#   distribution, its metadata included, resolves as before: pytest finds its plugins by entry
+#   point, and a ``-S`` child handed ``sysconfig`` purelib as a plain path entry still sees every
+#   package);
+# * NO path file of the running interpreter's. A path file is never carried by pattern: none is
+#   carried, an ``__editable__*`` file of any form and a ``.egg-link`` least of all, so a future
+#   editable form (a finder import hook) fails closed instead of riding in. Two start-up path
+#   files of the checkout's environment stop running in a stage by that rule:
+#   ``_pynvml_redirector.pth`` (``import _pynvml_redirector``) and ``distutils-precedence.pth``
+#   (the setuptools ``distutils`` shim). MEASURED 2026-12-10 (FOR-1898): no file under tests or
+#   packages/*/tests imports ``pynvml``, ``distutils`` or ``_distutils_hack``, and the post-commit
+#   tiers (2896 passed) and the pre-push tiers (10068 passed, 2 skipped) of one commit both ran
+#   green under this mechanism with the two files stopped.
+# * ONE new path file whose plain lines are the export's own source roots, so any child started
+#   from this interpreter, whatever environment a test hands it (a ``PYTHONPATH`` of its own, ``-E``,
+#   ``-I``), finds owned code in the export and nowhere else. A root the export lacks (an older
+#   commit) is left out; ``site`` would skip it anyway.
+#
+# The environment's ``bin`` holds a link to every entry of the running interpreter's ``bin`` that
+# the venv did not create, so ``Path(sys.executable).parent`` still holds the console scripts a
+# test starts from there.
+#
+# No start-up code is part of the mechanism: no ``sitecustomize``, no path-file import line, no
+# hook carried on ``PYTHONPATH`` (``site`` prints and swallows an exception from any of them and
+# carries on, which would turn a broken isolation into a passing stage). The interpreter is
+# asked once, after the build, for its ``sys.path``, and the answer is judged HERE: it must be the
+# interpreter of that environment on the same base and version, every existing source root must
+# be on the path, and no other entry may hold an owned import root.
+#
+# FAILS CLOSED. A running interpreter whose own site directories hold an owned import root is
+# refused by name (it would put every member beside a member that is supposed to be alone), and
+# any other fault in the build or the answer raises ``StageEnvironmentError``. ``export_run``
+# turns that into the verdict None, "not judged": the stage never runs with the running
+# interpreter instead, and no record is written (a FAILED record, keyed by tree, would refuse the
+# tree at every later push for a fault of this host, not of the commit).
+#
+# SCOPE, stated and not implied. The stage's environment keeps ``PYTHONPATH`` set to the
+# export's source roots exactly as before, so a ``-S`` child (no ``site``, no path file) sees the
+# export's roots through it and nothing else owned. NOT covered, each for its reason:
+#
+# * a tool started by name from ``PATH``: ``PATH`` and ``VIRTUAL_ENV`` are inherited unchanged
+#   (under ``uv run`` they name the checkout's environment), so ``python`` by name is the
+#   checkout's interpreter;
+# * a console script started by path (``Path(sys.executable).parent / "gitlint"``): its shebang
+#   names the interpreter of the environment it was installed in;
+# * ``export_table``'s read of the export's table, which runs the export's standard-library-only
+#   script with the running interpreter before this environment exists;
+# * a child started from the base interpreter by another route (``sys._base_executable``).
+#
+# ONE SHIFT, named: ``sys.prefix`` and the site directory a test reads in an export stage are this
+# environment's, not the checkout's (tests/repo/test_image_install_resolution.py reads them). The
+# live stage, ``run_stage(cwd=repo)``, is NOT on the mechanism: its second tree does not exist
+# when its premise holds, namely that the environment's editable entries name the checkout the
+# stage runs in. tests/repo/test_export_stage_children.py shows the two paths apart.
+ENV_DIR_NAME = "env"
+SOURCE_ROOTS_FILE = "export-source-roots.pth"
+_NEVER_CARRIED_PREFIX = "__editable__"
+_NEVER_CARRIED_SUFFIXES = (".pth", ".egg-link")
+_NEVER_CARRIED_NAMES = frozenset({"__pycache__"})
+_INTERPRETER_FACTS = (
+    "import json, sys, sysconfig\n"
+    "paths = sysconfig.get_paths()\n"
+    "print(json.dumps({'prefix': sys.prefix, 'base_prefix': sys.base_prefix, "
+    "'version': list(sys.version_info[:3]), 'path': sys.path, "
+    "'purelib': paths['purelib'], 'platlib': paths['platlib']}))\n"
+)
+
+
+class StageEnvironmentError(RuntimeError):
+    """The interpreter of an export stage could not be built, or did not verify."""
+
+
+def _carried(name: str) -> bool:
+    return not (
+        name.startswith(_NEVER_CARRIED_PREFIX)
+        or name.endswith(_NEVER_CARRIED_SUFFIXES)
+        or name in _NEVER_CARRIED_NAMES
+    )
+
+
+def _top_level_names(directory: Path) -> set[str]:
+    """The importable top-level names a source root holds: its packages and plain modules."""
+    names: set[str] = set()
+    for entry in directory.iterdir():
+        if entry.is_dir() and entry.name != "__pycache__" and entry.name.isidentifier():
+            names.add(entry.name)
+        elif entry.suffix == ".py" and entry.stem.isidentifier():
+            names.add(entry.stem)
+    return names
+
+
+def _owned_roots(sources: Sequence[Path]) -> frozenset[str]:
+    """The import roots this tree owns: every member's, and whatever the export's roots hold."""
+    names = {root for member in member_table.MEMBERS for root in member.import_roots}
+    for source in sources:
+        if source.is_dir():
+            names |= _top_level_names(source)
+    return frozenset(names)
+
+
+def _owned_in(entry: str, owned: Iterable[str]) -> list[str]:
+    """The owned names the import system finds in ``entry``, as it finds them."""
+    return sorted(
+        name
+        for name in owned
+        if importlib.machinery.PathFinder.find_spec(name, [entry]) is not None
+    )
+
+
+def _ask_interpreter(interpreter: Path) -> dict[str, object]:
+    """``sys.path`` and friends as ``interpreter`` itself reports them, with no PYTHON* variable."""
+    env = {key: value for key, value in _clean_env().items() if not key.startswith("PYTHON")}
+    done = subprocess.run(  # nosec B603 -- the interpreter just built, fixed argv
+        [str(interpreter), "-I", "-c", _INTERPRETER_FACTS],
+        cwd=interpreter.parent,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode != 0:
+        tail = (done.stderr.strip().splitlines() or ["no output"])[-1]
+        message = f"the new interpreter did not answer (exit {done.returncode}): {tail}"
+        raise StageEnvironmentError(message)
+    try:
+        facts = json.loads(done.stdout)
+    except ValueError as error:
+        message = f"the new interpreter's answer is not JSON: {error}"
+        raise StageEnvironmentError(message) from error
+    required = {"prefix", "base_prefix", "version", "path", "purelib", "platlib"}
+    if not isinstance(facts, dict) or set(facts) != required:
+        message = f"the new interpreter's answer has unexpected keys: {facts!r}"
+        raise StageEnvironmentError(message)
+    return facts
+
+
+def _text(facts: dict[str, object], key: str) -> str:
+    value = facts[key]
+    if not isinstance(value, str):
+        message = f"the new interpreter's {key} is not a string: {value!r}"
+        raise StageEnvironmentError(message)
+    return value
+
+
+@dataclass(frozen=True)
+class HostEnvironment:
+    """The running interpreter's own environment, as the mechanism reads it.
+
+    Every field is a directory of THIS interpreter (``sysconfig``, ``site`` and ``sys``), never
+    a literal path, so the mechanism is the same on a checkout, in CI and inside an outer export
+    stage whose interpreter is itself a per-export environment.
+    """
+
+    purelib: Path
+    platlib: Path
+    extra_sites: tuple[Path, ...]
+    scripts: Path
+
+    def site_directories(self) -> tuple[Path, ...]:
+        return tuple(dict.fromkeys((self.purelib, self.platlib, *self.extra_sites)))
+
+
+def running_environment() -> HostEnvironment:
+    """This interpreter's site directories and the directory of its console scripts."""
+    paths = sysconfig.get_paths()
+    return HostEnvironment(
+        purelib=Path(paths["purelib"]),
+        platlib=Path(paths["platlib"]),
+        extra_sites=tuple(Path(extra) for extra in site.getsitepackages()),
+        scripts=Path(sys.executable).parent,
+    )
+
+
+def _host_site_pairs(
+    host: HostEnvironment, purelib: Path, platlib: Path
+) -> list[tuple[Path, Path]]:
+    """The host's site directories, each with the directory of the new environment that gets it."""
+    wanted = [
+        (host.purelib, purelib),
+        (host.platlib, platlib),
+        *((extra, purelib) for extra in host.extra_sites),
+    ]
+    seen: set[Path] = set()
+    pairs: list[tuple[Path, Path]] = []
+    for directory, receiving in wanted:
+        real = directory.resolve()
+        if real in seen or not directory.is_dir():
+            continue
+        seen.add(real)
+        pairs.append((directory, receiving))
+    return pairs
+
+
+def _link_entries(host: Path, receiving: Path) -> None:
+    """One link per carried entry of ``host`` in ``receiving``; the first to name a link keeps it."""
+    for entry in sorted(host.iterdir()):
+        link = receiving / entry.name
+        if not _carried(entry.name) or os.path.lexists(link) or not entry.exists():
+            continue
+        link.symlink_to(os.path.realpath(entry))
+
+
+def build_stage_interpreter(
+    env_dir: Path, sources: Sequence[Path], *, host: HostEnvironment | None = None
+) -> Path:
+    """An interpreter whose children find owned code only under ``sources``; see the block above.
+
+    ``env_dir`` is created, and lives in the stage's scratch directory: whoever made that
+    directory removes it, with ``shutil.rmtree``, which unlinks a link and never follows one.
+    ``host`` is the running interpreter's environment unless a caller names another.
+    Raises ``StageEnvironmentError``, never falls back to the running interpreter.
+    """
+    host = running_environment() if host is None else host
+    owned = _owned_roots(sources)
+    importlib.invalidate_caches()
+    for directory in host.site_directories():
+        found = _owned_in(str(directory), owned) if directory.is_dir() else []
+        if found:
+            message = (
+                f"the running interpreter's site directory {directory} holds the owned import "
+                f"root {', '.join(found)}; a child of the stage would reach it from outside "
+                "the export, and it is neither linked, copied nor skipped"
+            )
+            raise StageEnvironmentError(message)
+    try:
+        venv.EnvBuilder(
+            system_site_packages=False, clear=False, symlinks=True, with_pip=False
+        ).create(env_dir)
+        interpreter = env_dir / "bin" / "python"
+        facts = _ask_interpreter(interpreter)
+        purelib, platlib = Path(_text(facts, "purelib")), Path(_text(facts, "platlib"))
+        for receiving in (purelib, platlib):
+            if not receiving.resolve().is_relative_to(env_dir.resolve()):
+                message = f"the new interpreter's site directory {receiving} is outside {env_dir}"
+                raise StageEnvironmentError(message)
+            receiving.mkdir(parents=True, exist_ok=True)
+        for directory, receiving in _host_site_pairs(host, purelib, platlib):
+            _link_entries(directory, receiving)
+        _link_entries(host.scripts, interpreter.parent)
+        existing = [source for source in sources if source.is_dir()]
+        # Spelled as the system spells a directory (symlinks followed): a test that hands a child
+        # its own PYTHONPATH names the roots the way repo_paths does, resolved, and a root on the
+        # path under two spellings is two portions of the same namespace.
+        lines = [str(source.resolve()) for source in existing]
+        if any("\n" in line or "\r" in line for line in lines):
+            message = "a source root's path holds a line break, which a path file cannot spell"
+            raise StageEnvironmentError(message)
+        (purelib / SOURCE_ROOTS_FILE).write_text(
+            "".join(f"{line}\n" for line in lines), encoding="utf-8"
+        )
+        _verify_interpreter(interpreter, env_dir, existing, owned)
+    except (OSError, subprocess.SubprocessError) as error:
+        message = f"building the interpreter of the stage failed: {error}"
+        raise StageEnvironmentError(message) from error
+    return interpreter
+
+
+def _verify_interpreter(
+    interpreter: Path, env_dir: Path, existing: Sequence[Path], owned: frozenset[str]
+) -> None:
+    """Judge the new interpreter's own answer against what the mechanism promises."""
+    facts = _ask_interpreter(interpreter)
+    if Path(_text(facts, "prefix")).resolve() != env_dir.resolve():
+        message = f"the new interpreter's prefix is {facts['prefix']!r}, not {str(env_dir)!r}"
+        raise StageEnvironmentError(message)
+    if Path(_text(facts, "base_prefix")).resolve() != Path(sys.base_prefix).resolve() or facts[
+        "version"
+    ] != list(sys.version_info[:3]):
+        message = (
+            f"the new interpreter is on base {facts['base_prefix']!r} version {facts['version']!r}, "
+            f"the running one on {sys.base_prefix!r} version {list(sys.version_info[:3])!r}"
+        )
+        raise StageEnvironmentError(message)
+    path = facts["path"]
+    if not isinstance(path, list) or not all(isinstance(entry, str) for entry in path):
+        message = f"the new interpreter's sys.path is not a list of strings: {path!r}"
+        raise StageEnvironmentError(message)
+    resolved = {Path(entry).resolve() for entry in path}
+    for source in existing:
+        if source.resolve() not in resolved:
+            message = f"the export's source root {source} is not on the new interpreter's sys.path"
+            raise StageEnvironmentError(message)
+    inside = [source.resolve() for source in existing]
+    for entry in path:
+        directory = Path(entry).resolve()
+        if directory in inside or directory.is_relative_to(env_dir.resolve()):
+            continue
+        found = _owned_in(str(directory), owned)
+        if found:
+            message = (
+                f"the new interpreter's sys.path entry {entry!r} holds the owned import root "
+                f"{', '.join(found)} from outside the export"
+            )
+            raise StageEnvironmentError(message)
+
+
 def export_run(
     repo: Path,
     stage_name: str,
@@ -781,7 +1110,11 @@ def export_run(
     run: Callable[..., tuple[bool | None, str]] = run_stage,
 ) -> tuple[bool | None, str]:
     """Run a stage against a throwaway worktree of ``commit``, by that commit's table."""
-    scratch = Path(tempfile.mkdtemp(prefix="suite-export-"))
+    # Resolved: a temporary directory may be spelled through a link (macOS: /var is /private/var),
+    # and the export's roots must be ONE spelling everywhere they appear. The stage's PYTHONPATH,
+    # the stage interpreter's path file and the roots a test names through repo_paths (which
+    # resolves) are then the same entries, and a root is never two portions of one namespace.
+    scratch = Path(tempfile.mkdtemp(prefix="suite-export-")).resolve()
     export = scratch / "tree"
     try:
         _git(repo, "worktree", "add", "--detach", str(export), commit)
@@ -795,7 +1128,17 @@ def export_run(
                 f"{stage_name} is judged by this checkout's table"
             )
         link_dvc_data(repo, export)
-        return run(table.stage, cwd=export, sources=source_paths(export, table.source_roots))
+        sources = source_paths(export, table.source_roots)
+        try:
+            interpreter = build_stage_interpreter(scratch / ENV_DIR_NAME, sources)
+        except StageEnvironmentError as error:
+            # Not a verdict on the commit: no record is written (run_in_export), and the push
+            # gate still refuses, with this cause in its line.
+            return (
+                None,
+                f"not judged: the stage's interpreter could not be built for {commit[:12]}: {error}",
+            )
+        return run(table.stage, cwd=export, sources=sources, interpreter=interpreter)
     finally:
         subprocess.run(  # nosec B603 B607 -- git from PATH by design, fixed argv
             ["git", "worktree", "remove", "--force", str(export)],

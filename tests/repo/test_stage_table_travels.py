@@ -78,7 +78,7 @@ def _table_script(document: object) -> str:
 
 def _recorder(seen: Seen) -> object:
     def run(
-        stage: stages.Stage, *, cwd: Path, sources: tuple[Path, ...]
+        stage: stages.Stage, *, cwd: Path, sources: tuple[Path, ...], interpreter: Path
     ) -> tuple[bool | None, str]:
         seen.append((stage, cwd, tuple(sources)))
         return True, "ok"
