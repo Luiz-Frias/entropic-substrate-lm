@@ -46,37 +46,36 @@ import repo_paths
 REPO_ROOT = repo_paths.REPO_ROOT
 TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$")
 
-# Tests collected per tier folder, every marker included. MEASURED 2026-11-28
+# Tests collected per tier folder, every marker included. MEASURED 2026-12-15
 # at the commit that last edited this table; raised by the conductor at each
 # horizon exit.
 FLOOR_TIERS: Mapping[str, int] = {
-    "tests/unit": 9600,
-    "tests/repo": 647,
+    "tests/unit": 9745,
+    "tests/repo": 1858,
     "tests/integration": 467,
-    "tests/architecture": 499,
+    "tests/architecture": 883,
     "tests/e2e": 67,
     "tests/fault": 80,
     "tests/live": 28,
-    "tests/identity": 13,
-    # The seven workspace members (2026-12-09, horizon M3 slice 1b): each holds the unit kind
-    # only, three tests, MEASURED by `--collect-only` over the member's folder at the
-    # commit that added them.
-    "packages/entropic-kernel/tests/unit": 3,
-    "packages/entropic-platform/tests/unit": 3,
-    "packages/entropic-core/tests/unit": 3,
-    "packages/entropic-series-e/tests/unit": 3,
-    "packages/entropic-series-d/tests/unit": 3,
-    "packages/entropic-series-h/tests/unit": 3,
-    "packages/entropic-cli/tests/unit": 3,
+    "tests/identity": 17,
+    # The seven workspace members: each holds the unit kind only. Three tests each when slice 1b
+    # of horizon M3 added them (2026-12-09); raised with the rest at that horizon's exit.
+    "packages/entropic-kernel/tests/unit": 175,
+    "packages/entropic-platform/tests/unit": 32,
+    "packages/entropic-core/tests/unit": 8,
+    "packages/entropic-series-e/tests/unit": 9,
+    "packages/entropic-series-d/tests/unit": 9,
+    "packages/entropic-series-h/tests/unit": 9,
+    "packages/entropic-cli/tests/unit": 9,
 }
 # Tests each stage selects, with the stage's own marker filter applied.
 FLOOR_STAGES: Mapping[str, int] = {
-    "pre-commit": 9531,
-    "post-commit": 1357,
-    "pre-push": 9667,
-    "post-ship": 1693,
-    "check": 11339,
-    "check-fast": 10867,
+    "pre-commit": 9926,
+    "post-commit": 2945,
+    "pre-push": 10080,
+    "post-ship": 3288,
+    "check": 13347,
+    "check-fast": 12867,
 }
 
 # Loaded into the child pytest with `-p`: one line per collected test, with its
