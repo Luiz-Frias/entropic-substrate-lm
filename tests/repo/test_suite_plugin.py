@@ -259,8 +259,10 @@ def test_a_session_whose_source_resolves_outside_its_tree_is_refused_by_name(
 def test_the_same_session_passes_when_the_tree_carries_its_own_source(tmp_path: Path) -> None:
     """The control for the refusal above: same tree, same test, source inside.
 
-    This environment's editable entry names the checkout's source, which is outside the
-    tree: the path bootstrap is what keeps it from becoming a second portion of the root.
+    In the live stage and in CI this environment's editable entry names the checkout's source,
+    which is outside the tree: the path bootstrap is what keeps it from becoming a second portion
+    of the root. An export stage's environment has no such entry (FOR-1898), so there this control
+    passes without it; the planted foreign root below is the arm that holds in every stage.
     """
     tree = _tree(tmp_path, with_source=True)
 

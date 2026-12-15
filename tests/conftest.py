@@ -36,11 +36,13 @@ for _helper_dir in (Path(__file__).parent, Path(__file__).parent / "support"):
     if str(_helper_dir) not in sys.path:
         sys.path.insert(0, str(_helper_dir))
 
-# A throwaway export of a commit runs with the interpreter of the checkout it was
-# cut from, and that environment's editable entry names the checkout's source: a
-# second portion of the same namespace root. Before anything imports an owned
-# root, drop every entry outside this tree that holds one (tests/import_isolation.py;
-# it refuses the session, by name, for an entry it cannot drop).
+# An environment's editable entry names ONE checkout, so a session started on another
+# tree with that environment sees a second portion of the same namespace root. Before
+# anything imports an owned root, drop every entry outside this tree that holds one
+# (tests/import_isolation.py; it refuses the session, by name, for an entry it cannot
+# drop). Since FOR-1898 an export stage runs under an interpreter of its own that
+# carries no such entry (scripts/suite_stages.py), so there this is the second layer;
+# for any other session started that way it is the first.
 import member_table  # noqa: E402
 
 import import_isolation  # noqa: E402

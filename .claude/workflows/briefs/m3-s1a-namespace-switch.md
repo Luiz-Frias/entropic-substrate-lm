@@ -67,7 +67,10 @@ stays byte-identical, and the repair makes a test session more isolated, never l
   lane (FOR-1894); CI, which builds one environment from one tree, is the instrument until
   then. This lane does not widen to close it. Tests this lane writes that spawn a child
   build the child's path explicitly and pass `-S` or an explicit `PYTHONPATH`, as constraint
-  C3 says, so they do not lean on the residual either way.
+  C3 says, so they do not lean on the residual either way. RETRACTED 2026-12-15: "or an
+  explicit `PYTHONPATH`" for a child that depends on a module being ABSENT. That variable
+  alone still loads the checkout's editable entry; such a child needs `-S`. FOR-1898, slice
+  2c, has since closed the residual for export stages.
 - **Measured for constraint C12.** A fresh `uv sync` of a tree with no root `__init__.py`
   (scratch copy, uv 0.13.5, setuptools 83.0.0, Python 3.12.15) installs the project through
   a static path file whose one line is the tree's `src` directory, with no finder module.
@@ -312,7 +315,9 @@ its repairs must land in one cut to keep every commit green, this slice uses the
 protocol for the whole change set: implement everything, prove RED and GREEN and every
 mutation arm locally, STAGE the whole change set, save `git diff --cached --binary` to the
 scratch path the conductor names in the ruling, run `just check` and quote its result, and
-return status DECISION beginning with the literal marker `HUB-HANDOFF`. The conductor lands
+return status DECISION beginning with the literal marker `HUB-HANDOFF`. CORRECTED 2026-12-15:
+run `just check` first, then stage and save the patch, because its lint step runs
+`ruff check . --fix` and can change the files the patch was cut from. The conductor lands
 one commit and resumes. Fixer rounds that touch a hub file repeat the hand-off; fixer rounds
 that touch only tests commit on the lane branch with conventional messages, title 72
 characters or fewer, body wrapped at 72, no attribution lines. Publishing is deferred: the

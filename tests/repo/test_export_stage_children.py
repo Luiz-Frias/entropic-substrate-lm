@@ -522,7 +522,7 @@ def test_nothing_the_mechanism_created_is_left_in_the_temporary_directory(run: R
     assert run.private_tmp_left == []
 
 
-def test_the_running_interpreters_site_and_script_directories_are_unchanged(run: Run) -> None:
+def test_the_running_interpreters_path_files_are_unchanged(run: Run) -> None:
     assert run.host_after == run.host_before
     assert any(name.endswith(".pth") for name in run.host_before), (
         "control: the listing really covers the environment's path files"

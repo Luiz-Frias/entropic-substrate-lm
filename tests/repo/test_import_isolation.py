@@ -2,10 +2,11 @@
 
 ``entropic_substrate`` is a PEP 420 namespace: no ``__init__.py`` at its root, so
 every directory of that name on ``sys.path`` is a portion of ONE package. A
-throwaway export of a commit runs with the interpreter of the checkout it was cut
-from, whose editable install names the checkout's source, so without a bootstrap
-the export's source and the checkout's would merge and the origin check in
-``tests/suite_plugin.py`` would refuse the session (ruling R-ORIGIN, FOR-1897).
+session started on one tree with the interpreter of another checkout finds that
+checkout's source through its editable install, so without a bootstrap the two
+sources would merge and the origin check in ``tests/suite_plugin.py`` would refuse
+the session (ruling R-ORIGIN, FOR-1897). An export stage was the case that showed
+it; since FOR-1898 that stage runs under an interpreter of its own.
 
 These tests pin the decision itself, entry by entry. The real sessions, children
 that run the root conftest, are in ``tests/repo/test_suite_plugin.py``.

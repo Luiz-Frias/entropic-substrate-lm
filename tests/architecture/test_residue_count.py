@@ -1,8 +1,9 @@
-"""The residue holds exactly the stated number of modules, and the number only falls.
+"""The residue holds exactly the stated number of modules.
 
 The residue is everything not yet landed in a member of its own, and its row in the member table
 is deleted when the refactor closes (plan horizon M12). Plan "Tests refactor", tooth 7: a count
-that only falls. Each horizon that moves modules out lowers ``RESIDUE_MODULES`` in the commit that
+that only falls. This test pins the exact figure and cannot see its direction: a commit that adds
+a module and raises the figure with it passes, and a reviewer refuses that raise. Each horizon that moves modules out lowers ``RESIDUE_MODULES`` in the commit that
 moves them, so the figure stays true; a module added to the residue fails this test, and so does
 a module moved out without the figure following it.
 
