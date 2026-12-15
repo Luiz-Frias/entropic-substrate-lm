@@ -37,6 +37,16 @@ REPO_ROOT = repo_paths.REPO_ROOT
 # exists, and legitimately absent from a clone.
 UNTRACKED_ROOT_FILES = {"justfile.local": "personal recipes, gitignored"}
 
+# A member's package directory that holds no Python module on purpose, by directory.
+# The entry goes red when the directory gains a tracked module (the reason is then
+# false and the entry must go) and when the table no longer has the row.
+EMPTY_PACKAGE_DIRS = {
+    "packages/entropic-core/src/entropic_substrate": (
+        "entropic-core holds no module until horizon M4 moves the residue's core whole: a "
+        "regular package's first directory wins whole, so nothing may sit under core/ here"
+    ),
+}
+
 
 def _tracked() -> list[str]:
     listing = subprocess.run(  # nosec B603 B607 -- git from PATH, fixed argv
@@ -99,8 +109,13 @@ def test_some_members_live_tier_is_guarded_and_holds_tests() -> None:
 
 
 def test_the_gate_recipe_the_guard_watches_exists() -> None:
+    """Every watched recipe, not one string: a renamed second recipe would guard nothing."""
     justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
-    assert ship_scope.recipe_text(justfile, ship_scope.GATE_RECIPE) != ""
+    assert len(ship_scope.GATE_RECIPES) == len(set(ship_scope.GATE_RECIPES)) >= 2
+    missing = [
+        name for name in ship_scope.GATE_RECIPES if ship_scope.recipe_text(justfile, name) == ""
+    ]
+    assert missing == []
 
 
 # --- scripts/suite_stages.py -------------------------------------------------
@@ -169,9 +184,17 @@ def test_every_dead_code_root_exists_or_is_allow_listed_with_a_reason() -> None:
         # modules the repository tracks, so a root that went missing still fails.
         assert package.is_dir(), package
         relative = package.relative_to(REPO_ROOT).as_posix()
-        assert any(path.startswith(f"{relative}/") and path.endswith(".py") for path in TRACKED), (
-            package
+        holds_a_module = any(
+            path.startswith(f"{relative}/") and path.endswith(".py") for path in TRACKED
         )
+        if relative in EMPTY_PACKAGE_DIRS:
+            assert not holds_a_module, f"{relative} holds a module: drop its allow-list entry"
+        else:
+            assert holds_a_module, package
+    registered = {
+        path.relative_to(REPO_ROOT).as_posix() for path in dead_code_report.default_packages()
+    }
+    assert set(EMPTY_PACKAGE_DIRS) <= registered, "an allow-list entry for a row that is gone"
 
 
 def test_every_entrypoint_directory_exists_in_some_package() -> None:

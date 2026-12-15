@@ -8,6 +8,9 @@ show the probe going RED when an emitter drops or garbles the event.
 
 from __future__ import annotations
 
+import os
+import subprocess  # nosec B404 -- this interpreter, fixed argv
+import sys
 from pathlib import Path
 
 import logger_smoke as smoke
@@ -148,3 +151,109 @@ def test_retired_paths_still_record_what_they_emit(tmp_path: Path) -> None:
     for entry in smoke.select("retired"):
         result = smoke.probe(entry, tmp_path / f"{entry.name}.jsonl")
         assert result.ok, f"{entry.name}: {result.detail}"
+
+
+# --- the smoke refuses a module loaded from outside the mounted source roots --------
+#
+# Carried finding 2 of slice 1a. Without the mask the image's own regular copy of the
+# namespace root wins whole, and the smoke printed PASS for code the pod would not run.
+# The refusal is in the smoke itself, so removing the mask turns the container run RED.
+# The container runs once, only through the recipe; here a foreign REGULAR package is
+# planted ahead of everything in a child interpreter (never in this session, whose own
+# origin probe would refuse it), which is exactly what the unmasked image does.
+
+FOREIGN_VOCABULARY = """\
+EVENT = "foreign.event"
+
+
+def render(event, /, **fields):
+    return " ".join([event, *(f"{key}={value}" for key, value in fields.items())])
+"""
+
+CHILD = """\
+import sys
+from pathlib import Path
+
+foreign, scripts, widen = sys.argv[1:4]
+sys.path.insert(0, foreign)
+sys.path.append(scripts)
+import logger_smoke as smoke
+
+entry = smoke.SeriesPath(
+    series="x", name="foreign-copy", status="active", vocabulary="foreign_vocabulary", event="EVENT"
+)
+roots = (*smoke.source_roots(), Path(foreign)) if widen == "widen" else None
+raise SystemExit(smoke.run("active", paths=[entry], roots=roots))
+"""
+
+
+def _plant_foreign_copy(tmp_path: Path) -> Path:
+    """A regular ``entropic_substrate`` holding a working copy of the logging substrate."""
+    foreign = tmp_path / "foreign"
+    runtime = foreign / "entropic_substrate" / "kernel" / "runtime"
+    runtime.mkdir(parents=True)
+    for directory in (foreign / "entropic_substrate", runtime.parent, runtime):
+        (directory / "__init__.py").write_text("", encoding="utf-8")
+    source = (
+        repo_paths.REPO_ROOT / "src" / "entropic_substrate" / "kernel" / "runtime" / "logging.py"
+    )
+    (runtime / "logging.py").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    (foreign / "foreign_vocabulary.py").write_text(FOREIGN_VOCABULARY, encoding="utf-8")
+    return foreign
+
+
+def _run_child(foreign: Path, mode: str) -> subprocess.CompletedProcess[str]:
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    return subprocess.run(  # nosec B603 -- this interpreter, fixed argv, no shell
+        [sys.executable, "-c", CHILD, str(foreign), str(repo_paths.REPO_ROOT / "scripts"), mode],
+        cwd=foreign,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def test_a_foreign_copy_that_would_have_passed_is_the_control(tmp_path: Path) -> None:
+    """With the foreign root allowed, the same planted copy PASSES: the refusal is the only gate."""
+    done = _run_child(_plant_foreign_copy(tmp_path), "widen")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "PASS foreign-copy" in done.stdout
+
+
+def test_the_smoke_refuses_a_module_loaded_from_outside_the_mounted_roots(tmp_path: Path) -> None:
+    foreign = _plant_foreign_copy(tmp_path)
+    done = _run_child(foreign, "refuse")
+    assert done.returncode == smoke.EXIT_FAILED, done.stdout + done.stderr
+    assert "PASS" not in done.stdout
+    assert "FAIL foreign-copy" in done.stdout
+    assert "entropic_substrate.kernel.runtime.logging" in done.stdout
+    assert "foreign_vocabulary" in done.stdout
+    assert str(foreign) in done.stdout, "the refusal names where the module was loaded from"
+
+
+def test_the_allowed_roots_come_from_the_scripts_own_location_and_every_member() -> None:
+    roots = smoke.source_roots()
+    assert roots == tuple(
+        Path(smoke.__file__).resolve().parents[1] / member.source_root
+        for member in member_table.MEMBERS
+    )
+    assert len(roots) == len(member_table.MEMBERS) >= 8
+
+
+def test_a_module_inside_a_member_root_is_not_foreign() -> None:
+    inside = smoke.foreign_modules(
+        ["entropic_substrate.kernel.runtime.logging"], roots=smoke.source_roots()
+    )
+    assert inside == []
+
+
+def test_a_module_outside_every_root_is_named_with_its_location(tmp_path: Path) -> None:
+    named = smoke.foreign_modules(["json"], roots=(tmp_path,))
+    assert len(named) == 1
+    assert named[0].startswith("json (") and "json" in named[0]
+
+
+def test_a_module_that_is_not_loaded_is_not_judged() -> None:
+    assert smoke.foreign_modules(["no_such_module_was_loaded"], roots=()) == []

@@ -39,6 +39,7 @@ _FILE_UNDER = {
     "src/entropic_substrate": "src/entropic_substrate/a.py",
     "configs": "configs/a.yaml",
     "scripts": "scripts/a.py",
+    "packages": "packages/a/pyproject.toml",
     "pyproject.toml": "pyproject.toml",
     "uv.lock": "uv.lock",
     ".dvc/config": ".dvc/config",

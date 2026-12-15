@@ -42,6 +42,7 @@ def test_source_tree_proof_rejects_changed_extra_and_missing_files(tmp_path: Pat
                 "src/entropic_substrate/a.py",
                 "configs/a.yaml",
                 "scripts/a.py",
+                "packages/a/pyproject.toml",
                 "pyproject.toml",
                 "uv.lock",
                 ".dvc/config",
@@ -53,7 +54,14 @@ def test_source_tree_proof_rejects_changed_extra_and_missing_files(tmp_path: Pat
     path = tmp_path / "src/entropic_substrate/a.py"
     path.parent.mkdir(parents=True)
     path.write_bytes(b"verified source\n")
-    for other in ("configs/a.yaml", "scripts/a.py", "pyproject.toml", "uv.lock", ".dvc/config"):
+    for other in (
+        "configs/a.yaml",
+        "scripts/a.py",
+        "packages/a/pyproject.toml",
+        "pyproject.toml",
+        "uv.lock",
+        ".dvc/config",
+    ):
         (tmp_path / other).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / other).write_bytes(b"verified source\n")
     verify_source_tree(tmp_path, "a" * 40, Git())

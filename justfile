@@ -119,17 +119,26 @@ lint:
     @echo "→ Linting..."
     uv run ruff check . --fix
 
-# Run basedpyright strict type checking against src/ + scripts/ (mirrors
-# pyproject [tool.basedpyright] include and the prek basedpyright hook).
+# Run basedpyright strict type checking over every source root and scripts/. No
+# paths are given on purpose: pyproject [tool.basedpyright] include is the one
+# list (the member table plus scripts, pinned exact by tests/repo/test_packaging_identity.py),
+# and a path on the command line would override it and quietly narrow the run.
 typecheck:
     @echo "→ Type checking..."
-    uv run basedpyright src scripts
+    uv run basedpyright
 
 # Dependency hygiene + security lint (deptry + bandit, configured in pyproject).
+# The root's deptry run reads the root's declarations over the residue only. Each
+# member is judged from its own directory against its own pyproject.toml, so a
+# third-party import the member did not declare cannot hide behind the root's
+# dependency list. bandit reads every source root; `[tool.bandit] exclude_dirs`
+# keeps each member's tests out of it (MEASURED 2026-12-09: 36 B101 findings
+# without the config, none with it).
 audit:
     @echo "→ Auditing dependencies and security..."
     uv run deptry src notebooks
-    uv run bandit -c pyproject.toml -q -r src
+    uv run bandit -c pyproject.toml -q -r src packages
+    @for member in packages/*/; do echo "→ deptry $member"; (cd "$member" && uv run --no-sync deptry src) || exit 1; done
 
 # p0-contract-pin (D2/DN-P1): the layers contract over the LANDED layers
 # kernel < core < ladder < historical < composition, `__legacy` deliberately
@@ -185,6 +194,8 @@ test-fast:
 # bring up podman compose under ONE fixed project name, so any mode that splits a
 # file across workers (worksteal) can run both at once and collide. worksteal and
 # loadscope measured null for the unit suite anyway (FOR-1618 ledger).
+# `PYTHONPATH=src` is the residue's root only; every member's source root reaches
+# the interpreter through its editable install (`uv sync` installs them with the dev group).
 test-all:
     @echo "→ Running full test suite..."
     PYTHONPATH=src uv run pytest -q --maxfail=1 --disable-warnings -n auto --dist loadfile
@@ -328,8 +339,16 @@ container-test:
 # mask path lists empty, the root has no file origin, its portions are
 # /app/src/entropic_substrate then the empty mask, and the kernel layer loads
 # from /app/src. The mount precedes the image reference, as podman requires.
+# EVERY member's source root is mounted (scripts/member_table.py; the scope test
+# pins one mount per row), but the image's import path is left alone: its
+# PYTHONPATH is /app/src (Containerfile:77), so a member mount is INERT in this
+# container, and that is deliberate (freeze R12, R25: no regime change through a
+# recipe). The first emitter moved into a member at horizon M4 then fails this smoke,
+# which is the truthful signal that the image regime needs the members once the freeze lifts.
+# The smoke also refuses by name a first-party module it loaded from outside these
+# mounts (scripts/logger_smoke.py), so a missing mask turns the run RED.
 logger-smoke-image:
-    podman run --rm --platform linux/amd64 -v "{{ justfile_directory() }}/src:/app/src:ro" -v "{{ justfile_directory() }}/scripts:/app/scripts:ro" --mount type=tmpfs,destination=/usr/local/lib/python3.12/dist-packages/entropic_substrate,ro=true,notmpcopyup "$(uv run python scripts/logger_smoke.py image-ref)" python scripts/logger_smoke.py run --status active
+    podman run --rm --platform linux/amd64 -v "{{ justfile_directory() }}/src:/app/src:ro" -v "{{ justfile_directory() }}/packages/entropic-kernel/src:/app/packages/entropic-kernel/src:ro" -v "{{ justfile_directory() }}/packages/entropic-platform/src:/app/packages/entropic-platform/src:ro" -v "{{ justfile_directory() }}/packages/entropic-core/src:/app/packages/entropic-core/src:ro" -v "{{ justfile_directory() }}/packages/entropic-series-e/src:/app/packages/entropic-series-e/src:ro" -v "{{ justfile_directory() }}/packages/entropic-series-d/src:/app/packages/entropic-series-d/src:ro" -v "{{ justfile_directory() }}/packages/entropic-series-h/src:/app/packages/entropic-series-h/src:ro" -v "{{ justfile_directory() }}/packages/entropic-cli/src:/app/packages/entropic-cli/src:ro" -v "{{ justfile_directory() }}/scripts:/app/scripts:ro" --mount type=tmpfs,destination=/usr/local/lib/python3.12/dist-packages/entropic_substrate,ro=true,notmpcopyup "$(uv run python scripts/logger_smoke.py image-ref)" python scripts/logger_smoke.py run --status active
 
 # ---------------------------------------------------------------------------
 # Publish

@@ -84,7 +84,7 @@ jobs:
       # so it has to run against the SAME torch as the pin above, not uv.lock's
       # newer resolve — verified clean under the 2.13.0 CPU wheel before landing.
       - name: Typecheck (basedpyright, strict)
-        run: uv run --no-sync basedpyright src scripts
+        run: uv run --no-sync basedpyright
 
       # xdist 3.8.0 `-n auto` = psutil.cpu_count(logical=False) when psutil is
       # importable (xdist/plugin.py pytest_xdist_auto_num_workers; psutil is in

@@ -29,12 +29,14 @@ namespace portion is. "Inside the tree" is judged on resolved paths, symlinks
 followed, a relative entry (and the empty string) read against the working
 directory at the moment the bootstrap runs, the way the origin check judges it.
 
-``sys.path`` is edited in place. A refusal raises, which ends the session with a
+``sys.path`` is edited in place, and the import caches are invalidated at the end of the
+prune, so no finder cached before the edit answers for it. A refusal raises, which ends the session with a
 non-zero status; there is no skip and no quiet exit.
 """
 
 from __future__ import annotations
 
+import importlib
 import importlib.machinery
 import os
 import sys
@@ -142,4 +144,9 @@ def prune_foreign_roots(*, tree: Path, owned: Iterable[str]) -> list[str]:
             raise ForeignSourceError(message)
         dropped.append(entry)
     sys.path[:] = kept
+    # The edit changed what the import system may find. A finder cached for an entry
+    # keeps the listing it built (a relative spelling can also be cached for an earlier
+    # working directory; CPython 3.12.15 deletes those entries here), so every cached
+    # finder is asked to forget before anything imports an owned root.
+    importlib.invalidate_caches()
     return dropped

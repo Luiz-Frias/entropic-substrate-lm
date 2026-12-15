@@ -5,7 +5,7 @@ Slim ``ship-it`` does not bring up the live MLflow stack. This guard reads
 the files changed against the base and exits 3, naming them and
 ``just ship-it-full``, when any of them can change how the live stack
 behaves: the compose project, the image definition, the dependency set, the
-MLflow adapter and sinks, the container gate itself (its script and its\n``container-test`` recipe), or the live tests.
+MLflow adapter and sinks, the container gate itself (its script and its\n``container-test`` recipe), the image smoke recipe (``logger-smoke-image``), a\nmember's own project file, or the live tests.
 
     python scripts/ship_scope.py                # base: origin/<the stack's trunk>
     python scripts/ship_scope.py --base main
@@ -30,7 +30,7 @@ import fnmatch
 import subprocess  # nosec B404 -- fixed git argv, no shell
 import sys
 from collections.abc import Callable, Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import member_table
 from member_table import Member
@@ -79,25 +79,45 @@ PACKAGE_PATTERNS: tuple[str, ...] = (
 
 
 def infra_patterns(*, members: Sequence[Member] = member_table.MEMBERS) -> tuple[str, ...]:
-    """Every path pattern that sends a stack through the full gate."""
-    return (
-        *ROOT_PATTERNS,
-        *(
-            f"{package}/{pattern}"
-            for package in member_table.package_dirs(members=members)
-            for pattern in PACKAGE_PATTERNS
-        ),
-        # Every member's live tier: the tests only the full gate runs.
-        *(f"{tier}/*" for tier in member_table.tier_paths("live", members=members)),
+    """Every path pattern that sends a stack through the full gate, each once."""
+    return tuple(
+        dict.fromkeys(
+            (
+                *ROOT_PATTERNS,
+                *(
+                    f"{package}/{pattern}"
+                    for package in member_table.package_dirs(members=members)
+                    for pattern in PACKAGE_PATTERNS
+                ),
+                # Every member's live tier: the tests only the full gate runs.
+                *(f"{tier}/*" for tier in member_table.tier_paths("live", members=members)),
+                # Every member's own project file: its dependency set is what the image and
+                # the live stack resolve against, as the root's is. The residue's row is
+                # ``pyproject.toml``, which ROOT_PATTERNS already holds.
+                *(
+                    PurePosixPath(member.source_root).parent.joinpath("pyproject.toml").as_posix()
+                    for member in members
+                ),
+            )
+        )
     )
 
 
 INFRA_PATTERNS: tuple[str, ...] = infra_patterns()
-# The gate's own entry point. The justfile as a whole is not a live-stack
-# file (most recipes are unrelated), so only a change to THIS recipe counts;
-# `changed_files` reports it under this label.
-GATE_RECIPE = "container-test"
-GATE_RECIPE_LABEL = f"justfile ({GATE_RECIPE} recipe)"
+# The gates' own entry points. The justfile as a whole is not a live-stack
+# file (most recipes are unrelated), so only a change to one of THESE recipes
+# counts; `changed_files` reports each under its own label. `logger-smoke-image`
+# is the one place the series' log emission paths run inside the pinned image,
+# and the one recipe whose mounts and mask decide what that run proves.
+GATE_RECIPES: tuple[str, ...] = ("container-test", "logger-smoke-image")
+
+
+def recipe_label(name: str) -> str:
+    """The name a changed recipe is reported under."""
+    return f"justfile ({name} recipe)"
+
+
+GATE_RECIPE_LABELS: tuple[str, ...] = tuple(recipe_label(name) for name in GATE_RECIPES)
 
 
 def recipe_text(justfile: str, name: str) -> str:
@@ -122,7 +142,7 @@ def requires_full(changed: Sequence[str], *, patterns: Sequence[str] = INFRA_PAT
         {
             path
             for path in changed
-            if path == GATE_RECIPE_LABEL
+            if path in GATE_RECIPE_LABELS
             or any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
         }
     )
@@ -154,7 +174,7 @@ def changed_files(repo: Path, base: str) -> list[str]:
         )
         return done.stdout
 
-    def recipe_at(revision: str) -> str:
+    def justfile_at(revision: str) -> str:
         shown = subprocess.run(  # nosec B603 B607 -- git from PATH by design, fixed argv plus one resolved commit
             ["git", "show", f"{revision}:justfile"],
             cwd=repo,
@@ -162,7 +182,7 @@ def changed_files(repo: Path, base: str) -> list[str]:
             capture_output=True,
             text=True,
         )
-        return recipe_text(shown.stdout, GATE_RECIPE) if shown.returncode == 0 else ""
+        return shown.stdout if shown.returncode == 0 else ""
 
     merge_base = git("merge-base", "HEAD", base).strip()
     # --no-renames: with rename detection a moved file is reported under its
@@ -171,8 +191,13 @@ def changed_files(repo: Path, base: str) -> list[str]:
     # path, and the quoted form matches no pattern.
     listing = git("diff", "--name-only", "--no-renames", "-z", f"{merge_base}..HEAD")
     files = [name for name in listing.split("\0") if name]
-    if "justfile" in files and recipe_at(merge_base) != recipe_at("HEAD"):
-        files.append(GATE_RECIPE_LABEL)
+    if "justfile" in files:
+        before, after = justfile_at(merge_base), justfile_at("HEAD")
+        files += [
+            recipe_label(name)
+            for name in GATE_RECIPES
+            if recipe_text(before, name) != recipe_text(after, name)
+        ]
     return files
 
 

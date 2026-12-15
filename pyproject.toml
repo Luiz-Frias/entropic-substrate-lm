@@ -86,6 +86,16 @@ dev = [
   # outside it until p13 (DN-P1). `just check` runs it as `lint-imports`.
   "import-linter>=1.0",
   "gitlint>=0.19.1",
+  # The workspace members (scripts/member_table.py), installed beside the root so
+  # every gate resolves them. They are dev-side on purpose: the training image
+  # exports the `deploy` group alone, so its dependency layer does not change.
+  "entropic-kernel",
+  "entropic-platform",
+  "entropic-core",
+  "entropic-series-e",
+  "entropic-series-d",
+  "entropic-series-h",
+  "entropic-cli",
 ]
 
 [build-system]
@@ -115,12 +125,47 @@ constraint-dependencies = [
 ]
 
 # ---------------------------------------------------------------------------
+# uv — workspace: one lockfile, one version, one build backend over `packages/*`.
+# Each directory there is one row of scripts/member_table.py; a member's own
+# pyproject.toml declares only what that member imports.
+# ---------------------------------------------------------------------------
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+entropic-kernel = { workspace = true }
+entropic-platform = { workspace = true }
+entropic-core = { workspace = true }
+entropic-series-e = { workspace = true }
+entropic-series-d = { workspace = true }
+entropic-series-h = { workspace = true }
+entropic-cli = { workspace = true }
+
+# ---------------------------------------------------------------------------
 # ruff — linting + formatting (mirrors doc-lora-training convention)
 # ---------------------------------------------------------------------------
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests", "tests/support"]
+src = [
+  "src",
+  "tests",
+  "tests/support",
+  "packages/entropic-kernel/src",
+  "packages/entropic-kernel/tests",
+  "packages/entropic-platform/src",
+  "packages/entropic-platform/tests",
+  "packages/entropic-core/src",
+  "packages/entropic-core/tests",
+  "packages/entropic-series-e/src",
+  "packages/entropic-series-e/tests",
+  "packages/entropic-series-d/src",
+  "packages/entropic-series-d/tests",
+  "packages/entropic-series-h/src",
+  "packages/entropic-series-h/tests",
+  "packages/entropic-cli/src",
+  "packages/entropic-cli/tests",
+]
 extend-exclude = ["references"]
 
 [tool.ruff.lint]
@@ -142,7 +187,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["entropic_substrate"]
+known-first-party = ["entropic_substrate", "entropic_kernel", "entropic_platform"]
 
 [tool.ruff.lint.per-file-ignores]
 # marimo's own on-disk cell format uses a bare trailing expression as "this
@@ -165,7 +210,17 @@ typeCheckingMode = "strict"
 # typestate contract (module-private brand, certificate-by-type transition) is
 # only real if the checker sees it. Mirrors .pre-commit-config.yaml's
 # basedpyright `files: ^(src/entropic_substrate/|scripts/)` and `just typecheck`.
-include = ["src", "scripts"]
+include = [
+  "src",
+  "scripts",
+  "packages/entropic-kernel/src",
+  "packages/entropic-platform/src",
+  "packages/entropic-core/src",
+  "packages/entropic-series-e/src",
+  "packages/entropic-series-d/src",
+  "packages/entropic-series-h/src",
+  "packages/entropic-cli/src",
+]
 exclude = ["**/__pycache__", "tests", "build", "references"]
 reportMissingImports = false
 reportMissingTypeStubs = false
@@ -203,7 +258,16 @@ DEP002 = ["dvc", "psutil"]
 # pytest
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = [
+  "tests",
+  "packages/entropic-kernel/tests",
+  "packages/entropic-platform/tests",
+  "packages/entropic-core/tests",
+  "packages/entropic-series-e/tests",
+  "packages/entropic-series-d/tests",
+  "packages/entropic-series-h/tests",
+  "packages/entropic-cli/tests",
+]
 norecursedirs = ["references", ".git", "__pycache__", "*.egg-info"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

@@ -64,6 +64,60 @@ MEMBERS: tuple[Member, ...] = (
         tests_root="tests",
         kinds=("unit", "repo", "integration", "architecture", "e2e", "fault", "live", "identity"),
     ),
+    # The two liftable roots (R14): each is its own import root, and neither imports
+    # the residue's namespace.
+    Member(
+        name="entropic-kernel",
+        source_root="packages/entropic-kernel/src",
+        import_roots=("entropic_kernel",),
+        tests_root="packages/entropic-kernel/tests",
+        kinds=("unit",),
+    ),
+    Member(
+        name="entropic-platform",
+        source_root="packages/entropic-platform/src",
+        import_roots=("entropic_platform",),
+        tests_root="packages/entropic-platform/tests",
+        kinds=("unit",),
+    ),
+    # Five members hold a portion of the shared PEP 420 namespace ``entropic_substrate``
+    # beside the residue. Each declares the ``unit`` kind only: the ``identity`` kind
+    # stays with the residue (``suite_stages.identity_door_folder`` refuses a second).
+    Member(
+        name="entropic-core",
+        source_root="packages/entropic-core/src",
+        import_roots=("entropic_substrate",),
+        tests_root="packages/entropic-core/tests",
+        kinds=("unit",),
+    ),
+    Member(
+        name="entropic-series-e",
+        source_root="packages/entropic-series-e/src",
+        import_roots=("entropic_substrate",),
+        tests_root="packages/entropic-series-e/tests",
+        kinds=("unit",),
+    ),
+    Member(
+        name="entropic-series-d",
+        source_root="packages/entropic-series-d/src",
+        import_roots=("entropic_substrate",),
+        tests_root="packages/entropic-series-d/tests",
+        kinds=("unit",),
+    ),
+    Member(
+        name="entropic-series-h",
+        source_root="packages/entropic-series-h/src",
+        import_roots=("entropic_substrate",),
+        tests_root="packages/entropic-series-h/tests",
+        kinds=("unit",),
+    ),
+    Member(
+        name="entropic-cli",
+        source_root="packages/entropic-cli/src",
+        import_roots=("entropic_substrate",),
+        tests_root="packages/entropic-cli/tests",
+        kinds=("unit",),
+    ),
 )
 
 

@@ -144,6 +144,76 @@ def test_uv_lock_project_version_is_owned_and_matches_manifest() -> None:
     assert expected in _extra_files()
 
 
+# --- one version for the whole workspace (R24) ----------------------------------------
+#
+# Each member carries a STATIC version equal to the root's. Release-please keeps its one
+# package row ("."): it bumps the root through the python strategy, and every member's
+# own project file and uv.lock row through an extra-file, or the first release PR would
+# leave seven stale versions and a lock `uv lock --check` refuses.
+
+
+def _members() -> list[member_table.Member]:
+    return [member for member in member_table.MEMBERS if member.name != "residue"]
+
+
+def _project_file(member: member_table.Member) -> Path:
+    """The member's own pyproject.toml: the parent of its source root."""
+    return REPO / Path(member.source_root).parent / "pyproject.toml"
+
+
+def _member_project(member: member_table.Member) -> dict[str, Any]:
+    return tomllib.loads(_project_file(member).read_text(encoding="utf-8"))["project"]
+
+
+def test_every_member_has_a_static_version_equal_to_the_roots() -> None:
+    members = _members()
+    assert members, "no member row exists; the pin would judge nothing"
+    root_version = _pyproject()["project"]["version"]
+    wrong: list[str] = []
+    for member in members:
+        project = _member_project(member)
+        assert "dynamic" not in project, f"{member.name} derives its version at build time"
+        assert project["name"] == member.name
+        if project.get("version") != root_version:
+            wrong.append(f"{member.name}: {project.get('version')!r} != {root_version!r}")
+    assert wrong == []
+
+
+def test_every_member_version_and_lock_row_is_owned_by_an_extra_file() -> None:
+    extra = _extra_files()
+    missing: list[str] = []
+    for member in _members():
+        relative = _project_file(member).relative_to(REPO).as_posix()
+        project_file = {"type": "toml", "path": relative, "jsonpath": "$.project.version"}
+        lock_row = {
+            "type": "toml",
+            "path": "uv.lock",
+            "jsonpath": f"$.package[?(@.name.value=='{member.name}')].version",
+        }
+        missing += [
+            f"{member.name}: {entry}" for entry in (project_file, lock_row) if entry not in extra
+        ]
+    assert missing == []
+    assert list(_config()["packages"]) == ["."], "one release lane: members add no package row"
+
+
+def test_every_member_row_in_the_lock_is_at_the_roots_version() -> None:
+    with (REPO / "uv.lock").open("rb") as f:
+        lock = tomllib.load(f)
+    rows = {package["name"]: package.get("version") for package in lock["package"]}
+    root_version = _pyproject()["project"]["version"]
+    first_party = {_pyproject()["project"]["name"], *(member.name for member in _members())}
+    assert sorted(name for name in rows if name in first_party) == sorted(first_party)
+    assert {name: rows[name] for name in first_party} == dict.fromkeys(first_party, root_version)
+
+
+def test_no_member_source_states_a_version() -> None:
+    """The version lives in the project files and the manifest only (R24)."""
+    for member in _members():
+        source = REPO / member.source_root
+        assert _version_assignments(source) == [], member.name
+
+
 def test_bootstrap_sha_is_a_full_sha() -> None:
     sha = _config()["bootstrap-sha"]
     assert re.fullmatch(r"[0-9a-f]{40}", sha), f"bootstrap-sha must be a full 40-hex SHA: {sha!r}"

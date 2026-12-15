@@ -21,6 +21,7 @@ import subprocess  # nosec B404 -- fixed git argv in a temporary repository
 import sys
 from pathlib import Path
 
+import member_table
 import pytest
 import suite_stages as stages
 
@@ -96,10 +97,12 @@ def test_this_trees_table_command_prints_exactly_its_own_stage_table() -> None:
     document = json.loads(done.stdout)
     assert document == stages.table_document()
     assert document["schema"] == stages.TABLE_SCHEMA
-    assert document["source_roots"] == ["src"]
+    roots = tuple(member.source_root for member in member_table.MEMBERS)
+    assert document["source_roots"] == list(roots)
+    assert roots[0] == "src" and len(roots) == len(set(roots)) >= 8
     for name, stage in stages.STAGES.items():
         assert stages.decode_table(done.stdout, name) == stages.ExportTable(
-            stage, ("src",), travelled=True
+            stage, roots, travelled=True
         )
 
 
@@ -165,7 +168,7 @@ def test_a_commit_older_than_the_travelling_table_is_judged_by_this_checkout_and
 
     ((stage, cwd, sources),) = seen
     assert stage == stages.STAGES["post-commit"]
-    assert sources == (cwd / "src",)
+    assert sources == tuple(cwd / member.source_root for member in member_table.MEMBERS)
     assert f"{commit[:12]} predates the travelling stage table" in capsys.readouterr().err
 
 

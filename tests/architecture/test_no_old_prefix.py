@@ -48,7 +48,13 @@ LANDED_LAYER_PREFIXES = (
     "entropic_substrate.composition",
 )
 
-LANDED_TOP_SEGMENTS = frozenset({"kernel", "core", "ladder", "historical", "composition"})
+# ``cli`` and ``series`` are first segments the workspace members add (plan horizon M3):
+# ``entropic_substrate.cli`` and ``entropic_substrate.series.<id>`` are new homes, not
+# retired addresses. They sit here and not in LANDED_LAYER_PREFIXES, which names the
+# five layers of the import contract.
+LANDED_TOP_SEGMENTS = frozenset(
+    {"kernel", "core", "ladder", "historical", "composition", "cli", "series"}
+)
 LANDED_OR_ROOT_SEGMENTS = LANDED_TOP_SEGMENTS | {"__main__"}
 _DUNDER_RE = re.compile(r"^__[a-z]+__$")
 
@@ -308,7 +314,10 @@ def _addr(*segs: str) -> str:
 def test_is_old_seg_accepts_landed_and_root_rejects_everything_else() -> None:
     for seg in ("kernel", "core", "ladder", "historical", "composition", "__main__"):
         assert is_old_seg(seg) is False
-    for seg in ("analysis", "evidence", "sentence_prediction", "cli", "telemetry", "sinks"):
+    # New homes the workspace members add (plan horizon M3): not retired addresses.
+    for seg in ("cli", "series"):
+        assert is_old_seg(seg) is False
+    for seg in ("analysis", "evidence", "sentence_prediction", "telemetry", "sinks"):
         assert is_old_seg(seg) is True
 
 
@@ -398,7 +407,7 @@ def test_injected_old_import_in_an_unexcluded_subject_is_detected_RED() -> None:
 def test_entrypoints_env_line_based_arm_sees_key_value_lines() -> None:
     """The unanchored pattern sees KEY=value lines in scripts/entrypoints.env
     directly (no assignment-expression AST here -- it is not Python)."""
-    sample = _addr("cli")
+    sample = _addr("sinks")
     hits = scan_nonpython_source("scripts/entrypoints.env", f"ENTRYPOINT_CLI={sample}\n")
     assert hits == [(1, sample)]
 

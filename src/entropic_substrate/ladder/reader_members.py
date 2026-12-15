@@ -170,12 +170,12 @@ MANIFEST = LayerManifest(
         ExclusionRow(
             "run/worker/hardware.py",
             "host-side value off the read path",
-            "accelerator inventory and the image source-tree check are facts of the executing host. Judgment row: file reviewed 2026-12-02 under ruling D32",
+            "accelerator inventory and the image source-tree check are facts of the executing host. Judgment row: file reviewed 2026-12-02 under ruling D32; re-reviewed 2026-12-09 under D32 after one added attested prefix, `packages` (plan row D38): still a host-side check that writes and admits no artifact",
             names=(
                 "measure_hardware",
                 "verify_source_tree",
             ),
-            reviewed_digest="6787f1cc1189474c806c15f05626f3d72ebea8ca052ad4dc731f381f78566d51",  # pragma: allowlist secret
+            reviewed_digest="ac3e04ea84853af747b4e3f5895764ab8fa6059842a485e416024f8f37a94f28",  # pragma: allowlist secret
         ),
         ExclusionRow(
             "run/worker_log_events.py",

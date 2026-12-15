@@ -58,7 +58,8 @@ a different (not strictly weaker) shape:
   structurally. Empirically verified against a scratch fixture before
   writing this module (not merely asserted): both the private-import and the
   structural-literal-as-return-type cases produced real diagnostics. Basis
-  for this guarantee: ``basedpyright src scripts`` runs as a blocking gate in
+  for this guarantee: strict ``basedpyright`` over the paths ``[tool.basedpyright]
+  include`` names (``scripts`` among them) runs as a blocking gate in
   both ``just check`` and CI, so an in-tree forgery attempt fails the same
   gate any other strict-mode violation would. NOTE the trade this makes
   (round-2 review, see below): ``_brand`` is deliberately *not* a constructor

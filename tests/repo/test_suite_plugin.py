@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import member_table
 import pytest
 
 import repo_paths
@@ -160,7 +161,10 @@ def test_the_owned_names_are_the_import_roots_and_the_bare_helper_modules() -> N
     } <= owned
     assert "torch" not in owned
     assert "pytest" not in owned
-    assert suite_plugin.owned_names(REPO_ROOT / "no-such-tree") == {"entropic_substrate"}
+    # Every member's import roots, whatever the tree: the two liftable roots beside the namespace.
+    roots = {name for member in member_table.MEMBERS for name in member.import_roots}
+    assert {"entropic_substrate", "entropic_kernel", "entropic_platform"} <= roots
+    assert suite_plugin.owned_names(REPO_ROOT / "no-such-tree") == roots
 
 
 def test_this_session_loaded_nothing_it_owns_from_outside_the_tree(

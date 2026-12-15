@@ -37,6 +37,8 @@
 [importlinter]
 root_packages =
     entropic_substrate
+    entropic_kernel
+    entropic_platform
 include_external_packages = True
 
 [importlinter:contract:landed-layers]

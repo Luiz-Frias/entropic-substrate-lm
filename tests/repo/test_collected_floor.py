@@ -58,6 +58,16 @@ FLOOR_TIERS: Mapping[str, int] = {
     "tests/fault": 80,
     "tests/live": 28,
     "tests/identity": 13,
+    # The seven workspace members (2026-12-09, horizon M3 slice 1b): each holds the unit kind
+    # only, three tests, MEASURED by `--collect-only` over the member's folder at the
+    # commit that added them.
+    "packages/entropic-kernel/tests/unit": 3,
+    "packages/entropic-platform/tests/unit": 3,
+    "packages/entropic-core/tests/unit": 3,
+    "packages/entropic-series-e/tests/unit": 3,
+    "packages/entropic-series-d/tests/unit": 3,
+    "packages/entropic-series-h/tests/unit": 3,
+    "packages/entropic-cli/tests/unit": 3,
 }
 # Tests each stage selects, with the stage's own marker filter applied.
 FLOOR_STAGES: Mapping[str, int] = {
@@ -227,7 +237,7 @@ def test_every_declared_tier_is_run_in_full_by_some_stage_or_is_the_full_gate_ti
 def test_a_moved_test_file_is_an_orphan_wherever_it_lands() -> None:
     tracked = [
         "tests/unit/kernel/test_codec.py",
-        "packages/entropic-kernel/tests/unit/test_codec.py",  # a member no row declares
+        "packages/entropic-nonmember/tests/unit/test_codec.py",  # a member no row declares
         "tests/test_stray.py",  # directly under a tests root
         "tests/units/test_typo.py",
         "scripts/roundtrip_test.py",  # the other spelling pytest collects
@@ -235,7 +245,7 @@ def test_a_moved_test_file_is_an_orphan_wherever_it_lands() -> None:
         "tests/unit/kernel/conftest.py",
     ]
     assert orphans(tracked, TIERS) == [
-        "packages/entropic-kernel/tests/unit/test_codec.py",
+        "packages/entropic-nonmember/tests/unit/test_codec.py",
         "scripts/roundtrip_test.py",
         "tests/test_stray.py",
         "tests/units/test_typo.py",

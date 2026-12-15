@@ -28,6 +28,76 @@
           "type": "toml",
           "path": "uv.lock",
           "jsonpath": "$.package[?(@.name.value=='entropic-substrate-lm')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-kernel/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-kernel')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-platform/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-platform')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-core/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-core')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-series-e/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-series-e')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-series-d/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-series-d')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-series-h/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-series-h')].version"
+        },
+        {
+          "type": "toml",
+          "path": "packages/entropic-cli/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='entropic-cli')].version"
         }
       ]
     }

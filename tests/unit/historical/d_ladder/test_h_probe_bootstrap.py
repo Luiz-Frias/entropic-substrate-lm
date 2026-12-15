@@ -57,6 +57,7 @@ def bundle(
         "src/entropic_substrate/example.py": "VALUE = 1\n",
         "configs/example.yaml": "key: value\n",
         "scripts/example.py": "print('never execute during extraction')\n",
+        "packages/example/pyproject.toml": "[project]\nname='example'\n",
         "private-not-runtime.txt": "must not be exported\n",
     }.items():
         if missing_worker and name.endswith("pod_worker.py"):
@@ -96,7 +97,7 @@ def test_real_bundle_exports_only_runtime_files_and_commits_readiness_last(tmp_p
     result = run(root, artifact)
     assert result["schema"] == "h-bootstrap-source-v1"
     assert result["code_commit"] == artifact[1]
-    assert result["file_count"] == 7
+    assert result["file_count"] == 8
     assert result["scientific_authority"] == "none"
     assert json.loads((root / "source-ready.json").read_bytes()) == result
     source = root / "source"
@@ -187,7 +188,7 @@ def test_standalone_command_needs_no_installed_project(tmp_path: Path) -> None:
         timeout=15,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["file_count"] == 7
+    assert json.loads(result.stdout)["file_count"] == 8
 
 
 @pytest.mark.parametrize("mode", ["timeout", "overflow"])
@@ -414,6 +415,7 @@ def test_the_attested_values_are_the_ones_the_pod_was_built_against() -> None:
         "src/entropic_substrate",
         "configs",
         "scripts",
+        "packages",
         "pyproject.toml",
         "uv.lock",
         ".dvc/config",
@@ -446,9 +448,9 @@ def test_the_bootstrap_imports_only_the_standard_library() -> None:
 
 @pytest.mark.parametrize("prefix", bootstrap.PREFIXES)
 def test_a_prefix_with_no_blob_is_refused_by_name(tmp_path: Path, prefix: str) -> None:
-    """Covers a prefix no required file sits under (configs, scripts) and prefixes a required
-    file sits under (src, pyproject.toml, uv.lock, .dvc/config): the named refusal must come
-    before the combined required-files refusal."""
+    """Covers a prefix no required file sits under (configs, scripts, packages) and prefixes a
+    required file sits under (src, pyproject.toml, uv.lock, .dvc/config): the named refusal
+    must come before the combined required-files refusal."""
     artifact = bundle(tmp_path, empty_prefixes=(prefix,))
     root = tmp_path / "bootstrap"
     root.mkdir()

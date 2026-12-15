@@ -304,3 +304,97 @@ def test_holds_owned_root_names_what_it_found(tmp_path: Path) -> None:
     (entry / "other").mkdir()
     assert import_isolation.holds_owned_root(str(entry), ("ownedroot", "absent")) == ["ownedroot"]
     assert import_isolation.holds_owned_root(str(tmp_path / "nowhere"), OWNED) == []
+
+
+# --- the import caches follow the edit (carried finding 4 of slice 1a) ------------------
+#
+# MEASURED 2026-12-08 by the local CodeRabbit pass on CPython 3.12.15: a relative entry the
+# prune keeps can hold a finder in ``sys.path_importer_cache`` built for an earlier working
+# directory. ``importlib.invalidate_caches()`` is what drops it (it asks every cached
+# finder to forget and deletes the entries keyed by a relative spelling), so the prune
+# ends with it.
+
+
+class _CountingFinder:
+    def __init__(self) -> None:
+        self.invalidated = 0
+
+    def invalidate_caches(self) -> None:
+        self.invalidated += 1
+
+
+def test_the_prune_drops_a_finder_primed_for_a_relative_entry(
+    path_list: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    primed = _CountingFinder()
+    monkeypatch.setattr(sys, "path_importer_cache", {"relative_entry": primed})
+    path_list[:] = ["relative_entry"]
+    assert import_isolation.prune_foreign_roots(tree=tmp_path, owned=OWNED) == []
+    assert "relative_entry" not in sys.path_importer_cache, "a stale finder survived the prune"
+
+
+def test_the_prune_asks_every_cached_finder_to_forget(
+    path_list: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    finder = _CountingFinder()
+    monkeypatch.setattr(sys, "path_importer_cache", {str(kept): finder})
+    path_list[:] = [str(kept)]
+    import_isolation.prune_foreign_roots(tree=tmp_path, owned=OWNED)
+    assert finder.invalidated >= 1
+
+
+def test_the_prune_invalidates_even_when_it_dropped_nothing_and_kept_everything(
+    path_list: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control for the two pins above: they hold on the no-op path, not only after a drop."""
+    finder = _CountingFinder()
+    monkeypatch.setattr(sys, "path_importer_cache", {str(tmp_path): finder})
+    path_list[:] = []
+    import_isolation.prune_foreign_roots(tree=tmp_path, owned=OWNED)
+    assert finder.invalidated >= 1
+
+
+# --- the root conftest derives the owned roots from the member table (carried finding 3) ---
+
+
+def _prune_call(path: Path) -> ast.Call:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "prune_foreign_roots"
+    ]
+    assert len(calls) == 1, "the conftest must call the prune exactly once"
+    return calls[0]
+
+
+def test_the_conftest_derives_the_owned_roots_from_the_member_table() -> None:
+    """A literal list would keep today's one root and miss the next member's, with nothing red."""
+    call = _prune_call(repo_paths.TESTS_ROOT / "conftest.py")
+    owned = next(keyword.value for keyword in call.keywords if keyword.arg == "owned")
+    attributes = {
+        (node.value.id, node.attr)
+        for node in ast.walk(owned)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+    }
+    assert ("member_table", "MEMBERS") in attributes
+    assert ("member", "import_roots") in attributes
+    assert not [node for node in ast.walk(owned) if isinstance(node, ast.Constant)], (
+        "an owned root spelled as a literal"
+    )
+
+
+def test_the_derivation_pin_sees_a_literal(tmp_path: Path) -> None:
+    """The control: the pin above is not satisfied by any call to the prune."""
+    conftest = tmp_path / "conftest.py"
+    conftest.write_text(
+        "import import_isolation\n"
+        "import_isolation.prune_foreign_roots(tree=ROOT, owned=['entropic_substrate'])\n",
+        encoding="utf-8",
+    )
+    owned = next(kw.value for kw in _prune_call(conftest).keywords if kw.arg == "owned")
+    assert [node for node in ast.walk(owned) if isinstance(node, ast.Constant)]

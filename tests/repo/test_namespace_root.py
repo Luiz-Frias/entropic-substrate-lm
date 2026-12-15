@@ -16,6 +16,7 @@ the checkout a throwaway export was cut from, therefore never adds a portion.
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess  # nosec B404 -- this interpreter, fixed argv
 import sys
@@ -230,3 +231,91 @@ def test_the_lint_imports_echo_prints_every_portion_and_names_no_root_file() -> 
     recipe = ship_scope.recipe_text(justfile, "lint-imports")
     assert "*entropic_substrate.__path__" in recipe
     assert "__file__" not in recipe
+
+
+# --- the resolver's static import (carried finding 3 of slice 1a) ------------------------
+
+
+def test_the_resolver_binds_its_anchor_by_a_static_import_and_never_by_the_module_table() -> None:
+    """``from entropic_substrate import kernel`` is grimp-visible; ``sys.modules`` is not.
+
+    The import-contract tools read import statements. An anchor taken from the module
+    table would work at run time and be invisible to every contract, so the edge from the
+    runtime layer to the kernel layer would exist on no graph.
+    """
+    paths_file = REPO_ROOT / "src" / ROOT_NAME / "kernel" / "runtime" / "paths.py"
+    tree = ast.parse(paths_file.read_text(encoding="utf-8"))
+    static = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom)
+        and node.module == ROOT_NAME
+        and node.level == 0
+        and [alias.name for alias in node.names] == ["kernel"]
+    ]
+    assert len(static) == 1
+    names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    attributes = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    assert "sys" not in names, "the module imports sys: a module-table lookup is possible"
+    assert "modules" not in attributes
+    assert "import_module" not in names | attributes
+
+
+# --- the namespace directories the members share, derived (plan row D36) -----------------
+
+
+def shared_directories(source_roots: list[Path]) -> dict[str, list[Path]]:
+    """Each directory (relative to its source root) that two or more roots contribute to.
+
+    Read from the filesystem, so a planted file counts even before git knows it. A
+    ``__pycache__`` is not a package directory.
+    """
+    contributors: dict[str, list[Path]] = {}
+    for source in source_roots:
+        if not source.is_dir():
+            continue
+        for directory in sorted(path for path in source.rglob("*") if path.is_dir()):
+            relative = directory.relative_to(source)
+            if "__pycache__" in relative.parts or any(
+                part.endswith(".egg-info") for part in relative.parts
+            ):
+                continue
+            contributors.setdefault(relative.as_posix(), []).append(directory)
+    return {name: dirs for name, dirs in sorted(contributors.items()) if len(dirs) >= 2}
+
+
+def test_no_directory_two_members_share_holds_an_init_file() -> None:
+    """Computed from the table and the disk, not spelled: a regular package in ONE member hides
+    every other member's directory of that name whole, and a scan of the root level alone would
+    never see it at ``series/``."""
+    sources = [REPO_ROOT / member.source_root for member in member_table.MEMBERS]
+    shared = shared_directories(sources)
+    assert ROOT_NAME in shared
+    assert len(shared[ROOT_NAME]) == len(
+        [m for m in member_table.MEMBERS if ROOT_NAME in m.import_roots]
+    )
+    assert f"{ROOT_NAME}/series" in shared, "the series members contribute one directory each"
+    planted = [
+        directory / "__init__.py"
+        for directories in shared.values()
+        for directory in directories
+        if (directory / "__init__.py").exists()
+    ]
+    assert planted == [], "a regular package where members share a directory hides the others"
+
+
+def test_the_shared_directory_scan_sees_a_regular_package_at_any_depth(tmp_path: Path) -> None:
+    """The control: the pin above is not satisfied by looking at the root level only."""
+    for member in ("one", "two"):
+        (tmp_path / member / ROOT_NAME / "series" / member).mkdir(parents=True)
+    roots = [tmp_path / "one", tmp_path / "two"]
+    shared = shared_directories(roots)
+    assert sorted(shared) == [ROOT_NAME, f"{ROOT_NAME}/series"]
+    (tmp_path / "one" / ROOT_NAME / "series" / "__init__.py").write_text("", encoding="utf-8")
+    held = [
+        directory / "__init__.py"
+        for directories in shared.values()
+        for directory in directories
+        if (directory / "__init__.py").exists()
+    ]
+    assert held == [tmp_path / "one" / ROOT_NAME / "series" / "__init__.py"]
