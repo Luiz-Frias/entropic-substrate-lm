@@ -586,7 +586,10 @@ def _clean_env() -> dict[str, str]:
 
 
 def outcome(returncode: int) -> bool | None:
-    """True passed, False failed, None not judged (the suite lock was held)."""
+    """True passed, False failed, None not judged (here: the suite lock was held).
+
+    ``export_run`` gives None for one more cause, a stage interpreter that could not be built.
+    """
     if returncode == EX_TEMPFAIL:
         return None
     return returncode == 0
@@ -831,7 +834,8 @@ def link_dvc_data(repo: Path, export: Path) -> list[str]:
 # No start-up code is part of the mechanism: no ``sitecustomize``, no path-file import line, no
 # hook carried on ``PYTHONPATH`` (``site`` prints and swallows an exception from any of them and
 # carries on, which would turn a broken isolation into a passing stage). The interpreter is
-# asked once, after the build, for its ``sys.path``, and the answer is judged HERE: it must be the
+# asked twice: once for its site directories, before anything is linked into them, and once after
+# the build for its ``sys.path``. That second answer is judged HERE: it must be the
 # interpreter of that environment on the same base and version, every existing source root must
 # be on the path, and no other entry may hold an owned import root.
 #
@@ -856,7 +860,10 @@ def link_dvc_data(repo: Path, export: Path) -> list[str]:
 # * a child started from the base interpreter by another route (``sys._base_executable``).
 #
 # ONE SHIFT, named: ``sys.prefix`` and the site directory a test reads in an export stage are this
-# environment's, not the checkout's (tests/repo/test_image_install_resolution.py reads them). The
+# environment's, not the checkout's. Three tests read them: test_image_install_resolution.py,
+# test_member_projects.py, whose search for editable finder files finds none by construction in an
+# export stage and keeps its reach in the live stage and in CI, and test_suite_plugin.py, whose
+# control relies on an editable entry an export stage does not have (all under tests/repo). The
 # live stage, ``run_stage(cwd=repo)``, is NOT on the mechanism: its second tree does not exist
 # when its premise holds, namely that the environment's editable entries name the checkout the
 # stage runs in. tests/repo/test_export_stage_children.py shows the two paths apart.
@@ -1171,7 +1178,8 @@ def run_in_export(
     tree = _git(repo, "rev-parse", f"{commit}^{{tree}}")
     passed, summary = export_run(repo, stage_name, commit, run=run)
     record = Record(tree, stage_name, bool(passed), summary)
-    # A lock refusal is not a result: leave the record ABSENT so the next
+    # A stage that was not judged (the lock was held, or its interpreter could not
+    # be built) is not a result: leave the record ABSENT so the next
     # post-commit or pre-push runs the stage, instead of a failed record that
     # would refuse this tree forever (records are keyed by tree, so even a
     # reword keeps it).

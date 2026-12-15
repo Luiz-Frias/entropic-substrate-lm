@@ -17,9 +17,11 @@ in each of them.
 
 The unit is the line as ``wc -l`` counts it (a newline, plus one for an unterminated last line).
 MEASURED 2026-12-10 at 2257ac15: the longest file under any member's source root is
-``ladder/run/object_worker.py`` at 1280 lines (`wc -l` and this unit agree). ``scripts`` (longest
-1060) and ``tools`` (longest 510) fit under that figure and are outside this walk: the plan places
-the ceiling on member source, and tests do not carry one.
+``ladder/run/object_worker.py`` at 1280 lines (`wc -l` and this unit agree). ``scripts`` and
+``tools`` are outside this walk: the plan places the ceiling on member source, and tests do not
+carry one. RETRACTED 2026-12-15: "``scripts`` (longest 1060) and ``tools`` (longest 510) fit under
+that figure". ``scripts/suite_stages.py`` is longer than the ceiling since FOR-1898, and nothing
+here sees it (FOR-1921).
 
 ``entropic-core`` holds no Python file yet (``tests/architecture/test_member_gates.py`` states the
 same zero), so a scan that read only members holding files would pass with core unread; the count
