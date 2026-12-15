@@ -232,6 +232,22 @@ def test_the_type_checker_sees_every_members_source_root() -> None:
     assert unseen == [], "a member's source root the strict type checker never reads"
 
 
+def test_the_type_checker_resolves_every_members_source_root_without_an_environment() -> None:
+    """``include`` says what is read; ``extraPaths`` says where a first-party import resolves.
+
+    MEASURED 2026-12-08 (integration check of the workspace-members slice): with no
+    environment beside it the checker reported 0 errors on a planted cross-member type error,
+    and 2 errors in the checkout, where it found the member roots through the environment's
+    editable path files. ``reportMissingImports`` is off, so an unresolved member import is
+    silent. The search paths therefore name every member's source root themselves.
+    """
+    extra = _table(_pyproject(), "tool", "basedpyright").get("extraPaths")
+    assert isinstance(extra, list), "[tool.basedpyright] extraPaths is missing"
+    assert sorted(extra) == sorted(member.source_root for member in member_table.MEMBERS), (
+        "the type checker's import search paths are not the member table's source roots"
+    )
+
+
 def test_the_type_check_hook_fires_on_every_members_package() -> None:
     config = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [

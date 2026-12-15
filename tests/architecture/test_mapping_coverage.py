@@ -15,8 +15,12 @@ segment is not a landed layer root would be a violation it would correctly find.
 from __future__ import annotations
 
 import json
-import sys
+from pathlib import Path
 
+import member_table
+import pytest
+
+import graph_modules
 import repo_paths
 
 # ---------------------------------------------------------------------------
@@ -28,6 +32,12 @@ import repo_paths
 # one `entropic_substrate.__legacy.` prefix resolves to (1) or is a mapping entry.
 # Never a hand-written ignore list, so a sixth unmapped top-level package outside
 # layers still goes RED while the five ruled layer markers do not.
+# CONDUCTOR RULING 2026-12-09 (horizon M3, slice 2a; a conductor ruling, never an operator ruling):
+# (3) a module held by a member other than the residue is outside the mapping's domain. The
+# mapping records the residue's retired addresses and nothing a member has landed since, so only
+# the modules the residue holds are judged. A new top-level name under a member is governed by the
+# member table and the old-prefix scan (tests/architecture/test_no_old_prefix.py), not by this
+# file; the residue's own top-level packages are still judged, so a sixth one goes RED.
 # ---------------------------------------------------------------------------
 
 _REPO_ROOT = repo_paths.REPO_ROOT
@@ -39,14 +49,15 @@ def _address(*segments: str) -> str:
     return ".".join((_ROOT_PACKAGE, *segments))
 
 
-def _graph_module_names() -> set[str]:
-    tools_dir = _REPO_ROOT / "tools"
-    if str(tools_dir) not in sys.path:
-        sys.path.insert(0, str(tools_dir))
-    from import_graph import build_graph  # local import: tools/ is not a package
-
-    mods, _edges = build_graph(_REPO_ROOT / "src" / _ROOT_PACKAGE, _ROOT_PACKAGE)
-    return set(mods.keys())
+def _graph_module_names(root: Path = _REPO_ROOT) -> set[str]:
+    """The residue's modules: every portion of the root package is read, and a module that a
+    non-residue member holds is outside the mapping, which records the residue's retired
+    addresses and nothing a member has landed since. Ownership comes from the member table."""
+    held = graph_modules.module_names(_ROOT_PACKAGE, root=root)
+    residue = root.resolve()
+    return {
+        name for name, file in held.items() if repo_paths.member_root(file, root=root) == residue
+    }
 
 
 def _mapping() -> dict:
@@ -71,6 +82,31 @@ def _canonicalize_node(node: str) -> str:
     return node
 
 
+def _uncovered(graph_nodes: set[str], mapping: dict) -> set[str]:
+    """The nodes the mapping does not cover.
+
+    A node is covered if it is in the mapping, or is a layer marker or a subpackage of one, or is
+    the bare quarantine root, or, after stripping one ``__legacy.`` prefix, meets the first two.
+    """
+    mapping_entries = set(mapping["modules"].keys())
+    layers = set(mapping["layers"])
+    uncovered = set()
+    for node in graph_nodes:
+        if node in mapping_entries:
+            continue
+        if _is_layer_or_subpackage(node, layers):
+            continue
+        if node == _address("__legacy"):
+            continue
+        canonical = _canonicalize_node(node)
+        if canonical != node and (
+            canonical in mapping_entries or _is_layer_or_subpackage(canonical, layers)
+        ):
+            continue
+        uncovered.add(node)
+    return uncovered
+
+
 class TestMappingCoversEveryGraphNodeAtThisEpoch:
     def test_mapping_is_committed_with_zero_edits_to_it(self) -> None:
         mapping = _mapping()
@@ -78,34 +114,7 @@ class TestMappingCoversEveryGraphNodeAtThisEpoch:
         assert mapping["layers"] == ["kernel", "core", "ladder", "historical", "composition"]
 
     def test_graph_nodes_are_a_subset_of_mapping_entries_modulo_layer_markers(self) -> None:
-        mapping = _mapping()
-        mapping_entries = set(mapping["modules"].keys())
-        layers = set(mapping["layers"])
-        graph_nodes = _graph_module_names()
-
-        # A node is covered if:
-        # 1. It is in the mapping, OR
-        # 2. It is a layer marker or subpackage of one, OR
-        # 3. It is the bare quarantine root (entropic_substrate.__legacy), OR
-        # 4. After stripping one __legacy. prefix, it meets condition 1 or 2
-        uncovered = set()
-        for node in graph_nodes:
-            # Check condition 1: in mapping
-            if node in mapping_entries:
-                continue
-            # Check condition 2: is a layer or subpackage
-            if _is_layer_or_subpackage(node, layers):
-                continue
-            # Check condition 3: bare quarantine root is always covered
-            if node == _address("__legacy"):
-                continue
-            # Check condition 4: strip __legacy. and recheck
-            canonical = _canonicalize_node(node)
-            if canonical != node:
-                if canonical in mapping_entries or _is_layer_or_subpackage(canonical, layers):
-                    continue
-            uncovered.add(node)
-
+        uncovered = _uncovered(_graph_module_names(), _mapping())
         assert not uncovered, f"graph nodes not covered by tools/mapping.json: {sorted(uncovered)}"
 
     def test_exclusion_set_is_derived_from_the_layers_key_not_hand_written(self) -> None:
@@ -136,3 +145,50 @@ class TestMappingCoversEveryGraphNodeAtThisEpoch:
         assert _canonicalize_node(_address("__legacy", "__legacy", "x")) == _address(
             "__legacy", "x"
         )
+
+
+def _portions() -> tuple[str, str]:
+    """The residue's portion of the root package and one non-residue member's, from the table."""
+    held = member_table.package_candidates(_ROOT_PACKAGE)
+    residue = [c for c in held if member_table.owner_of(c).name == "residue"]
+    others = [c for c in held if member_table.owner_of(c).name != "residue"]
+    assert residue
+    assert others
+    return residue[0], others[0]
+
+
+def _scratch(tmp_path: Path, *files: str) -> Path:
+    (tmp_path / "tools").symlink_to(repo_paths.REPO_ROOT / "tools")
+    for relative in files:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("X = 1\n", encoding="utf-8")
+    return tmp_path
+
+
+class TestTheGuardJudgesTheResidueAndOnlyTheResidue:
+    """The domain is the residue's modules; a member's modules are another guard's."""
+
+    def test_a_top_level_package_the_residue_gains_outside_the_layers_is_uncovered(
+        self, tmp_path: Path
+    ) -> None:
+        residue, _member = _portions()
+        stray = "stray_unmapped_sixth_package"
+        root = _scratch(tmp_path, f"{residue}/kernel/a.py", f"{residue}/{stray}/b.py")
+        uncovered = _uncovered(_graph_module_names(root), _mapping())
+        assert uncovered == {_address(stray, "b")}
+
+    @pytest.mark.parametrize("held", ["series/e/__init__.py", "stray_unmapped_member_package/b.py"])
+    def test_a_module_a_non_residue_member_holds_is_outside_the_domain(
+        self, tmp_path: Path, held: str
+    ) -> None:
+        residue, member = _portions()
+        root = _scratch(tmp_path, f"{residue}/kernel/a.py", f"{member}/{held}")
+        names = _graph_module_names(root)
+        assert names == {_address("kernel", "a")}
+        assert not _uncovered(names, _mapping())
+
+    def test_the_live_residue_has_modules_and_none_of_a_member(self) -> None:
+        names = _graph_module_names()
+        assert any(name.startswith(_address("kernel")) for name in names)
+        assert not {name for name in names if name.startswith(_address("series"))}

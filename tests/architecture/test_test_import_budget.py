@@ -20,6 +20,7 @@ between test modules and bare ``import test_x``.
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -52,12 +53,18 @@ def _imported_modules(node: ast.AST) -> list[tuple[int, str]]:
     return []
 
 
-def scan(tests_root: Path) -> Scan:
-    """Every test-to-test import under ``tests_root``, by spelling."""
-    test_modules = {path.stem for path in tests_root.rglob("test_*.py")}
+def scan(tests_roots: Path | Sequence[Path], *, base: Path | None = None) -> Scan:
+    """Every test-to-test import under the tests roots, by spelling.
+
+    One root or every member's. Sites are labelled relative to ``base``, or to the one root
+    when no base is given.
+    """
+    roots = (tests_roots,) if isinstance(tests_roots, Path) else tuple(tests_roots)
+    anchor = base if base is not None else roots[0]
+    test_modules = {path.stem for root in roots for path in root.rglob("test_*.py")}
     result = Scan()
-    for path in sorted(tests_root.rglob("*.py")):
-        where = path.relative_to(tests_root).as_posix()
+    for path in repo_paths.python_files(roots):
+        where = path.relative_to(anchor).as_posix()
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             for level, module in _imported_modules(node):
                 leaf = module.rsplit(".", 1)[-1]
@@ -119,18 +126,18 @@ def test_scan_ignores_a_module_importing_itself_and_lazy_imports_still_count(
 
 
 def test_banned_spellings_stay_at_zero() -> None:
-    found = scan(repo_paths.TESTS_ROOT)
+    found = scan(repo_paths.tests_roots(), base=repo_paths.REPO_ROOT)
     assert found.relative == []
     assert found.bare == []
 
 
 def test_support_modules_importing_tests_equals_the_budget() -> None:
-    found = scan(repo_paths.TESTS_ROOT)
+    found = scan(repo_paths.tests_roots(), base=repo_paths.REPO_ROOT)
     assert len(found.support_importing_tests) == SUPPORT_SITE_BUDGET, found.support_importing_tests
 
 
 def test_edge_count_equals_the_budget() -> None:
-    found = scan(repo_paths.TESTS_ROOT)
+    found = scan(repo_paths.tests_roots(), base=repo_paths.REPO_ROOT)
     assert len(found.edges) == EDGE_BUDGET, (
         f"{len(found.edges)} test-to-test import edges, budget {EDGE_BUDGET}. More: move the shared "
         "material to tests/support instead. Fewer: lower EDGE_BUDGET in the same change."
@@ -138,7 +145,7 @@ def test_edge_count_equals_the_budget() -> None:
 
 
 def test_provider_count_equals_the_budget() -> None:
-    found = scan(repo_paths.TESTS_ROOT)
+    found = scan(repo_paths.tests_roots(), base=repo_paths.REPO_ROOT)
     assert len(found.providers) == PROVIDER_BUDGET, (
         f"{len(found.providers)} test modules are imported by other tests, budget {PROVIDER_BUDGET}."
     )

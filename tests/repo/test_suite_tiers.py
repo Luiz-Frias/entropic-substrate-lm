@@ -69,8 +69,10 @@ def _module_marks(tree: ast.Module) -> set[str]:
 def _files_using_slow() -> list[Path]:
     return sorted(
         p
-        for p in TESTS.rglob("test_*.py")
-        if p.name != Path(__file__).name and f"pytest.mark.{SLOW}" in p.read_text()
+        for p in repo_paths.python_files(repo_paths.tests_roots())
+        if p.name.startswith("test_")
+        and p.resolve() != Path(__file__).resolve()
+        and f"pytest.mark.{SLOW}" in p.read_text()
     )
 
 

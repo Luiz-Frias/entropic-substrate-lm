@@ -194,9 +194,7 @@ def _plant_foreign_copy(tmp_path: Path) -> Path:
     runtime.mkdir(parents=True)
     for directory in (foreign / "entropic_substrate", runtime.parent, runtime):
         (directory / "__init__.py").write_text("", encoding="utf-8")
-    source = (
-        repo_paths.REPO_ROOT / "src" / "entropic_substrate" / "kernel" / "runtime" / "logging.py"
-    )
+    source = repo_paths.module_path("entropic_substrate.kernel.runtime.logging")
     (runtime / "logging.py").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     (foreign / "foreign_vocabulary.py").write_text(FOREIGN_VOCABULARY, encoding="utf-8")
     return foreign

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 # The closed vocabulary of test kinds. The folder says what KIND a test is; a
 # marker says what it COSTS (scripts/suite_stages.py). ``identity`` holds the tests
@@ -173,3 +174,66 @@ def module_files(dotted: str, *, members: Sequence[Member] = MEMBERS) -> tuple[s
             f"{member.source_root}/{relative}/__init__.py",
         )
     )
+
+
+def member_dir(member: Member) -> str:
+    """The member's directory, relative to the workspace root: the parent of its source root.
+
+    The one statement of the rule. The residue's source root is ``src``, so its directory is
+    ``'.'``; join it with ``PurePosixPath`` (``'.'`` joined with ``pyproject.toml`` is
+    ``pyproject.toml``), never by string concatenation.
+    """
+    return PurePosixPath(member.source_root).parent.as_posix()
+
+
+def source_roots(*, members: Sequence[Member] = MEMBERS) -> tuple[str, ...]:
+    """Every member's source root, in table order: what a scan of all first-party source reads."""
+    return tuple(member.source_root for member in members)
+
+
+def tests_roots(*, members: Sequence[Member] = MEMBERS) -> tuple[str, ...]:
+    """Every member's tests root, in table order: what a scan of all tests reads."""
+    return tuple(member.tests_root for member in members)
+
+
+def package_candidates(dotted: str, *, members: Sequence[Member] = MEMBERS) -> tuple[str, ...]:
+    """Where a dotted first-party package can be: one directory per member holding its import root.
+
+    A name whose first segment is no member's import root is refused by name; returning
+    nothing would let a scan of a package that moved read no file and pass. The shared namespace
+    has a portion in several members, so there can be several candidates. The caller checks which
+    exist (this stays a pure function of the table, as ``module_files`` does).
+    """
+    top = dotted.split(".", 1)[0]
+    relative = dotted.replace(".", "/")
+    found = tuple(
+        f"{member.source_root}/{relative}" for member in members if top in member.import_roots
+    )
+    if not found:
+        message = f"no member holds the import root {top!r} (asked for {dotted!r})"
+        raise ValueError(message)
+    return found
+
+
+def owner_of(relative: str, *, members: Sequence[Member] = MEMBERS) -> Member:
+    """The member a workspace-relative path belongs to: the deepest member directory above it.
+
+    The residue's directory is ``'.'``, a prefix of every path, so it answers only when no other
+    member's directory is above the path (a first match would answer it for every path).
+    """
+    path = PurePosixPath(relative)
+    if not relative or path.is_absolute() or ".." in path.parts:
+        message = f"owner_of needs a clean workspace-relative path, got {relative!r}"
+        raise ValueError(message)
+    best: Member | None = None
+    best_depth = -1
+    for member in members:
+        directory = PurePosixPath(member_dir(member))
+        inside = directory == PurePosixPath(".") or directory in (path, *path.parents)
+        depth = 0 if directory == PurePosixPath(".") else len(directory.parts)
+        if inside and depth > best_depth:
+            best, best_depth = member, depth
+    if best is None:
+        message = f"no member directory holds {relative!r}"
+        raise ValueError(message)
+    return best

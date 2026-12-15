@@ -95,7 +95,9 @@ def infra_patterns(*, members: Sequence[Member] = member_table.MEMBERS) -> tuple
                 # the live stack resolve against, as the root's is. The residue's row is
                 # ``pyproject.toml``, which ROOT_PATTERNS already holds.
                 *(
-                    PurePosixPath(member.source_root).parent.joinpath("pyproject.toml").as_posix()
+                    PurePosixPath(member_table.member_dir(member))
+                    .joinpath("pyproject.toml")
+                    .as_posix()
                     for member in members
                 ),
             )

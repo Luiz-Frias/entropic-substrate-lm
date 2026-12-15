@@ -335,3 +335,67 @@ def test_a_relative_package_named_from_another_directory_is_not_mistaken_for_a_m
     # Judged from its own parent: the path is printed relative to it. Judged as
     # the repository's member, the base would be the repository and the path absolute.
     assert out.splitlines()[1:] == ["    entropic_substrate/orphan.py"], out
+
+
+# --- one statement of each member-derived path --------------------------------
+
+
+def test_a_members_directory_is_stated_once_and_is_the_parent_of_its_source_root() -> None:
+    assert member_table.member_dir(RESIDUE) == "."
+    assert member_table.member_dir(KERNEL) == "packages/entropic-kernel"
+    for member in member_table.MEMBERS:
+        expected = "." if member.name == "residue" else f"packages/{member.name}"
+        assert member_table.member_dir(member) == expected
+
+
+def test_the_residue_directory_joins_to_a_bare_file_name_not_a_dotted_one() -> None:
+    """``'.'`` handled as a string would turn ``pyproject.toml`` into ``./pyproject.toml``."""
+    from pathlib import PurePosixPath
+
+    joined = PurePosixPath(member_table.member_dir(RESIDUE)).joinpath("pyproject.toml")
+    assert joined.as_posix() == "pyproject.toml"
+
+
+def test_source_roots_and_tests_roots_list_every_row_in_table_order() -> None:
+    assert member_table.source_roots() == tuple(m.source_root for m in member_table.MEMBERS)
+    assert member_table.tests_roots() == tuple(m.tests_root for m in member_table.MEMBERS)
+    assert member_table.source_roots(members=BOTH) == ("src", "packages/entropic-kernel/src")
+    assert member_table.tests_roots(members=BOTH) == ("tests", "packages/entropic-kernel/tests")
+    assert member_table.source_roots(members=()) == ()
+
+
+def test_a_dotted_package_resolves_to_the_candidate_directory_of_every_member_holding_it() -> None:
+    assert member_table.package_candidates("entropic_kernel.runtime", members=BOTH) == (
+        "packages/entropic-kernel/src/entropic_kernel/runtime",
+    )
+    assert member_table.package_candidates("entropic_kernel", members=BOTH) == (
+        "packages/entropic-kernel/src/entropic_kernel",
+    )
+    shared = member_table.package_candidates("entropic_substrate.core")
+    assert shared[0] == "src/entropic_substrate/core"
+    assert len(shared) == sum("entropic_substrate" in m.import_roots for m in member_table.MEMBERS)
+
+
+def test_a_dotted_package_under_no_member_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match=r"no_such_root"):
+        member_table.package_candidates("no_such_root.sub", members=BOTH)
+    with pytest.raises(ValueError, match=r"^no member holds the import root 'entropic_kernel'"):
+        member_table.package_candidates("entropic_kernel", members=(RESIDUE,))
+
+
+def test_the_owner_of_a_path_is_the_deepest_member_directory_never_the_residue_first() -> None:
+    """The residue's ``'.'`` is a prefix of every path: a first match would answer it for all."""
+    for member in member_table.MEMBERS:
+        for root in (member.source_root, member.tests_root):
+            assert member_table.owner_of(f"{root}/x/y.py") == member, root
+            assert member_table.owner_of(root) == member, root
+    assert member_table.owner_of("scripts/member_table.py") == RESIDUE
+    assert member_table.owner_of("packages/entropic-kernelx/src/a.py") == RESIDUE
+    assert member_table.owner_of("packages/entropic-kernel/src/a.py", members=BOTH) == KERNEL
+    assert member_table.owner_of("packages/entropic-kernel/src/a.py", members=(RESIDUE,)) == RESIDUE
+
+
+def test_the_owner_of_a_path_refuses_a_path_that_is_not_relative_and_clean() -> None:
+    for bad in ("/abs/path.py", "../escape.py", "src/../../x.py", ""):
+        with pytest.raises(ValueError, match=r"relative"):
+            member_table.owner_of(bad)

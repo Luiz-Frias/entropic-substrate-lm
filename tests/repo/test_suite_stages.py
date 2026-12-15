@@ -29,14 +29,16 @@ TREE_C = "c" * 40
 
 def _folders_with_tests() -> set[str]:
     return {
-        path.relative_to(repo_paths.TESTS_ROOT).parts[0]
-        for path in repo_paths.TESTS_ROOT.rglob("test_*.py")
-        if len(path.relative_to(repo_paths.TESTS_ROOT).parts) > 1
+        path.relative_to(root).parts[0]
+        for root in repo_paths.tests_roots()
+        for path in root.rglob("test_*.py")
+        if len(path.relative_to(root).parts) > 1
     }
 
 
 def test_no_test_file_sits_directly_under_tests() -> None:
-    assert sorted(p.name for p in repo_paths.TESTS_ROOT.glob("test_*.py")) == []
+    held = [p for root in repo_paths.tests_roots() for p in root.glob("test_*.py")]
+    assert sorted(p.name for p in held) == []
 
 
 def test_every_test_folder_is_run_in_full_by_some_stage() -> None:
@@ -511,8 +513,8 @@ def test_the_door_folder_holds_the_door_test() -> None:
     # folder would keep every per-input tooth below green, because they compare against _DOOR.
     holders = sorted(
         path.parent.relative_to(repo_paths.REPO_ROOT).as_posix()
-        for path in (repo_paths.REPO_ROOT / "tests").rglob("test_*.py")
-        if pin in path.read_text(encoding="utf-8")
+        for path in repo_paths.python_files(repo_paths.tests_roots())
+        if path.name.startswith("test_") and pin in path.read_text(encoding="utf-8")
     )
     assert holders == ["tests/identity"]
     assert _DOOR == "tests/identity"

@@ -182,7 +182,9 @@ for module_name in sys.argv[1:]:
 """
     repo_root = repo_paths.REPO_ROOT
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join([str(repo_root / "src"), env.get("PYTHONPATH", "")])
+    env["PYTHONPATH"] = os.pathsep.join(
+        [repo_paths.source_path(root=repo_root), env.get("PYTHONPATH", "")]
+    )
     result = subprocess.run(
         [
             sys.executable,

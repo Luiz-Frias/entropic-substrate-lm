@@ -54,7 +54,7 @@ def uncovered_with_code(
     problems: list[str] = []
     for member in members:
         root = image_root(image, member.source_root, tracked)
-        member_dir = str(PurePosixPath(member.source_root).parent)
+        member_dir = member_table.member_dir(member)
         # Where the image puts the member's directory; one no COPY reaches keeps its
         # workdir-relative spelling.
         directory = image_root(image, member_dir, tracked) or str(

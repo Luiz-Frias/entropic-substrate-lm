@@ -2254,7 +2254,6 @@ def test_only_the_runner_assigns_the_progress_v2_schema_name() -> None:
     literal), so a second inline writer goes RED instead of drifting from the reader's shape."""
     import ast
 
-    from entropic_substrate import kernel
     from entropic_substrate.ladder.run.runner import PROGRESS_SCHEMA_V2
 
     def is_name(node: ast.AST | None) -> bool:
@@ -2263,8 +2262,7 @@ def test_only_the_runner_assigns_the_progress_v2_schema_name() -> None:
         )
 
     sites: list[str] = []
-    root = Path(kernel.__file__).resolve().parents[1]
-    for path in sorted(root.rglob("*.py")):
+    for path in repo_paths.python_files(repo_paths.source_roots()):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         owners: dict[int, str] = {}
         for function in ast.walk(tree):
@@ -2282,8 +2280,9 @@ def test_only_the_runner_assigns_the_progress_v2_schema_name() -> None:
             else:
                 continue
             if hit:
-                sites.append(f"{path.relative_to(root)}:{owners.get(id(node), '<module>')}")
-    assert sites == ["ladder/run/runner.py:write_progress_receipt"], sites
+                relative = path.relative_to(repo_paths.REPO_ROOT).as_posix()
+                sites.append(f"{relative}:{owners.get(id(node), '<module>')}")
+    assert sites == ["src/entropic_substrate/ladder/run/runner.py:write_progress_receipt"], sites
 
 
 # ---- DH-15: the two failure classes meet in one result, and the execution class wins

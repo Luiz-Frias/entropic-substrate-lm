@@ -15,6 +15,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import member_table
 import pytest
 
 import repo_paths
@@ -68,13 +69,13 @@ _NEW_TEST_FILES = (
 # set must carry a series-neutral name, so a new prefixed file goes red (a standing guard, not a
 # one-time diff inspection).
 _DOOR_DIRECTORIES = {
-    "src/entropic_substrate/kernel/identity": frozenset(
+    "entropic_substrate.kernel.identity": frozenset(
         {"__init__.py", "d1_primitives.py", "factory_attestation.py"}
     ),
-    "src/entropic_substrate/composition": frozenset(
+    "entropic_substrate.composition": frozenset(
         {"__init__.py", "capture_cli.py", "cli.py", "source_cli.py", "span_cli.py"}
     ),
-    "src/entropic_substrate/composition/entrypoints": frozenset(
+    "entropic_substrate.composition.entrypoints": frozenset(
         {
             "__init__.py",
             "__main__.py",
@@ -162,7 +163,7 @@ def _text(path: Path) -> str | None:
 
 def test_the_retired_private_names_appear_only_in_the_two_permitted_retractions() -> None:
     counts: dict[str, int] = {}
-    for path in _text_candidates("src", "tools"):
+    for path in _text_candidates(*member_table.source_roots(), "tools"):
         text = _text(path)
         if text is None:
             continue
@@ -175,31 +176,35 @@ def test_the_retired_private_names_appear_only_in_the_two_permitted_retractions(
 def test_the_old_family_labels_appear_nowhere_in_src_tools_or_scripts() -> None:
     hits = [
         path.relative_to(_ROOT).as_posix()
-        for path in _text_candidates("src", "tools", "scripts")
+        for path in _text_candidates(*member_table.source_roots(), "tools", "scripts")
         if any(stem in (_text(path) or "") for stem in _OLD_LABEL_STEMS)
     ]
     assert hits == []
 
 
+def _below_a_package_dir(relative: str) -> str:
+    """The repo-relative path with the member's ``<source root>/<import root>/`` removed."""
+    for package in member_table.package_dirs():
+        if relative.startswith(f"{package}/"):
+            return relative.removeprefix(f"{package}/")
+    return relative
+
+
 def test_the_files_this_door_added_carry_no_series_prefix() -> None:
     for relative in _NEW_FILES:
         assert (_ROOT / relative).is_file(), relative
-        assert _SERIES_PREFIXES.search(relative.removeprefix("src/entropic_substrate/")) is None
+        assert _SERIES_PREFIXES.search(_below_a_package_dir(relative)) is None
 
 
 def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
-    for directory, pre_door in _DOOR_DIRECTORIES.items():
-        added = {path.name for path in (_ROOT / directory).glob("*.py")} - pre_door
+    for dotted, pre_door in _DOOR_DIRECTORIES.items():
+        read = [
+            path for directory in repo_paths.package_dirs(dotted) for path in directory.glob("*.py")
+        ]
+        assert read, f"{dotted!r}: a door directory with no file read is a vacuous guard"
+        added = {path.name for path in read} - pre_door
         for name in sorted(added):
-            assert (
-                _SERIES_PREFIXES.search(
-                    f"{directory}/{name}".removeprefix("src/entropic_substrate/")
-                )
-                is None
-            ), (
-                directory,
-                name,
-            )
+            assert _SERIES_PREFIXES.search(name) is None, (dotted, name)
 
 
 @pytest.mark.parametrize(

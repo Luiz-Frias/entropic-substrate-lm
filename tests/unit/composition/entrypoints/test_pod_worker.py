@@ -93,7 +93,7 @@ def test_a_composition_failure_stops_the_worker_before_it_starts(
 
 
 def test_running_the_old_worker_module_directly_refuses_by_name() -> None:
-    env = {**os.environ, "PYTHONPATH": str(repo_paths.REPO_ROOT / "src")}
+    env = {**os.environ, "PYTHONPATH": repo_paths.source_path()}
     done = subprocess.run(
         [sys.executable, "-m", "entropic_substrate.ladder.run.worker_command", "--help"],
         capture_output=True,

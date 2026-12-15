@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import ast
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -44,27 +43,23 @@ import pytest
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
-TESTS_DIR = repo_paths.TESTS_ROOT / "support"
-if str(TESTS_DIR) not in sys.path:
-    sys.path.insert(0, str(TESTS_DIR))
 import observability_conformance_config as occ  # noqa: E402
 
 
 def _landed_py_files() -> list[Path]:
-    src = REPO_ROOT / "src" / "entropic_substrate"
+    """Every ``*.py`` of the five landed layers, each resolved by dotted name through the member
+    table. A layer that exists in no member, or holds no file, fails by name; it used to be
+    skipped, which would turn the print ban vacuous."""
     files: list[Path] = []
     for prefix in occ.LANDED_LAYER_PREFIXES:
-        rel = Path(*prefix.split(".")[1:])  # strip the "entropic_substrate" root
-        root = src / rel
-        if root.is_dir():
-            files.extend(sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts))
-        elif root.with_suffix(".py").is_file():
-            files.append(root.with_suffix(".py"))
+        files.extend(
+            path for path in repo_paths.package_files(prefix) if "__pycache__" not in path.parts
+        )
     return files
 
 
 def _module_dotted_name(path: Path) -> str:
-    src = REPO_ROOT / "src"
+    src = next(root for root in repo_paths.source_roots() if path.is_relative_to(root))
     rel = path.relative_to(src).with_suffix("")
     parts = list(rel.parts)
     if parts[-1] == "__init__":

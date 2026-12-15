@@ -366,7 +366,7 @@ def test_the_type_check_settings_the_proof_reads_are_the_real_strict_ones() -> N
 
 def _member_project(tmp_path: Path, *, with_namespace_table: bool) -> Path:
     """One member directory whose pyproject carries a real namespace member's deptry table."""
-    real_member = REPO_ROOT / Path(_namespace_members()[0].source_root).parent / "pyproject.toml"
+    real_member = REPO_ROOT / member_table.member_dir(_namespace_members()[0]) / "pyproject.toml"
     table = tomllib.loads(real_member.read_text(encoding="utf-8"))["tool"]["deptry"]
     lines = ["[project]", 'name = "proof-consumer"', 'version = "0"', "dependencies = []", ""]
     if with_namespace_table:

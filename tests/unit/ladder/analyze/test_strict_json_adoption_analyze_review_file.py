@@ -87,8 +87,13 @@ _DIGEST = "1" * 64
 _MIXED = "A" + "1" * 63
 _ANY_CASE_MESSAGE = "must be a 64-character hexadecimal SHA-256 digest"
 
-_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
-_SCANNED = tuple(_SRC / "ladder" / package for package in ("analyze", "review", "file"))
+# Each package is resolved by dotted name through the member table (never a spelled root); a
+# key is the file's path below its import root.
+_SCANNED = {
+    key: path
+    for package in ("analyze", "review", "file")
+    for key, path in repo_paths.package_files_keyed(f"entropic_substrate.ladder.{package}").items()
+}
 _FORBIDDEN = frozenset({"_pairs", "_strict_pairs", "_nonfinite", "_reject_constant"})
 _ADOPTERS = (
     "ladder/review/d1_external_analysis_control.py",
@@ -134,13 +139,12 @@ def test_the_ast_walk_detects_a_local_hook_definition_at_any_depth() -> None:
 
 
 def test_analyze_review_file_define_no_local_strict_json_hooks() -> None:
-    files = [path for root in _SCANNED for path in sorted(root.rglob("*.py"))]
-    assert len(files) > 40, "scan is misrooted: positive control on the file count failed"
+    assert len(_SCANNED) > 40, "scan is misrooted: positive control on the file count failed"
     for adopter in _ADOPTERS:
-        assert _SRC / adopter in files, f"{adopter} must be scanned"
+        assert adopter in _SCANNED, f"{adopter} must be scanned"
     found = {
-        path.relative_to(_SRC).as_posix(): names
-        for path in files
+        rel: names
+        for rel, path in _SCANNED.items()
         if (names := _forbidden_definitions(path.read_text(encoding="utf-8")))
     }
     assert found == {}
@@ -148,7 +152,7 @@ def test_analyze_review_file_define_no_local_strict_json_hooks() -> None:
 
 @pytest.mark.parametrize("adopter", _ADOPTERS)
 def test_adopters_pass_no_decoder_hooks_of_their_own(adopter: str) -> None:
-    assert _hook_keywords((_SRC / adopter).read_text(encoding="utf-8")) == []
+    assert _hook_keywords(_SCANNED[adopter].read_text(encoding="utf-8")) == []
 
 
 # --------------------------------------------------------------------------

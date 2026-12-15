@@ -120,7 +120,7 @@ _FROZEN_LITERAL_SITES: dict[str, tuple[str, ...]] = {
 def _run_help(*args: str) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["COLUMNS"] = "80"
-    env["PYTHONPATH"] = str(_REPO_ROOT / "src")
+    env["PYTHONPATH"] = repo_paths.source_path(root=_REPO_ROOT)
     return subprocess.run(
         [sys.executable, "-m", "entropic_substrate.composition.entrypoints.cli", *args, "--help"],
         cwd=_REPO_ROOT,

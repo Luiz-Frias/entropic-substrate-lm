@@ -36,7 +36,7 @@ REFUSED_FILES = ("pytest.ini", ".pytest.ini", "tox.ini", "setup.cfg", "ruff.toml
 
 
 def _project_file(member: member_table.Member) -> Path:
-    return REPO_ROOT / Path(member.source_root).parent / "pyproject.toml"
+    return REPO_ROOT / member_table.member_dir(member) / "pyproject.toml"
 
 
 def _load(path: Path) -> dict[str, Any]:

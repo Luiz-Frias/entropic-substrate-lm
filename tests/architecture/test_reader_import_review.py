@@ -34,6 +34,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,8 +44,9 @@ import repo_paths
 from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.identity import reader_manifest as rm
 
-_PACKAGE = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
 _ROOT_NAME = "entropic_substrate"
+# Every member's portion of the root package: a bound name is a module when any portion holds it.
+_PACKAGE = repo_paths.package_dirs(_ROOT_NAME)
 
 # The four rows whose verdict hangs on a judgment, and so carry a review digest.
 _LIVE_DIGEST_ROWS = frozenset(
@@ -66,12 +68,19 @@ DIGEST_MESSAGE = (
 )
 
 
-def _is_module(dotted: str, package_dir: Path, root_name: str) -> bool:
+PackageDirs = Path | Sequence[Path]
+
+
+def _is_module(dotted: str, package_dir: PackageDirs, root_name: str) -> bool:
     parts = dotted.split(".")
     if parts[0] != root_name:
         return False
-    base = package_dir.joinpath(*parts[1:])
-    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+    portions = (package_dir,) if isinstance(package_dir, Path) else tuple(package_dir)
+    for portion in portions:
+        base = portion.joinpath(*parts[1:])
+        if base.with_suffix(".py").is_file() or (base / "__init__.py").is_file():
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -83,7 +92,7 @@ class Binding:
     line: int
 
 
-def _bindings(file: Path, dotted: str, package_dir: Path, root_name: str) -> list[Binding]:
+def _bindings(file: Path, dotted: str, package_dir: PackageDirs, root_name: str) -> list[Binding]:
     """Every first-party binding one file's import nodes make, at any depth."""
     package = dotted if file.name == "__init__.py" else dotted.rpartition(".")[0]
     found: list[Binding] = []
@@ -110,7 +119,7 @@ def _bindings(file: Path, dotted: str, package_dir: Path, root_name: str) -> lis
     return [item for item in found if item.module.split(".")[0] == root_name]
 
 
-def _targets_of(file: Path, dotted: str, package_dir: Path, root_name: str) -> set[str]:
+def _targets_of(file: Path, dotted: str, package_dir: PackageDirs, root_name: str) -> set[str]:
     """Every first-party module one file imports, as dotted names under ``root_name``."""
     return {item.module for item in _bindings(file, dotted, package_dir, root_name)}
 
@@ -225,7 +234,7 @@ class Review:
 
 def review(
     manifests: tuple[rm.LayerManifest, ...],
-    package_dir: Path,
+    package_dir: PackageDirs,
     root_name: str,
     *,
     digest_rows: frozenset[str] = frozenset(),

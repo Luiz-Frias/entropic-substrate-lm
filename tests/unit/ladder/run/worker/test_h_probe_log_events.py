@@ -44,7 +44,6 @@ from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _Ob
 from tests.unit.ladder.run.worker.test_h_probe_controller import Guard, Provider, setup
 
 import repo_paths
-from entropic_substrate import kernel
 from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.run.h_probe_process import ProbeWatchdogProcess
@@ -66,13 +65,15 @@ from entropic_substrate.ladder.run.worker.h_probe_stop import run_probe_stop
 from entropic_substrate.ladder.run.worker_log_events import H_WORKER_LOG_EVENTS
 
 REPO = repo_paths.REPO_ROOT
-PKG = Path(kernel.__file__).resolve().parents[1]
-SRC = PKG.parent
-HOST_MODULES = (
-    PKG / "ladder/run/worker/h_probe_command.py",
-    PKG / "ladder/run/worker/h_probe_controller.py",
-    PKG / "ladder/run/worker/h_probe_stop.py",
-    PKG / "composition/entrypoints/h_wave_monitor.py",
+SRC_ROOTS = [str(path) for path in repo_paths.source_roots()]
+HOST_MODULES = tuple(
+    repo_paths.module_path(f"entropic_substrate.{dotted}")
+    for dotted in (
+        "ladder.run.worker.h_probe_command",
+        "ladder.run.worker.h_probe_controller",
+        "ladder.run.worker.h_probe_stop",
+        "composition.entrypoints.h_wave_monitor",
+    )
 )
 
 # MEASURED 2026-10-16 on the development Mac while a sibling suite was idle: each child
@@ -565,7 +566,7 @@ def test_a_transient_provider_code_is_logged_and_the_poll_continues_at_the_same_
 
 def test_the_transient_set_equals_the_watchdogs_tolerated_set() -> None:
     """The controller duplicates h_probe_watchdog.py:191-196 (outside this phase's envelope)."""
-    source = (PKG / "ladder/run/h_probe_watchdog.py").read_text()
+    source = repo_paths.module_path("entropic_substrate.ladder.run.h_probe_watchdog").read_text()
     window = source[
         source.index("def note_error") : source.index(
             "writer.write(", source.index("def note_error")
@@ -849,7 +850,7 @@ def _child_env() -> dict[str, str]:
         if not key.startswith(("MLFLOW_", "ENTROPIC_MLFLOW", "AWS_"))
     }
     scrubbed["PYTHONPATH"] = os.pathsep.join(
-        [str(REPO), str(SRC), str(REPO / "tests"), str(REPO / "tests" / "support")]
+        [str(REPO), *SRC_ROOTS, str(REPO / "tests"), str(REPO / "tests" / "support")]
     )
     scrubbed["PYTHONUNBUFFERED"] = "1"
     return scrubbed
@@ -1051,7 +1052,9 @@ def test_the_real_tracer_main_puts_its_line_on_the_substrate_stderr(tmp_path: Pa
 
 
 def test_the_tracer_configures_logging_in_main_and_not_again_under_the_module_guard() -> None:
-    tree = ast.parse((PKG / "composition/wiring/h_tiny_tracer.py").read_text())
+    tree = ast.parse(
+        repo_paths.module_path("entropic_substrate.composition.wiring.h_tiny_tracer").read_text()
+    )
     guard = [n for n in tree.body if isinstance(n, ast.If)]
     assert guard and "configure_logging" not in ast.dump(guard[-1])
     (main,) = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"]

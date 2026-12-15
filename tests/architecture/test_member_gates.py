@@ -35,7 +35,7 @@ TIMEOUT_SECONDS = 300
 
 
 def _member_dir(member: member_table.Member) -> Path:
-    return REPO_ROOT / Path(member.source_root).parent
+    return REPO_ROOT / member_table.member_dir(member)
 
 
 def _python_files(member: member_table.Member) -> int:
@@ -70,7 +70,7 @@ def test_one_member_holds_no_module_and_only_one() -> None:
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
 def test_its_tests_pass_under_the_roots_configuration(member: member_table.Member) -> None:
-    done = _run(member, "-m", "pytest", "-p", "no:cacheprovider", "tests")
+    done = _run(member, "-m", "pytest", "-p", "no:cacheprovider", Path(member.tests_root).name)
     assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
     # The root's configuration governs from a member's directory: no table of its own moves it.
     assert f"rootdir: {REPO_ROOT}" in done.stdout
@@ -81,7 +81,7 @@ def test_its_tests_pass_under_the_roots_configuration(member: member_table.Membe
 
 @pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
 def test_its_dependency_check_passes_and_names_what_it_read(member: member_table.Member) -> None:
-    done = _run(member, "-m", "deptry", "src", "--no-ansi")
+    done = _run(member, "-m", "deptry", Path(member.source_root).name, "--no-ansi")
     report = done.stdout + done.stderr
     assert done.returncode == 0, report[-2000:]
     read = re.search(r"Scanning (\d+) file", report)

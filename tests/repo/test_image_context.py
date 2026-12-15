@@ -128,7 +128,7 @@ def unexplained_sources(
 def member_projects(members: Sequence[member_table.Member]) -> list[str]:
     """Each member's project file, derived from its source root the way the scope guard does."""
     return [
-        ctx.normalize(str(PurePosixPath(member.source_root).parent / "pyproject.toml"))
+        ctx.normalize(str(PurePosixPath(member_table.member_dir(member)) / "pyproject.toml"))
         for member in members
     ]
 

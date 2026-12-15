@@ -57,6 +57,7 @@ from __future__ import annotations
 import ast
 import importlib
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -68,7 +69,7 @@ _OLD_NAME = "require_sha256"
 _NEW_NAME = "require_sha256_hex_any_case"
 
 _REPO_ROOT = repo_paths.REPO_ROOT
-_SRC_ROOT = _REPO_ROOT / "src"
+_SRC_ROOTS = repo_paths.source_roots()
 _AUDIT_PATH = _REPO_ROOT / "docs" / "plans" / "measurements" / "p14-sha-callers.txt"
 
 
@@ -163,10 +164,29 @@ def _count_calls(tree: ast.AST, bound_names: set[str]) -> int:
     return count
 
 
+def _modules(src_roots: Sequence[Path]) -> list[tuple[Path, Path, str]]:
+    """``(path, owning source root, dotted name)`` over every member's source root.
+
+    One module set spans every portion, and each name is computed against the root that owns
+    the file. A dotted name two files produce is refused: the scan would count one of them.
+    """
+    seen: dict[str, Path] = {}
+    modules: list[tuple[Path, Path, str]] = []
+    for root in src_roots:
+        for path in sorted(root.rglob("*.py")):
+            dotted = _module_dotted(path, root)
+            if dotted in seen:
+                message = f"{dotted} is produced by both {seen[dotted]} and {path}"
+                raise AssertionError(message)
+            seen[dotted] = path
+            modules.append((path, root, dotted))
+    return modules
+
+
 def _scan_live_call_counts(
-    src_root: Path, repo_root: Path = _REPO_ROOT
+    src_roots: Sequence[Path], repo_root: Path = _REPO_ROOT
 ) -> tuple[Counter[str], bool]:
-    """AST-scan src_root for every call-site reference to the new symbol.
+    """AST-scan every source root for every call-site reference to the new symbol.
 
     ``repo_root`` only relativizes the reported paths; it defaults to the real
     repository and is threaded so the end-to-end control can scan a fixture tree.
@@ -179,13 +199,11 @@ def _scan_live_call_counts(
     """
     counts: Counter[str] = Counter()
     definition_found = False
-    py_files = sorted(src_root.rglob("*.py"))
-    for path in py_files:
+    for path, _root, module_dotted in _modules(src_roots):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError:
             continue
-        module_dotted = _module_dotted(path, src_root)
         if module_dotted == _MODULE_DOTTED:
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef) and node.name == _NEW_NAME:
@@ -259,7 +277,7 @@ def test_live_scan_aggregates_a_known_caller_end_to_end(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    counts, positive_control = _scan_live_call_counts(src, repo_root=tmp_path)
+    counts, positive_control = _scan_live_call_counts([src], repo_root=tmp_path)
 
     assert positive_control
     assert counts == Counter({"src/entropic_substrate/kernel/codec/caller.py": 1})
@@ -310,10 +328,11 @@ def test_live_scan_root_contains_the_definition_module() -> None:
     contains the module that used to define the symbol, under the scan's own
     ``_module_dotted`` mapping. It is computed outside ``_scan_live_call_counts``.
     """
-    assert _SRC_ROOT.is_dir(), f"scan root is not a directory: {_SRC_ROOT}"
-    mapped = {_module_dotted(path, _SRC_ROOT) for path in _SRC_ROOT.rglob("*.py")}
+    missing = [root for root in _SRC_ROOTS if not root.is_dir()]
+    assert missing == [], f"scan roots are not directories: {missing}"
+    mapped = {dotted for _path, _root, dotted in _modules(_SRC_ROOTS)}
     assert _MODULE_DOTTED in mapped, (
-        f"no *.py under {_SRC_ROOT} maps to {_MODULE_DOTTED}; the end-state scan "
+        f"no *.py under {_SRC_ROOTS} maps to {_MODULE_DOTTED}; the end-state scan "
         "would pass vacuously"
     )
 
@@ -354,9 +373,9 @@ def test_caller_audit_is_committed_and_covers_the_live_tree() -> None:
         f"{len(audited_files)} distinct audited files"
     )
 
-    live_counts, definition_found = _scan_live_call_counts(_SRC_ROOT)
+    live_counts, definition_found = _scan_live_call_counts(_SRC_ROOTS)
     assert not definition_found, (
-        f"{_NEW_NAME} is defined again under {_SRC_ROOT}; FOR-1636 retired it and "
+        f"{_NEW_NAME} is defined again under {_SRC_ROOTS}; FOR-1636 retired it and "
         "boundary digests use require_lowercase_sha256"
     )
     assert live_counts == {}, (

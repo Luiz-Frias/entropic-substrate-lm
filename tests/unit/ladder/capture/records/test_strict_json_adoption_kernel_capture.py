@@ -79,8 +79,12 @@ from entropic_substrate.ladder.capture.resource.resource_work_codec import (
     parse_resource_snapshot_line,
 )
 
-_SRC = repo_paths.REPO_ROOT / "src" / "entropic_substrate"
-_SCANNED = (_SRC / "kernel", _SRC / "ladder" / "capture")
+# Each package is resolved by dotted name through the member table; a key is the file's path
+# below its import root, so the exemption below names one file whichever member holds it.
+_SCANNED = {
+    **repo_paths.package_files_keyed("entropic_substrate.kernel"),
+    **repo_paths.package_files_keyed("entropic_substrate.ladder.capture"),
+}
 _EXEMPT = frozenset({"ladder/capture/capture.py"})
 _FORBIDDEN = frozenset({"_pairs", "_strict_pairs", "_nonfinite", "_reject_constant"})
 
@@ -108,15 +112,12 @@ def test_the_ast_walk_detects_a_local_hook_definition_at_any_depth() -> None:
 
 
 def test_kernel_and_capture_define_no_local_strict_json_hooks() -> None:
-    files = [path for root in _SCANNED for path in sorted(root.rglob("*.py"))]
-    assert len(files) > 50, "scan is misrooted: positive control on the file count failed"
-    assert _SRC / "ladder" / "capture" / "capture.py" in files, (
-        "exempt file must be scanned-then-skipped"
-    )
+    assert len(_SCANNED) > 50, "scan is misrooted: positive control on the file count failed"
+    assert "ladder/capture/capture.py" in _SCANNED, "exempt file must be scanned-then-skipped"
     found = {
         rel: names
-        for path in files
-        if (rel := path.relative_to(_SRC).as_posix()) not in _EXEMPT
+        for rel, path in _SCANNED.items()
+        if rel not in _EXEMPT
         if (names := _forbidden_definitions(path.read_text(encoding="utf-8")))
     }
     assert found == {}

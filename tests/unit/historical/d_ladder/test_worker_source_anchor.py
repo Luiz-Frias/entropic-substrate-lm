@@ -40,17 +40,10 @@ from entropic_substrate.kernel.runtime import paths
 # wrong root" mutation corrupt these fixtures instead of exercising the
 # guards, producing a vacuous (ERROR, not RED-on-the-guard) arm.
 _REPO_ROOT = repo_paths.REPO_ROOT
-_D_LADDER_RUNTIME_SOURCE = (
-    _REPO_ROOT
-    / "src"
-    / "entropic_substrate"
-    / "historical"
-    / "d_ladder"
-    / "d_ladder_worker_runtime.py"
+_D_LADDER_RUNTIME_SOURCE = repo_paths.module_path(
+    "entropic_substrate.historical.d_ladder.d_ladder_worker_runtime"
 )
-_WORKER_EXECUTION_SOURCE = (
-    _REPO_ROOT / "src" / "entropic_substrate" / "ladder" / "run" / "worker_execution.py"
-)
+_WORKER_EXECUTION_SOURCE = repo_paths.module_path("entropic_substrate.ladder.run.worker_execution")
 
 _GUARD_TEXT_D_LADDER = "worker is not executing the source tree selected for verification"
 _GUARD_TEXT_WORKER_EXECUTION = "remote worker must execute its bound source tree"
