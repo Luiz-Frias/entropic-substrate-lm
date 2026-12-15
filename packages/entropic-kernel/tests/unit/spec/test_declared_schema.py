@@ -129,6 +129,110 @@ class CustomConstructor:
 
 
 @dataclass(frozen=True, slots=True)
+class HookRewritesVersion:
+    spec_version: int
+    name: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "spec_version", 99)
+
+
+@dataclass(frozen=True, slots=True)
+class HookRewritesString:
+    spec_version: int
+    name: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "name", "constant")
+
+
+@dataclass(frozen=True, slots=True)
+class ConstructorRewritesString:
+    spec_version: int
+    name: str
+
+    def __init__(self, spec_version: int, name: str) -> None:
+        object.__setattr__(self, "spec_version", spec_version)
+        object.__setattr__(self, "name", "constant")
+
+
+@dataclass(frozen=True, slots=True)
+class ConstructorLeavesOneUnset:
+    spec_version: int
+    name: str
+
+    def __init__(self, spec_version: int, name: str) -> None:
+        object.__setattr__(self, "spec_version", spec_version)
+
+
+@dataclass(frozen=True, slots=True)
+class HookSwapsEqualValue:
+    """``True == 1``: an equality test would let this through as the file's own version."""
+
+    spec_version: int
+    name: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "spec_version", True)
+
+
+@dataclass(frozen=True, slots=True)
+class HookRefuses:
+    spec_version: int
+    name: str
+
+    def __post_init__(self) -> None:
+        raise ValueError("the hook said no")
+
+
+@dataclass(frozen=True, slots=True)
+class HookOnlyReads:
+    spec_version: int
+    name: str
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("an empty name")
+
+
+@dataclass(frozen=True, slots=True)
+class Leaf:
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class LeafRewritesItself:
+    name: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "name", "constant")
+
+
+@dataclass(frozen=True, slots=True)
+class OuterOverLeafThatRewrites:
+    spec_version: int
+    leaf: LeafRewritesItself
+
+
+@dataclass(frozen=True, slots=True)
+class OuterRewritesItsLeaf:
+    spec_version: int
+    leaf: Leaf
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self.leaf, "name", "constant")
+
+
+@dataclass(frozen=True, slots=True)
+class ReplacesItsLeaf:
+    spec_version: int
+    leaf: Leaf
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "leaf", LeafRewritesItself("given"))
+
+
+@dataclass(frozen=True, slots=True)
 class NoVersion:
     name: str
 
@@ -279,6 +383,52 @@ def test_a_constructor_that_does_not_take_the_declared_fields_is_a_schema_refusa
     assert (raised.value.key_path, raised.value.reason) == ((), Reason.SCHEMA)
     assert raised.value.file == FILE
     assert isinstance(raised.value.__cause__, TypeError)
+
+
+FLAT_TEXT = 'spec_version = 1\nname = "given"\n'
+NESTED_TEXT = 'spec_version = 1\n[leaf]\nname = "given"\n'
+
+
+@pytest.mark.parametrize(
+    ("schema", "text", "path"),
+    [
+        pytest.param(HookRewritesVersion, FLAT_TEXT, ("spec_version",), id="hook-version"),
+        pytest.param(HookRewritesString, FLAT_TEXT, ("name",), id="hook-string"),
+        pytest.param(ConstructorRewritesString, FLAT_TEXT, ("name",), id="constructor-string"),
+        pytest.param(ConstructorLeavesOneUnset, FLAT_TEXT, ("name",), id="constructor-unset"),
+        pytest.param(HookSwapsEqualValue, FLAT_TEXT, ("spec_version",), id="hook-equal-value"),
+        pytest.param(OuterOverLeafThatRewrites, NESTED_TEXT, ("leaf", "name"), id="leaf-itself"),
+        pytest.param(OuterRewritesItsLeaf, NESTED_TEXT, ("leaf", "name"), id="outer-into-leaf"),
+        pytest.param(ReplacesItsLeaf, NESTED_TEXT, ("leaf",), id="leaf-of-another-class"),
+    ],
+)
+def test_a_schema_that_does_not_hold_the_files_own_values_is_refused_at_that_field(
+    schema: type, text: str, path: tuple[str, ...]
+) -> None:
+    """Building runs schema code, so what was validated is compared with what was built.
+
+    MEASURED 2026-12-15 (Python 3.12.15, Codex on pull request 493): a hook that set
+    ``spec_version`` to 99 and a string to a constant loaded under ``versions=(1,)``, so two
+    files with different strings gave one digest. A leaf is compared after the outer class has
+    run, because the outer hook can write into it.
+    """
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec(text, schema, file=FILE, versions=(1,))
+    assert (raised.value.key_path, raised.value.reason) == (path, Reason.SCHEMA)
+    assert raised.value.file == FILE
+
+
+def test_a_fault_raised_by_schema_code_is_a_schema_refusal_and_keeps_its_cause() -> None:
+    """MEASURED 2026-12-15 (Python 3.12.15): the hook's ``ValueError`` left the loader bare."""
+    with pytest.raises(SpecRefusal) as raised:
+        load_spec(FLAT_TEXT, HookRefuses, file=FILE, versions=(1,))
+    assert (raised.value.key_path, raised.value.reason) == ((), Reason.SCHEMA)
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
+def test_a_hook_that_only_reads_the_values_still_loads() -> None:
+    value = load_spec(FLAT_TEXT, HookOnlyReads, file=FILE, versions=(1,))
+    assert (value.spec_version, value.name) == (1, "given")
 
 
 def test_a_good_schema_still_loads_beside_the_refused_ones() -> None:

@@ -23,6 +23,9 @@ The value checks of a scalar, in order: a non-finite float (``Reason.NON_FINITE`
 included, which the parser reads as ``inf``); a date, a time or a datetime
 (``Reason.TEMPORAL``); an exact-type mismatch (``Reason.TYPE``); a string that is not the
 whole of its declared shape (``Reason.SHAPE``).
+
+Building the value is the one step that runs schema code. A fault it raises, and a built value
+that does not hold the file's own values, are both the schema's fault (``Reason.SCHEMA``).
 """
 
 from __future__ import annotations
@@ -93,12 +96,37 @@ def _build(table: Table, data: object, path: tuple[str, ...], file: str) -> obje
             values[item.name] = found[item.name]
     try:
         return table.cls(**values)
-    except TypeError as error:
+    except Exception as error:
         # The one call that runs schema code. A class body that defines its own __init__ keeps
         # it whatever init says, so a constructor that does not take the declared fields is the
         # schema's fault, never the file's. MEASURED 2026-12-10, Python 3.12.15 (CodeRabbit loop 3).
+        # RETRACTED 2026-12-15: this caught TypeError alone. A __post_init__ that raised
+        # ValueError left the loader as a second exception type (Python 3.12.15).
         message = f"{table.cls.__name__} cannot be built from its declared fields: {error}"
         raise _refuse(file, path, Reason.SCHEMA, message) from error
+
+
+def _verify(table: Table, built: object, data: object, path: tuple[str, ...], file: str) -> None:
+    """Refuse a built value that does not hold, field by field, what the file holds.
+
+    Schema code can replace a value after it was validated: MEASURED 2026-12-15, Python 3.12.15
+    (Codex, pull request 493), a ``__post_init__`` that set ``spec_version`` to 99 loaded under
+    ``versions=(1,)``. The comparison is by identity, since ``True == 1``, and it runs once, after
+    the root is built, since an outer class can write into a table that was already built.
+    """
+    if type(built) is not table.cls:
+        message = f"built {type(built).__name__}, not {table.cls.__name__}"
+        raise _refuse(file, path, Reason.SCHEMA, message)
+    # cast: _build accepted this table, so it is the parser's dict of str keys.
+    held = cast("dict[str, object]", data)
+    for item in table.fields:
+        here = (*path, item.name)
+        value = getattr(built, item.name, None)
+        if isinstance(item, Table):
+            _verify(item, value, held[item.name], here, file)
+        elif value is not held[item.name]:
+            message = f"{table.cls.__name__} does not hold the value the file gave"
+            raise _refuse(file, here, Reason.SCHEMA, message)
 
 
 def _gate(root: Table, data: dict[str, object], versions: Sequence[int], file: str) -> None:
@@ -135,10 +163,9 @@ def load_spec[T](text: str, schema: type[T], *, file: str, versions: Sequence[in
         raise _refuse(file, (), Reason.DECODE, f"{type(error).__name__}: {error}") from error
     _gate(root, data, versions, file)
     value = _build(root, data, (), file)
-    if not isinstance(value, schema):
-        message = f"built {type(value).__name__}, not {schema.__name__}"
-        raise _refuse(file, (), Reason.SCHEMA, message)
-    return value
+    _verify(root, value, data, (), file)
+    # cast: _verify refused any value whose exact type is not the root's class.
+    return cast("T", value)
 
 
 def load_spec_file[T](path: Path, schema: type[T], *, versions: Sequence[int]) -> T:
