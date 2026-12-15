@@ -1,13 +1,20 @@
 ; p0-contract-pin (design-gate rulings D1/D2, DN-P1 2026-09-17).
 ;
-; This is a create-only file at p0 and, per DN-P1, is edited ONLY here and at
-; p13 (which adds `__legacy` and turns on full enforcement). From p3b through
-; p12 it names the LANDED layers and deliberately leaves `__legacy` outside
+; RETRACTED 2026-12-10: "This is a create-only file at p0 and, per DN-P1, is edited ONLY
+; here and at p13 (which adds `__legacy` and turns on full enforcement)." It was edited at
+; other points even before p13, and since. `git log -- .importlinter` is the ledger of its
+; edits; this header is not. The edits this file's own comments name: the mlflow door (p3b),
+; `__legacy` joining landed-layers (p13), and, after them, the liftable-root ban contracts at
+; the end (horizon M3 slice 4, FOR-1896).
+;
+; From p3b through p12 it names the LANDED layers and deliberately leaves `__legacy` outside
 ; the contract -- quarantine coupling is bounded instead by
 ; tests/test_legacy_coupling.py's legacy_edge_budget, never by an ignore list
 ; here (there is no ignore list, by ruling).
 ;
-; SECOND AND LAST EDIT (p13-sweep, P13-IMPORTLINTER, 2026-09-26): `__legacy`
+; RETRACTED 2026-12-10: "SECOND AND LAST EDIT", the label this edit gave itself: the file was
+; edited again after it (see the retraction above).
+; p13-sweep, P13-IMPORTLINTER, 2026-09-26: `__legacy`
 ; joins landed-layers at historical's level, full enforcement. Because this
 ; same commit deletes `src/entropic_substrate/__legacy/` outright, the layer
 ; is wrapped in parentheses (optional): import-linter 2.13 breaks the
@@ -17,9 +24,13 @@
 ; retires with the generator in the same commit; its legacy_edge_budget arm
 ; is superseded by this contract now that `__legacy` is a real layer entry.
 ;
-; At p0 both contracts below are vacuous by construction: the five layer
-; packages are empty and core/* does not exist yet, so both pass over an
-; empty domain. Non-vacuity plus the string-only-shim hazard were measured
+; RETRACTED 2026-12-10: "At p0 both contracts below are vacuous by construction: the five
+; layer packages are empty and core/* does not exist yet, so both pass over an empty domain."
+; The layer packages hold code now, so the contracts judge a real graph. How many files or
+; dependencies they judge is a number the next slice changes, so none is written here: read it
+; from `uv run --no-sync lint-imports`.
+;
+; Non-vacuity plus the string-only-shim hazard were measured
 ; directly against this tree at 2eaa372 (not recorded in any commit; per
 ; house rule 5 and this brief's ACCEPTANCE, the arms belong in the lane's PR
 ; body once it is opened), each mutation applied then reverted in-branch:
@@ -33,6 +44,8 @@
 ;      `importlib.import_module("entropic_substrate.ladder")` shim -> exits
 ;      0, landed-layers KEPT -- the layers contract is GREEN-BLIND to this
 ;      form, which is why the "shim form" ruling in the brief forbids it.
+;      That blindness is the reason the string form is a separate ban,
+;      tests/architecture/test_string_import_ban.py, and not an import contract.
 
 [importlinter]
 root_packages =
@@ -68,8 +81,10 @@ forbidden_modules =
 ; mlflow-only-from-adapter door (p3b, CONDUCTOR RULING 2026-09-19 amending
 ; DN-P1: p0 could not declare a contract over a package that did not exist
 ; yet; p3b adds exactly this one contract once
-; entropic_substrate.ladder.capture.adapters exists, and no other
-; .importlinter edit). source_modules are the FIVE landed layer roots (never
+; entropic_substrate.ladder.capture.adapters exists).
+; RETRACTED 2026-12-10: "and no other .importlinter edit", the end of that sentence: see the
+; header for the edits that followed.
+; source_modules are the FIVE landed layer roots (never
 ; the root package, never __legacy -- __legacy.cli imports mlflow lazily and
 ; is outside this envelope). A forbidden contract also reports INDIRECT
 ; chains, so this carries exactly ONE ignore_imports line naming the single
@@ -92,3 +107,32 @@ forbidden_modules =
     mlflow
 ignore_imports =
     entropic_substrate.ladder.capture.adapters.mlflow -> mlflow
+
+; Liftable-root ban (horizon M3 slice 4, FOR-1896; plan ruling R14, the lift boundary). The two
+; liftable roots never import the shared namespace, and the kernel never imports the platform:
+; the platform depends on the kernel, never the reverse. One contract per root, so a BROKEN
+; report names the root that broke and a root lifted out takes its contract with it. Each
+; carries only the keys name, type, source_modules and forbidden_modules: no ignore_imports, no
+; allow_indirect_imports, no as_packages and no wildcard. A forbidden contract reads chains
+; too, and the default as_packages makes `entropic_substrate` cover every module under it,
+; including the parts the workspace members hold. tests/architecture/test_liftable_root_import_ban.py
+; plants one import per edge on a scratch project that reads this text and shows each contract
+; BROKEN, then KEPT on revert; tests/repo/test_scope_patterns.py requires one such contract
+; for every import root the member table does not share. The same import written as a string is
+; invisible here by construction and is held by tests/architecture/test_string_import_ban.py.
+[importlinter:contract:kernel-never-imports-another-member]
+name = The kernel never imports the shared namespace or the platform (lift boundary)
+type = forbidden
+source_modules =
+    entropic_kernel
+forbidden_modules =
+    entropic_substrate
+    entropic_platform
+
+[importlinter:contract:platform-never-imports-the-shared-namespace]
+name = The platform never imports the shared namespace (lift boundary)
+type = forbidden
+source_modules =
+    entropic_platform
+forbidden_modules =
+    entropic_substrate

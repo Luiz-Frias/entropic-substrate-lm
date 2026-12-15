@@ -94,6 +94,10 @@ with DECISION; the conductor writes it here before anything resumes.
   `scripts` and `tools` finds a hit in 118 files, 340 names `[M, an approximation of the
   collector: function, class, argument and stored names]`. Most are old names in files that
   belong to a series.
+  RETRACTED 2026-12-10: the count of 547 left out the 14 test files under `packages/*/tests`;
+  the validator of this slice measured 561 files at the parent tip with `git ls-tree`. The
+  118 and 340 beside it came from the same short list and are superseded by the slice's own
+  baseline of 651 rows.
 
 ## Contract (settled; the design gate adjudicates the shape inside it)
 

@@ -15,6 +15,7 @@ file that does not exist today sits in a named allow-list with its reason, so
 
 from __future__ import annotations
 
+import configparser
 import fnmatch
 import re
 import subprocess  # nosec B404 -- fixed git argv, no shell
@@ -25,10 +26,12 @@ from configparser import ConfigParser
 import dead_code_report
 import logger_smoke
 import member_table
+import pytest
 import ship_scope
 import suite_stages as stages
 import yaml
 
+import ban_contracts
 import repo_paths
 
 REPO_ROOT = repo_paths.REPO_ROOT
@@ -274,6 +277,126 @@ def test_the_linter_and_the_import_contracts_know_every_import_root() -> None:
     assert sorted(roots - declared) == [], "an import root the import contracts never analyse"
 
 
+# --- every import root the table does not share is banned from the shared namespace -----------
+
+_THIRD = member_table.Member(
+    name="entropic-third",
+    source_root="packages/entropic-third/src",
+    import_roots=("entropic_third",),
+    tests_root="packages/entropic-third/tests",
+    kinds=("unit",),
+)
+_BAN_TEMPLATE = (
+    "[importlinter:contract:third-ban]\n"
+    "name = The third root never imports the shared namespace\n"
+    "type = forbidden\n"
+    "source_modules =\n    {source}\n"
+    "forbidden_modules =\n    entropic_substrate\n"
+)
+
+
+def _unbanned(
+    text: str, members: tuple[member_table.Member, ...] = member_table.MEMBERS
+) -> list[str]:
+    return ban_contracts.unbanned_roots(members, ban_contracts.parse(text))
+
+
+def test_every_liftable_root_has_a_ban_contract_in_the_committed_text() -> None:
+    contracts = ConfigParser()
+    contracts.read(REPO_ROOT / ".importlinter", encoding="utf-8")
+    liftable = ban_contracts.liftable_roots(member_table.MEMBERS)
+    assert liftable, "a table with no liftable root has nothing to ban: it is not this table"
+    declared = set(contracts["importlinter"]["root_packages"].split())
+    assert set(liftable) <= declared, "a liftable root the import contracts never analyse"
+    assert ban_contracts.unbanned_roots(member_table.MEMBERS, contracts) == []
+    namespace = ban_contracts.shared_roots(member_table.MEMBERS)
+    assert not namespace & set(liftable)
+
+
+def test_a_third_liftable_root_in_a_scratch_table_without_a_contract_is_named() -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    text = ban_contracts.committed_text()
+    assert _unbanned(text, members) == ["entropic_third"]
+    assert _unbanned(text + "\n" + _BAN_TEMPLATE.format(source="entropic_third"), members) == []
+
+
+@pytest.mark.parametrize(
+    "weakening",
+    [
+        pytest.param(
+            "ignore_imports =\n    entropic_third -> entropic_substrate.cli\n", id="ignore"
+        ),
+        pytest.param("allow_indirect_imports = true\n", id="indirect"),
+        pytest.param("as_packages = false\n", id="packages"),
+        pytest.param("unmatched_ignore_imports_alerting = none\n", id="alerting"),
+    ],
+)
+def test_a_ban_with_a_weakening_key_counts_as_absent(weakening: str) -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    text = _BAN_TEMPLATE.format(source="entropic_third") + weakening
+    assert _unbanned(text, members) == ["entropic_kernel", "entropic_platform", "entropic_third"]
+
+
+@pytest.mark.parametrize(
+    "ban",
+    [
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third.*"),
+            id="wildcard-source",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third\n    entropic_kernel"),
+            id="two-sources",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace(
+                "entropic_substrate", "entropic_*"
+            ),
+            id="wildcard-forbidden",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("entropic_substrate", "mlflow"),
+            id="forbids-another-thing",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("forbidden", "layers", 1),
+            id="not-forbidden-type",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("name =", "label ="),
+            id="no-name",
+        ),
+        pytest.param(
+            _BAN_TEMPLATE.format(source="entropic_third").replace("source_modules", "source"),
+            id="no-source",
+        ),
+    ],
+)
+def test_a_contract_outside_the_closed_ban_shape_counts_as_absent(ban: str) -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    assert "entropic_third" in _unbanned(ban, members)
+
+
+def test_an_unparsable_contract_text_is_an_error_never_an_answer() -> None:
+    members = (*member_table.MEMBERS, _THIRD)
+    with pytest.raises(configparser.Error):
+        _unbanned("source_modules = entropic_third\n", members)  # no section header
+    with pytest.raises(configparser.Error):
+        _unbanned(_BAN_TEMPLATE.format(source="entropic_third") * 2, members)  # duplicate section
+    with pytest.raises(configparser.Error):
+        _unbanned(
+            _BAN_TEMPLATE.format(source="entropic_third").replace(
+                "never imports", "never 100% imports"
+            ),
+            members,
+        )  # a percent sign breaks interpolation: loud, not skipped
+
+
+def test_a_table_with_no_shared_root_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match="no import root is held by more than one member"):
+        ban_contracts.shared_roots(member_table.MEMBERS[:3])
+
+
 def test_ruff_resolves_every_members_source_and_tests_root() -> None:
     sources = _table(_pyproject(), "tool", "ruff")["src"]
     assert isinstance(sources, list)
@@ -287,3 +410,77 @@ def test_pytest_collects_from_every_members_tests_root() -> None:
     testpaths = _table(_pyproject(), "tool", "pytest", "ini_options")["testpaths"]
     assert isinstance(testpaths, list)
     assert sorted({member.tests_root for member in member_table.MEMBERS} - set(testpaths)) == []
+
+
+@pytest.mark.parametrize(
+    "header_key",
+    [
+        pytest.param("exclude_type_checking_imports = True\n", id="type-checking-guarded"),
+        pytest.param("unmatched_ignore_imports_alerting = none\n", id="alerting"),
+    ],
+)
+def test_a_header_key_beyond_the_allow_list_counts_every_ban_as_absent(header_key: str) -> None:
+    """A header option reaches every contract, so it must count as a weakening of all of them."""
+    text = ban_contracts.committed_text().replace(
+        "[importlinter]\n", "[importlinter]\n" + header_key, 1
+    )
+    assert _unbanned(text) == list(ban_contracts.liftable_roots(member_table.MEMBERS))
+
+
+def test_the_committed_header_carries_only_the_allow_listed_keys() -> None:
+    assert ban_contracts.header_is_closed(ban_contracts.parse(ban_contracts.committed_text()))
+
+
+def _ci_lint_imports_commands(workflow: str) -> list[str]:
+    """The complete ``run`` value of every workflow step that invokes ``lint-imports``.
+
+    The workflow is parsed, never scanned by line: a plain scalar folds its continuation lines
+    into the one command the runner executes, so a flag on a later physical line is part of it.
+    A document with no ``jobs`` mapping, or a job with no ``steps`` list, raises.
+    """
+    document = yaml.safe_load(workflow)
+    return [
+        step["run"]
+        for job in document["jobs"].values()
+        for step in job["steps"]
+        if isinstance(step.get("run"), str) and "lint-imports" in step["run"]
+    ]
+
+
+def test_the_import_gate_runs_every_contract_and_no_narrowed_subset() -> None:
+    """A ``--contract`` flag in the gate would run a subset of the bans and report green."""
+    justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")
+    recipe = ship_scope.recipe_text(justfile, "lint-imports")
+    assert recipe != ""
+    assert "lint-imports" in recipe
+    assert "--contract" not in recipe, "the lint-imports recipe runs a subset of the contracts"
+    ci = (REPO_ROOT / ".github" / "workflows" / "ci.yaml").read_text(encoding="utf-8")
+    commands = _ci_lint_imports_commands(ci)
+    assert commands, "the CI workflow has no lint-imports step"
+    assert not [command for command in commands if "--contract" in command]
+
+
+_FOLDED_STEP = (
+    "jobs:\n  gate:\n    steps:\n      - name: Import layers\n"
+    "        run: uv run --no-sync lint-imports\n          --contract landed-layers\n"
+)
+_BLOCK_STEP = (
+    "jobs:\n  gate:\n    steps:\n      - name: Import layers\n"
+    "        run: |\n          uv run --no-sync lint-imports \\\n            --contract landed-layers\n"
+)
+
+
+@pytest.mark.parametrize(
+    "step", [pytest.param(_FOLDED_STEP, id="folded"), pytest.param(_BLOCK_STEP, id="block")]
+)
+def test_a_narrowed_ci_command_is_seen_whole_however_the_yaml_wraps_it(step: str) -> None:
+    """The CI check reads each step's complete ``run`` value, not the physical line it starts on.
+
+    A plain scalar folds its continuation lines into one command, so ``--contract`` on the second
+    line narrows the gate while the first line (the only one a line scan reads) looks clean.
+    """
+    first_lines = [line for line in step.splitlines() if "lint-imports" in line and "run:" in line]
+    assert not [line for line in first_lines if "--contract" in line], "the line scan is blind here"
+    commands = _ci_lint_imports_commands(step)
+    assert len(commands) == 1
+    assert "--contract landed-layers" in " ".join(commands[0].replace("\\\n", " ").split())

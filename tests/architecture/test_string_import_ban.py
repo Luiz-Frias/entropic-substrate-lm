@@ -39,6 +39,7 @@ from pathlib import Path
 
 import member_table
 
+import ban_contracts
 import repo_paths
 
 _FORBIDDEN = frozenset({"import_module", "__import__"})
@@ -408,3 +409,40 @@ def test_a_same_named_composition_folder_in_another_member_is_not_exempt(tmp_pat
     root = _fake(tmp_path)
     _write(root / "packages" / "ghost" / "src" / "ghost" / "composition" / "x.py", _REACH)
     assert _check_members(root) == ["packages/ghost/src/ghost/composition/x.py:reach"]
+
+
+# --- the boundary of the liftable roots is held by two instruments together --------------------
+
+
+def test_a_string_import_of_the_shared_namespace_in_a_liftable_root_is_seen_by_this_scan_alone(
+    tmp_path: Path,
+) -> None:
+    """The import contracts cannot see the string form; this scan can. Together they close it.
+
+    On a scratch project that carries the committed contract text, the same import of the shared
+    namespace is written three ways in the kernel's root: as a string (the import contracts stay
+    KEPT, this scan names the file), and, as the control that the file is in the analysed graph,
+    as a static import (the kernel's ban goes BROKEN). A KEPT without the control could not tell
+    "the contracts cannot see a string" from "the contracts never read the file".
+    """
+    found = ban_contracts.bans(ban_contracts.parse(ban_contracts.committed_text()))
+    kernel = ban_contracts.root_of("entropic-kernel")
+    ban = ban_contracts.ban_for(kernel, found)
+    scratch = ban_contracts.build_scratch(tmp_path)
+    planted = scratch.root_file(kernel).relative_to(scratch.root).as_posix()
+    assert _live(scratch.root) == []
+    ban_contracts.assert_kept(ban_contracts.lint(scratch, found), found)
+
+    ban_contracts.plant(
+        scratch,
+        kernel,
+        "\n\ndef reach() -> object:\n"
+        "    import importlib\n\n"
+        "    return importlib.import_module('entropic_substrate.kernel')\n",
+    )
+    ban_contracts.assert_kept(ban_contracts.lint(scratch, found), found)
+    assert _live(scratch.root) == [f"{planted}:reach"]
+
+    ban_contracts.plant(scratch, kernel, "\nimport entropic_substrate.kernel\n")
+    done = ban_contracts.lint(scratch, found)
+    ban_contracts.assert_broken(done, ban, [f"{kernel} -> entropic_substrate.kernel"])
