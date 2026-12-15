@@ -267,6 +267,7 @@ def test_the_ship_scope_patterns_are_unchanged_for_todays_layout() -> None:
         "Caddyfile",
         "pyproject.toml",
         "uv.lock",
+        "platform.toml",  # 2026-12-10, spec door (FOR-1895): the image digest and pod tool pins
         "scripts/run_container_test.sh",
         "scripts/derive_compose_project.sh",
         "scripts/pin_compose_provider.sh",

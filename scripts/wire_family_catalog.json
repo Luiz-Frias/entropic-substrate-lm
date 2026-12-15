@@ -14,11 +14,11 @@
     "tools"
   ],
   "totals": {
-    "occurrences": 346,
-    "names": 227,
+    "occurrences": 348,
+    "names": 229,
     "written_more_than_once": 78,
     "written_in_more_than_one_file": 48,
-    "family_names": 207,
+    "family_names": 209,
     "exclusion_names": 20,
     "template_sites": 3
   },
@@ -2294,6 +2294,26 @@
         {
           "path": "src/entropic_substrate/ladder/register/h_preservation.py",
           "count": 2
+        }
+      ]
+    },
+    {
+      "name": "kernel-canonical-json-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "packages/entropic-kernel/src/entropic_kernel/spec/canonical.py",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "platform-spec-v1",
+      "count": 1,
+      "sites": [
+        {
+          "path": "packages/entropic-platform/src/entropic_platform/spec/schema.py",
+          "count": 1
         }
       ]
     },

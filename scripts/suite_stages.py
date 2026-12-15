@@ -389,6 +389,11 @@ def door_import_sources(
 # selector that runs itself cannot fully guard itself: an edit that drops both checks still
 # passes here, and pre-push plus tests/repo/test_suite_stages.py remain the backstop.
 IDENTITY_GATE_SCRIPTS = ("scripts/suite_stages.py", "scripts/member_table.py")
+# The spec files the identity door pins the digest of (plan row D1). A staged edit of one is a
+# changed pin: it selects the door like a reader identity input, whatever else is staged. Each is
+# an exact repo-relative path, never a pattern. The modules that decide the digest select the
+# door through the door's own imports (door_import_candidates), not through this list.
+IDENTITY_SPEC_FILES = ("platform.toml",)
 # The manifest module every layer that declares members names, beside its package root.
 READER_MANIFEST_MODULE = "reader_members.py"
 # The identity modules that are not a layer's manifest: the value module and the root.
@@ -460,7 +465,8 @@ def unit_scope(
 
     A path no mirror covers widens to the unit tier of EVERY member, not only
     its own: a member's package is imported by the members above it. A reader
-    identity input, an edit of either gate script and an edit inside the door's
+    identity input, an edit of either gate script, a pinned spec file
+    (``IDENTITY_SPEC_FILES``) and an edit inside the door's
     own folder add the identity door's folder, whatever else the set holds, in
     any order and including a path that widens: the door folder sits outside
     every unit tier, so the widened tier does not hold it. A widened set is the
@@ -487,6 +493,7 @@ def unit_scope(
             path in identity
             or path in imported
             or path in IDENTITY_GATE_SCRIPTS
+            or path in IDENTITY_SPEC_FILES
             or path.startswith(door_prefixes)
         ):
             door = identity_door_folder(members=members)

@@ -107,6 +107,13 @@ with DECISION; the conductor writes it here before anything resumes.
 `tests/repo/test_scope_patterns.py` for contract item 4;
 `tests/architecture/test_shared_namespace_under_each_tool.py` only to share its helper.
 
+Added 2026-12-10 after the run (review lens B, minor): the lane also touched
+`tests/architecture/test_string_import_ban.py` (one new test and one import; its scan functions
+are unchanged) and added `tests/support/ban_contracts.py` and
+`tests/support/import_linter_child.py`, the shared reader and the child runner moved out of the
+shared-namespace test. All three are test files, inside acceptance row A8; this paragraph did
+not list them.
+
 Not touched: `pyproject.toml`, `uv.lock`, `justfile`, the release files;
 `.pre-commit-config.yaml`, `.github/workflows/ci.yaml`, `Containerfile`, `.containerignore`;
 `tests/suite_plugin.py`, `scripts/suite_stages.py`, the floors; any file under

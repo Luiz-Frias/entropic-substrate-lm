@@ -1,0 +1,17 @@
+# The platform's pins: the one image and the tools a pod runs.
+#
+# Strictly loaded by entropic_platform.spec.schema (unknown keys, duplicates, non-finite
+# numbers and dates are refused). The identity tier pins the digest of the parsed value;
+# comments, spacing and key order do not move it, a changed value does.
+spec_version = 1
+
+[image]
+reference = "ghcr.io/luiz-frias/entropic-substrate-lm"
+digest = "sha256:e4e4a8608379a8e607edb27bcda7ae329c0175fc07e201139dc770547860ab12" # pragma: allowlist secret
+
+[tools.runpodctl]
+version = "runpodctl 3.0.1-551d6a4"
+sha256 = "da72de4c4a2deaeb3642378e7fbb71304f89463a5c7b3af7c7459d6683391696" # pragma: allowlist secret
+
+[tools.pysbd]
+version = "0.3.4"

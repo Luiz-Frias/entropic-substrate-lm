@@ -70,10 +70,16 @@ COPY scripts/ ./scripts/
 # workspace in `tool.uv.sources` ... but is not a workspace member"); with it, exit 0, and a
 # real install writes only build/ and the root's egg-info. The export step above is answered by
 # uv.lock alone and is unaffected. The members are copied for that parse and so that the source
-# attestation covers everything the image holds. They are NOT importable in this image: only the
-# root project is installed and PYTHONPATH names src alone (conductor-measured: the two
-# liftable roots and the cli member do not resolve). That gap is Linear FOR-1899, held open by
-# tests/repo/test_image_member_import_gap.py.
+# attestation covers everything the image holds.
+# RETRACTED 2026-12-10: "They are NOT importable in this image: only the root project is
+# installed and PYTHONPATH names src alone (conductor-measured: the two liftable roots and the
+# cli member do not resolve). That gap is Linear FOR-1899, held open by
+# tests/repo/test_image_member_import_gap.py." Since plan row D40 the PYTHONPATH line below
+# names every member source root, so an image BUILT from this file imports them. MEASURED
+# 2026-12-10 (conductor, uv 0.11.6, a scratch context): with that path all seven roots resolve
+# and the install writes nothing under packages/; the members are still not installed. The
+# image PINNED in docs/deploy-h100.md predates the line and carries PYTHONPATH=/app/src
+# (podman image inspect, 2026-12-10, nothing run); that half stays with FOR-1899.
 COPY packages/ ./packages/
 # The D1 pod-side worker composes its checkpoint and recovery transports from
 # this committed, credential-free topology. Runtime credentials arrive only
@@ -86,7 +92,7 @@ COPY .dvc/config ./.dvc/config
 COPY models/field-pphi-v1.pt ./models/field-pphi-v1.pt
 RUN /bin/uv pip install --system --no-cache --no-deps .
 
-ENV PYTHONPATH=/app/src
+ENV PYTHONPATH=/app/src:/app/packages/entropic-kernel/src:/app/packages/entropic-platform/src:/app/packages/entropic-core/src:/app/packages/entropic-series-e/src:/app/packages/entropic-series-d/src:/app/packages/entropic-series-h/src:/app/packages/entropic-cli/src
 ENV PYTHONUNBUFFERED=1
 
 # No ENTRYPOINT: an ENTRYPOINT would compose with the sleep CMD below into

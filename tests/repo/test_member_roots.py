@@ -15,7 +15,12 @@ statements of one rule drift unless something compares them, so this file pins:
   member, no ``VIRTUAL_ENV``, a ``PATH`` of system directories, the stage's source paths);
 * the lift: a member directory copied out alone collects and passes its tests, because the
   member root never depends on a workspace; a test that asks for the workspace root there is
-  refused by name, and under a workspace the same file answers both roots.
+  refused by name, and under a workspace the same file answers both roots. "Alone" means the member
+  and exactly the members its own project file names as dependencies (brief ruling 12), each
+  supplied as a source root and nothing else. The child runs with the interpreter's site
+  processing off (``-S``) and the installed packages on ``PYTHONPATH``, so the editable path
+  files that would resolve every member of this checkout are never read: an import of a member the
+  copy was not given is a ``ModuleNotFoundError``, not a pass through the leak.
 
 The one import beyond the standard library is ``pytest``: a fixture cannot be declared without it.
 """
@@ -25,9 +30,12 @@ from __future__ import annotations
 import ast
 import importlib.util
 import os
+import re
 import shutil
 import subprocess  # nosec B404 -- this interpreter, fixed argv, no shell
 import sys
+import sysconfig
+import tomllib
 import xml.etree.ElementTree as ET  # nosec B405 -- a file this test just had pytest write
 from collections.abc import Sequence
 from pathlib import Path
@@ -320,10 +328,19 @@ def _bare_env(source_paths: Sequence[Path] | None = None) -> dict[str, str]:
 
 
 def _run_child(
-    *, cwd: Path, args: Sequence[str], report: Path, env: dict[str, str]
+    *, cwd: Path, args: Sequence[str], report: Path, env: dict[str, str], site_closed: bool = False
 ) -> subprocess.CompletedProcess[str]:
+    interpreter = [sys.executable, "-S"] if site_closed else [sys.executable]
     return subprocess.run(  # nosec B603 -- this interpreter, fixed argv, no shell
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", f"--junitxml={report}", *args],
+        [
+            *interpreter,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            f"--junitxml={report}",
+            *args,
+        ],
         cwd=cwd,
         env=env,
         check=False,
@@ -404,8 +421,36 @@ def _inside(member: member_table.Member, copy: Path, row_path: str) -> Path:
     return copy / Path(row_path).relative_to(member_table.member_dir(member))
 
 
-def _lone_env(member: member_table.Member, copy: Path) -> dict[str, str]:
-    return _bare_env([_inside(member, copy, member.source_root)])
+def _requirement_name(requirement: str) -> str:
+    """The normalized (PEP 503) project name a requirement string starts with."""
+    found = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", requirement.strip())
+    assert found is not None, requirement
+    return re.sub(r"[-_.]+", "-", found.group()).lower()
+
+
+def _declared_dependencies(member: member_table.Member) -> list[member_table.Member]:
+    """The table members the member's own project file names as dependencies, directly."""
+    project_file = REPO_ROOT / member_table.member_dir(member) / "pyproject.toml"
+    project = tomllib.loads(project_file.read_text(encoding="utf-8"))
+    named = {_requirement_name(item) for item in project["project"]["dependencies"]}
+    return [other for other in member_table.MEMBERS if other is not member and other.name in named]
+
+
+def _lift_alone(member: member_table.Member, destination: Path) -> tuple[Path, list[Path]]:
+    """The lifted member and the source roots a lone child gets: its own, then its dependencies'."""
+    copy = _lift(member, destination)
+    roots = [_inside(member, copy, member.source_root)]
+    for dependency in _declared_dependencies(member):
+        lifted = _lift(dependency, destination)
+        roots.append(_inside(dependency, lifted, dependency.source_root))
+    return copy, roots
+
+
+def _lone_env(roots: Sequence[Path]) -> dict[str, str]:
+    """The roots, then the installed packages as plain path entries (no path file is read)."""
+    installed = [sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"]]
+    path = os.pathsep.join([*(str(root) for root in roots), *dict.fromkeys(installed)])
+    return {"HOME": os.environ.get("HOME", "/"), "PATH": "/usr/bin:/bin", "PYTHONPATH": path}
 
 
 def _plant_roots_test(member: member_table.Member, copy: Path) -> Path:
@@ -420,10 +465,12 @@ def test_a_member_copied_out_alone_collects_and_passes_its_tests(
 ) -> None:
     """The member root never depends on a workspace: with none above it the member's tests
     still collect and pass (the parent tip of this lane is the control that already did)."""
-    copy = _lift(member, tmp_path.resolve())
+    copy, roots = _lift_alone(member, tmp_path.resolve())
     report = tmp_path / "r.xml"
     tests = _inside(member, copy, member.tests_root).relative_to(copy)
-    done = _run_child(cwd=copy, args=[str(tests)], report=report, env=_lone_env(member, copy))
+    done = _run_child(
+        cwd=copy, args=[str(tests)], report=report, env=_lone_env(roots), site_closed=True
+    )
     assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
     assert list(ET.parse(report).getroot().iter("testcase")), "the lone copy collected nothing"
     assert _properties(report, ROOTS_TEST) == {"member_root": str(copy)}
@@ -433,10 +480,14 @@ def test_a_member_copied_out_alone_collects_and_passes_its_tests(
 def test_a_test_that_asks_a_lone_member_for_the_workspace_root_is_refused_by_name(
     member: member_table.Member, tmp_path: Path
 ) -> None:
-    copy = _lift(member, tmp_path.resolve())
+    copy, roots = _lift_alone(member, tmp_path.resolve())
     planted = _plant_roots_test(member, copy)
     done = _run_child(
-        cwd=copy, args=[str(planted)], report=tmp_path / "r.xml", env=_lone_env(member, copy)
+        cwd=copy,
+        args=[str(planted)],
+        report=tmp_path / "r.xml",
+        env=_lone_env(roots),
+        site_closed=True,
     )
     assert done.returncode != 0
     assert "no pyproject.toml declaring [tool.uv.workspace]" in done.stdout
@@ -447,15 +498,142 @@ def test_the_same_member_under_a_workspace_answers_both_roots(
     member: member_table.Member, tmp_path: Path
 ) -> None:
     tree = _workspace(tmp_path.resolve())
-    copy = _lift(member, tree / "packages")
+    copy, roots = _lift_alone(member, tree / "packages")
     planted = _plant_roots_test(member, copy)
     report = tmp_path / "r.xml"
-    done = _run_child(cwd=copy, args=[str(planted)], report=report, env=_lone_env(member, copy))
+    done = _run_child(
+        cwd=copy, args=[str(planted)], report=report, env=_lone_env(roots), site_closed=True
+    )
     assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
     assert _properties(report, "test_roots_asked") == {
         "member_root": str(copy),
         "workspace_root": str(tree),
     }
+
+
+# --- the lone arm supplies exactly the declared members, and nothing else resolves ------------
+
+
+def test_the_lone_arm_supplies_a_members_declared_dependencies_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    by_name = {member.name: member for member in MEMBERS}
+    expected = {member.name: [] for member in MEMBERS}
+    expected["entropic-platform"] = ["entropic-kernel"]
+    declared = {
+        member.name: [dependency.name for dependency in _declared_dependencies(member)]
+        for member in MEMBERS
+    }
+    assert declared == expected
+    platform_copy, roots = _lift_alone(by_name["entropic-platform"], tmp_path.resolve())
+    assert [root.relative_to(tmp_path.resolve()).parts[0] for root in roots] == [
+        "entropic-platform",
+        "entropic-kernel",
+    ]
+    assert roots[0] == _inside(
+        by_name["entropic-platform"], platform_copy, by_name["entropic-platform"].source_root
+    )
+    assert all(root.is_dir() for root in roots)
+
+
+@pytest.mark.parametrize(
+    ("requirement", "name"),
+    [
+        ("entropic-kernel", "entropic-kernel"),
+        ("Entropic_Kernel>=1.0", "entropic-kernel"),
+        ("entropic.kernel[extra]; python_version>'3'", "entropic-kernel"),
+        ("entropic-kernel-extra", "entropic-kernel-extra"),
+    ],
+)
+def test_a_dependency_names_a_member_by_its_normalized_name_exactly(
+    requirement: str, name: str
+) -> None:
+    assert _requirement_name(requirement) == name
+
+
+CONTROL_TEST = """
+import importlib.util
+
+
+def test_resolution() -> None:
+    declared = {declared!r}
+    undeclared = {undeclared!r}
+    assert declared and all(importlib.util.find_spec(name) is not None for name in declared)
+    resolved = [name for name in undeclared if importlib.util.find_spec(name) is not None]
+    assert resolved == []
+"""
+
+
+def _roots_of(members: Sequence[member_table.Member]) -> set[str]:
+    return {root for member in members for root in member.import_roots}
+
+
+@pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
+def test_in_the_lone_arm_an_undeclared_members_import_root_does_not_resolve(
+    member: member_table.Member, tmp_path: Path
+) -> None:
+    """The control inside the child: the roots it was given resolve, every other one does not."""
+    copy, roots = _lift_alone(member, tmp_path.resolve())
+    supplied = [member, *_declared_dependencies(member)]
+    declared = sorted(_roots_of(supplied))
+    undeclared = sorted(_roots_of(member_table.MEMBERS) - set(declared))
+    assert undeclared, "a lone arm with nothing undeclared proves nothing"
+    # In this session, which has every member, each name resolves: the closure is the child's.
+    assert all(importlib.util.find_spec(name) is not None for name in [*declared, *undeclared])
+    planted = _inside(member, copy, member.tests_root) / member.kinds[0] / "test_resolution.py"
+    planted.write_text(CONTROL_TEST.format(declared=declared, undeclared=undeclared))
+    done = _run_child(
+        cwd=copy,
+        args=[str(planted.relative_to(copy))],
+        report=tmp_path / "r.xml",
+        env=_lone_env(roots),
+        site_closed=True,
+    )
+    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+
+
+def _plant_import(member: member_table.Member, copy: Path, statement: str) -> Path:
+    planted = _inside(member, copy, member.tests_root) / member.kinds[0] / "test_planted_import.py"
+    planted.write_text(f"{statement}\n\n\ndef test_imports() -> None:\n    assert True\n")
+    return planted.relative_to(copy)
+
+
+# (the member whose tests import it, what they import, whether the lone arm supplies it)
+PLANTED_IMPORTS = [
+    ("entropic-platform", "import entropic_substrate.kernel.identity.reader_manifest", False),
+    ("entropic-platform", "import entropic_kernel", True),
+    ("entropic-kernel", "import entropic_platform", False),
+    ("entropic-kernel", "import entropic_substrate.kernel.identity.reader_manifest", False),
+    ("entropic-core", "import entropic_kernel", False),
+    ("entropic-core", "import entropic_platform", False),
+]
+
+
+@pytest.mark.parametrize(
+    ("owner", "statement", "supplied"),
+    PLANTED_IMPORTS,
+    ids=[f"{owner}-{statement.split()[-1]}" for owner, statement, _ in PLANTED_IMPORTS],
+)
+def test_a_test_that_imports_an_undeclared_member_fails_alone_and_a_declared_one_passes(
+    owner: str, statement: str, supplied: bool, tmp_path: Path
+) -> None:
+    member = next(member for member in MEMBERS if member.name == owner)
+    imported = statement.removeprefix("import ")
+    assert importlib.util.find_spec(imported) is not None, "it must resolve in this session"
+    copy, roots = _lift_alone(member, tmp_path.resolve())
+    planted = _plant_import(member, copy, statement)
+    done = _run_child(
+        cwd=copy,
+        args=[str(planted)],
+        report=tmp_path / "r.xml",
+        env=_lone_env(roots),
+        site_closed=True,
+    )
+    if supplied:
+        assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+    else:
+        assert done.returncode != 0
+        assert "ModuleNotFoundError" in done.stdout
 
 
 def test_core_resolves_to_the_residue_not_to_the_core_member() -> None:
