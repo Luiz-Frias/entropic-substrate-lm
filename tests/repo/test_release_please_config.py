@@ -6,10 +6,13 @@ that carries the project version must agree with the manifest AND be owned by a
 release-please updater, otherwise a release PR bumps one copy and leaves another stale:
 
 - ``pyproject.toml`` ``[project].version``: the python strategy's own updater.
-- ``src/entropic_substrate/__init__.py`` ``__version__``: NOT found by the python
-  strategy (it probes ``src/<project name>/__init__.py`` for ``entropic-substrate-lm`` and
-  ``entropic_substrate_lm`` only, release-please v17.11.2 ``src/strategies/python.ts``), so
-  it is a ``generic`` extra-file and its line carries the ``x-release-please-version`` mark.
+- Python source: NONE. The package ``__version__`` lived in
+  ``src/entropic_substrate/__init__.py`` as a ``generic`` extra-file (the python strategy
+  probes ``src/<project name>/__init__.py`` for ``entropic-substrate-lm`` and
+  ``entropic_substrate_lm`` only, release-please v17.11.2 ``src/strategies/python.ts``).
+  RETRACTED 2026-12-05 (FOR-1897): that file is deleted, so ``entropic_substrate`` is a PEP 420
+  namespace that several workspace members share; the version's only homes are
+  ``pyproject.toml`` and the manifest, and nothing in Python source states or reads it.
 - ``uv.lock``: records the editable project's own version. MEASURED 2026-09-28: bumping
   ``pyproject.toml`` to 0.1.1 alone makes ``uv lock --check`` fail ("needs to be updated");
   bumping the one ``uv.lock`` line with it passes. So ``uv.lock`` is a ``toml`` extra-file.
@@ -27,8 +30,10 @@ import json
 import re
 import subprocess
 import tomllib
+from pathlib import Path
 from typing import Any
 
+import member_table
 import pytest
 import yaml
 
@@ -38,8 +43,7 @@ REPO = repo_paths.REPO_ROOT
 CONFIG_PATH = REPO / "release-please-config.json"
 MANIFEST_PATH = REPO / ".release-please-manifest.json"
 WORKFLOW_PATH = REPO / ".github" / "workflows" / "release-please.yml"
-INIT_PY = "src/entropic_substrate/__init__.py"
-VERSION_MARK = "x-release-please-version"
+DELETED_VERSION_HOME = "src/entropic_substrate/__init__.py"
 
 
 def _config() -> dict[str, Any]:
@@ -84,19 +88,46 @@ def test_config_is_python_root_package_with_bare_v_tags() -> None:
     assert _root_package().get("include-component-in-tag", False) is False
 
 
-def test_package_dunder_version_is_owned_and_matches_manifest() -> None:
-    source = (REPO / INIT_PY).read_text(encoding="utf-8")
-    values = [
-        node.value.value
-        for node in ast.parse(source).body
-        if isinstance(node, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets)
-        and isinstance(node.value, ast.Constant)
-    ]
-    assert values == [_manifest_version()], values
-    line = next(ln for ln in source.splitlines() if ln.startswith("__version__"))
-    assert VERSION_MARK in line, f"generic updater needs the inline mark on: {line!r}"
-    assert {"type": "generic", "path": INIT_PY} in _extra_files()
+def _version_assignments(root: Path, *, base: Path = REPO) -> list[str]:
+    """``path:line`` of every ``__version__`` assignment in the Python files under ``root``."""
+    found: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            targets = (
+                node.targets
+                if isinstance(node, ast.Assign)
+                else [node.target]
+                if isinstance(node, ast.AnnAssign)
+                else []
+            )
+            if any(isinstance(t, ast.Name) and t.id == "__version__" for t in targets):
+                found.append(f"{path.relative_to(base).as_posix()}:{node.lineno}")
+    return found
+
+
+def test_the_version_has_no_python_source_home() -> None:
+    """The version is stated in pyproject.toml and the manifest, never in Python source."""
+    roots = [REPO / package for package in member_table.package_dirs() if (REPO / package).is_dir()]
+    assert roots, "no member source root exists; the pin would judge nothing"
+    assert [site for root in roots for site in _version_assignments(root)] == []
+    assert not (REPO / DELETED_VERSION_HOME).exists()
+    python_files = [e for e in _extra_files() if str(e.get("path", "")).endswith(".py")]
+    assert python_files == [], (
+        f"release-please would rewrite Python source for the version: {python_files}"
+    )
+    assert not any(e.get("path") == DELETED_VERSION_HOME for e in _extra_files())
+
+
+def test_the_version_pin_sees_an_assignment_under_a_source_root(tmp_path: Path) -> None:
+    """The control: the scan finds what it is there to find, plain or annotated."""
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "one.py").write_text('__version__ = "1.0"\n', encoding="utf-8")
+    (tmp_path / "pkg" / "two.py").write_text('__version__: str = "1.0"\n', encoding="utf-8")
+    (tmp_path / "pkg" / "three.py").write_text('version = "1.0"\n', encoding="utf-8")
+    sites = _version_assignments(tmp_path, base=tmp_path)
+    assert len(sites) == 2
 
 
 def test_uv_lock_project_version_is_owned_and_matches_manifest() -> None:

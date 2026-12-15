@@ -29,8 +29,8 @@ import pytest
 from tests.unit.ladder.run.test_sentence_worker_execution import prepared
 from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _ObjectStore
 
-import entropic_substrate
 import repo_paths
+from entropic_substrate import kernel
 from entropic_substrate.kernel.runtime.logging import configure_logging
 from entropic_substrate.ladder.run.worker_command import run_worker_command
 from reader_helpers import live_readers
@@ -38,7 +38,7 @@ from reader_helpers import live_readers
 REPO = repo_paths.REPO_ROOT
 # The src tree THIS process imported (the checkout's own src in a normal run),
 # so the child provably runs the same code the parent was handed.
-SRC = Path(entropic_substrate.__file__).resolve().parents[1]
+SRC = Path(kernel.__file__).resolve().parents[2]
 
 # MEASURED 2026-10-12 on the development Mac, idle host, three consecutive runs:
 # the whole child (interpreter + torch import + one tiny run + exit) took

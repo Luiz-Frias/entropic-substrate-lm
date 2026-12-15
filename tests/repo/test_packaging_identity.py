@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import tomllib
 
-from setuptools import find_packages
+from setuptools import find_namespace_packages
 
 import repo_paths
 
@@ -29,12 +29,13 @@ _FROZEN_NEW_LAYER_PACKAGES = (
 
 
 def _discovered_packages_from_tree() -> tuple[str, ...]:
-    """Derive the set of packages by walking the tree: every directory under
-    src/entropic_substrate that carries an __init__.py, converted to dotted
-    package names. This replaces the frozen tuple: it survives a p3 quarantine
-    move (when __legacy/ and shims appear) and the five layer markers without
-    touching this test file."""
-    packages: set[str] = set()
+    """Derive the set of packages by walking the tree: the namespace root
+    ``entropic_substrate`` itself (a PEP 420 namespace since 2026-12-05, so it
+    carries no __init__.py), and every directory under it that carries one,
+    converted to dotted package names. This replaces the frozen tuple: it
+    survives a p3 quarantine move (when __legacy/ and shims appear) and the
+    five layer markers without touching this test file."""
+    packages: set[str] = {_SRC_ROOT.name} if _SRC_ROOT.is_dir() else set()
     for init_py in sorted(_SRC_ROOT.rglob("__init__.py")):
         if "__pycache__" in init_py.parts:
             continue
@@ -76,16 +77,25 @@ class TestPackagesFindDiscoversTheFiveLayerMarkers:
             "pin, never an edit; a real change here is a DECISION"
         )
 
-    def test_discovery_over_the_live_tree_includes_all_five_new_layer_packages(self) -> None:
-        discovered = set(find_packages(where=str(_SRC)))
-        missing = set(_FROZEN_NEW_LAYER_PACKAGES) - discovered
-        assert not missing, f"layer marker packages not discovered: {sorted(missing)}"
+    def test_the_build_backend_discovers_namespaces_for_this_config(self) -> None:
+        """``packages.find`` in pyproject.toml defaults to namespace discovery
+        (setuptools 83.0.0, locked); the root has no __init__.py, so a config
+        that switched it off would ship nothing of this tree."""
+        find_cfg = _pyproject()["tool"]["setuptools"]["packages"]["find"]
+        assert find_cfg.get("namespaces", True) is True
+
+    def test_discovery_over_the_live_tree_includes_the_namespace_root_and_all_five_layers(
+        self,
+    ) -> None:
+        discovered = set(find_namespace_packages(where=str(_SRC)))
+        missing = ({_SRC_ROOT.name, *_FROZEN_NEW_LAYER_PACKAGES}) - discovered
+        assert not missing, f"packages not discovered: {sorted(missing)}"
 
     def test_discovery_over_the_live_tree_matches_the_derived_completeness_check(self) -> None:
-        discovered = tuple(sorted(find_packages(where=str(_SRC))))
+        discovered = tuple(sorted(find_namespace_packages(where=str(_SRC))))
         expected = _discovered_packages_from_tree()
         assert discovered == expected, (
-            f"find_packages discovery diverged from walk-derived set: "
+            f"namespace discovery diverged from walk-derived set: "
             f"missing {sorted(set(expected) - set(discovered))}, "
             f"extra {sorted(set(discovered) - set(expected))}"
         )

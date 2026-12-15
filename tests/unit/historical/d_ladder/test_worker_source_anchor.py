@@ -29,6 +29,7 @@ from types import ModuleType
 import pytest
 
 import repo_paths
+from entropic_substrate import kernel
 from entropic_substrate.kernel.runtime import paths
 
 # Repo-root convention used by every other test file in this suite (e.g.
@@ -101,8 +102,12 @@ def relocated_worker_execution(tmp_path: Path) -> Iterator[ModuleType]:
 
 
 class TestPathsResolvers:
-    def test_source_root_contains_the_real_package_init(self) -> None:
-        assert (paths.source_root() / "entropic_substrate" / "__init__.py").is_file()
+    def test_source_root_contains_the_real_kernel_layer(self) -> None:
+        """The root is a PEP 420 namespace: it holds no ``__init__.py`` of its own, so the
+        directory the resolver returns is judged by the layer it anchors on."""
+        package = paths.source_root() / "entropic_substrate"
+        assert (package / "kernel" / "__init__.py").is_file()
+        assert not (package / "__init__.py").exists()
 
     def test_repo_root_contains_pyproject_toml(self) -> None:
         assert (paths.repo_root() / "pyproject.toml").is_file()
@@ -125,24 +130,54 @@ class TestPathsResolvers:
         anchors are not interchangeable."""
         assert not (paths.repo_root() / "entropic_substrate").is_dir()
 
-    def test_repo_root_raises_repo_layout_error_when_package_file_is_unset(
+    def test_repo_root_raises_repo_layout_error_when_the_anchor_has_no_file(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import entropic_substrate
-
-        monkeypatch.setattr(entropic_substrate, "__file__", None, raising=False)
-        with pytest.raises(paths.RepoLayoutError):
+        monkeypatch.setattr(kernel, "__file__", None, raising=False)
+        with pytest.raises(paths.RepoLayoutError, match="cannot resolve"):
             paths.repo_root()
+        with pytest.raises(paths.RepoLayoutError, match="cannot resolve"):
+            paths.source_root()
 
     def test_source_root_raises_repo_layout_error_when_package_dir_is_missing(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        import entropic_substrate
-
-        missing = tmp_path / "does-not-exist" / "entropic_substrate" / "__init__.py"
-        monkeypatch.setattr(entropic_substrate, "__file__", str(missing), raising=False)
-        with pytest.raises(paths.RepoLayoutError):
+        missing = tmp_path / "does-not-exist" / "entropic_substrate" / "kernel" / "__init__.py"
+        monkeypatch.setattr(kernel, "__file__", str(missing), raising=False)
+        with pytest.raises(paths.RepoLayoutError, match="not a real directory"):
             paths.source_root()
+
+    @pytest.mark.parametrize(
+        "layout",
+        [
+            ("elsewhere", "kernel"),
+            ("entropic_substrate", "other"),
+            ("entropic_substrate", "kernel", "deeper"),
+        ],
+    )
+    def test_a_directory_that_is_not_the_package_holding_the_anchor_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, layout: tuple[str, ...]
+    ) -> None:
+        anchor = tmp_path.joinpath(*layout, "__init__.py")
+        anchor.parent.mkdir(parents=True)
+        anchor.write_text("", encoding="utf-8")
+        monkeypatch.setattr(kernel, "__file__", str(anchor), raising=False)
+        with pytest.raises(paths.RepoLayoutError, match="not directly under"):
+            paths.source_root()
+
+    def test_a_symlinked_ancestor_is_not_a_refusal(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Every stage export sits under a symlinked temp directory; only the resolved
+        package directory is judged, never the spelling of an ancestor."""
+        real = tmp_path / "real" / "src" / "entropic_substrate" / "kernel"
+        real.mkdir(parents=True)
+        (real / "__init__.py").write_text("", encoding="utf-8")
+        (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
+        anchor = tmp_path / "link" / "src" / "entropic_substrate" / "kernel" / "__init__.py"
+        monkeypatch.setattr(kernel, "__file__", str(anchor), raising=False)
+        assert paths.source_root() == (tmp_path / "real" / "src").resolve()
+        assert paths.repo_root() == (tmp_path / "real").resolve()
 
 
 # ---------------------------------------------------------------------------

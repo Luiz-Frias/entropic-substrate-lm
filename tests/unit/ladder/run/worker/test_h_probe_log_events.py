@@ -43,8 +43,8 @@ from tests.unit.ladder.run.test_h_probe_operator_stop import _stop_argv, _synthe
 from tests.unit.ladder.run.transport.test_d1_trainer_object_transport import _ObjectStore
 from tests.unit.ladder.run.worker.test_h_probe_controller import Guard, Provider, setup
 
-import entropic_substrate
 import repo_paths
+from entropic_substrate import kernel
 from entropic_substrate.composition import reader_root
 from entropic_substrate.kernel.runtime.logging import logger
 from entropic_substrate.ladder.run.h_probe_process import ProbeWatchdogProcess
@@ -66,7 +66,7 @@ from entropic_substrate.ladder.run.worker.h_probe_stop import run_probe_stop
 from entropic_substrate.ladder.run.worker_log_events import H_WORKER_LOG_EVENTS
 
 REPO = repo_paths.REPO_ROOT
-PKG = Path(entropic_substrate.__file__).resolve().parent
+PKG = Path(kernel.__file__).resolve().parents[1]
 SRC = PKG.parent
 HOST_MODULES = (
     PKG / "ladder/run/worker/h_probe_command.py",

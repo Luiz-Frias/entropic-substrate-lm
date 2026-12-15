@@ -203,9 +203,9 @@ def test_every_training_and_receipt_site_of_the_pair_path_passes_the_requests_on
     """Structural pin (precedent: ``test_only_the_runner_assigns_the_progress_v2_schema_name``):
     a scientific pair cannot run on a CPU, so the threading of ``request.authority`` into
     ``run_probe_training`` and ``ReceiptBinding.of`` is pinned on the call shapes."""
-    import entropic_substrate
+    from entropic_substrate import kernel
 
-    root = Path(entropic_substrate.__file__).parent / "ladder" / "run"
+    root = Path(kernel.__file__).resolve().parents[1] / "ladder" / "run"
 
     def is_request_authority(node: ast.AST | None) -> bool:
         return (

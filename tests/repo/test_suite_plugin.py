@@ -186,7 +186,14 @@ def _tree(tmp_path: Path, *, with_source: bool) -> Path:
         '[tool.pytest.ini_options]\ntestpaths = ["tests"]\naddopts = ["--import-mode=importlib"]\n',
         encoding="utf-8",
     )
-    for name in ("conftest.py", "suite_plugin.py", "suite_lock.py", "xdist_policy.py"):
+    # Every module the root conftest imports by bare name travels with it.
+    for name in (
+        "conftest.py",
+        "suite_plugin.py",
+        "suite_lock.py",
+        "xdist_policy.py",
+        "import_isolation.py",
+    ):
         shutil.copy(repo_paths.TESTS_ROOT / name, tree / "tests" / name)
     shutil.copy(REPO_ROOT / "scripts" / "member_table.py", tree / "scripts" / "member_table.py")
     (tree / "tests" / "unit" / "test_one.py").write_text(
@@ -199,15 +206,23 @@ def _tree(tmp_path: Path, *, with_source: bool) -> Path:
     return tree
 
 
-def _session(tree: Path, *, pythonpath: Path) -> subprocess.CompletedProcess[str]:
+def _env(*pythonpath: Path) -> dict[str, str]:
+    """The child's environment: no hook or pytest variables, an explicit import path."""
     env = {
-        key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "PYTEST_"))
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GIT_", "PYTEST_")) and key != "PYTHONPATH"
     }
-    env["PYTHONPATH"] = str(pythonpath)
+    if pythonpath:
+        env["PYTHONPATH"] = os.pathsep.join(str(entry) for entry in pythonpath)
+    return env
+
+
+def _session(tree: Path, *, pythonpath: tuple[Path, ...] = ()) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 -- this interpreter, fixed pytest argv
         [sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"],
         cwd=tree,
-        env=env,
+        env=_env(*pythonpath),
         check=False,
         capture_output=True,
         text=True,
@@ -217,9 +232,18 @@ def _session(tree: Path, *, pythonpath: Path) -> subprocess.CompletedProcess[str
 def test_a_session_whose_source_resolves_outside_its_tree_is_refused_by_name(
     tmp_path: Path,
 ) -> None:
-    tree = _tree(tmp_path, with_source=False)
+    """The origin check still refuses by name what reaches the session AFTER the path bootstrap.
 
-    done = _session(tree, pythonpath=REPO_ROOT / "src")
+    The tree carries no source of its own. The bootstrap drops every outside entry that
+    holds an owned root, so the foreign source is put back the way a member's own
+    conftest would: a nested conftest, imported at collection, after the root one ran.
+    """
+    tree = _tree(tmp_path, with_source=False)
+    (tree / "tests" / "unit" / "conftest.py").write_text(
+        f"import sys\n\nsys.path.insert(0, {str(REPO_ROOT / 'src')!r})\n", encoding="utf-8"
+    )
+
+    done = _session(tree)
 
     assert done.returncode != 0, done.stdout[-2000:]
     assert "loaded from outside the tree under test" in done.stdout
@@ -229,10 +253,81 @@ def test_a_session_whose_source_resolves_outside_its_tree_is_refused_by_name(
 
 
 def test_the_same_session_passes_when_the_tree_carries_its_own_source(tmp_path: Path) -> None:
-    """The control for the refusal above: same tree, same test, source inside."""
+    """The control for the refusal above: same tree, same test, source inside.
+
+    This environment's editable entry names the checkout's source, which is outside the
+    tree: the path bootstrap is what keeps it from becoming a second portion of the root.
+    """
     tree = _tree(tmp_path, with_source=True)
 
-    done = _session(tree, pythonpath=tree / "src")
+    done = _session(tree, pythonpath=(tree / "src",))
 
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-1000:]
     assert done.stdout.splitlines()[-1].startswith("1 passed")
+
+
+def _plant_foreign_root(tmp_path: Path, *, name: str, also: str | None = None) -> Path:
+    """A directory outside the tree holding a bare ``entropic_substrate`` (a namespace portion)."""
+    entry = tmp_path / name
+    (entry / "entropic_substrate").mkdir(parents=True)
+    (entry / "entropic_substrate" / "planted_module.py").write_text("X = 1\n", encoding="utf-8")
+    if also is not None:
+        (entry / also).write_text("Y = 2\n", encoding="utf-8")
+    return entry
+
+
+def test_a_foreign_portion_on_the_import_path_is_dropped_before_the_tree_imports_its_root(
+    tmp_path: Path,
+) -> None:
+    """The pruning is load-bearing on its own: the foreign entry is planted by the test.
+
+    It does not lean on this environment's editable install. The entry is shown on the
+    child's path BEFORE the bootstrap runs, and absent from every portion after.
+    """
+    tree = _tree(tmp_path, with_source=True)
+    foreign = _plant_foreign_root(tmp_path, name="foreign")
+    (tree / "tests" / "unit" / "test_one.py").write_text(
+        "import sys\nfrom pathlib import Path\n\n"
+        "import entropic_substrate\n\n"
+        "def test_one() -> None:\n"
+        f"    assert {str(foreign)!r} not in sys.path\n"
+        f"    home = Path({str(tree)!r}).resolve()\n"
+        "    portions = [Path(entry).resolve() for entry in entropic_substrate.__path__]\n"
+        "    assert portions and all(entry.is_relative_to(home) for entry in portions), portions\n",
+        encoding="utf-8",
+    )
+    before = subprocess.run(  # nosec B603 -- this interpreter, fixed argv
+        [sys.executable, "-c", "import sys; print(sys.path)"],
+        cwd=tree,
+        env=_env(tree / "src", foreign),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert str(foreign) in before.stdout, "the foreign entry was never on the child's path"
+
+    done = _session(tree, pythonpath=(tree / "src", foreign))
+
+    assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-1000:]
+    assert done.stdout.splitlines()[-1].startswith("1 passed")
+
+
+def test_an_entry_that_holds_an_owned_root_beside_other_code_refuses_the_session(
+    tmp_path: Path,
+) -> None:
+    """A third-party directory is never pruned and never kept: the session is refused by name."""
+    tree = _tree(tmp_path, with_source=True)
+    mixed = _plant_foreign_root(tmp_path, name="mixed", also="third_party_library.py")
+
+    done = _session(tree, pythonpath=(tree / "src", mixed))
+
+    # MEASURED 2026-12-08, pytest 9.1.1: a conftest that raises ends the session with 4
+    # (usage error). Never 0 (success), 5 (nothing collected) or 75 (the stage driver
+    # reads that as "not judged" and files no record, so the refusal would pass unseen).
+    assert done.returncode == 4, done.stdout[-2000:] + done.stderr[-1000:]
+    assert done.returncode not in {0, 5, 75}
+    text = done.stdout + done.stderr
+    assert str(mixed) in text
+    assert "third_party_library" in text
+    assert "cannot be dropped" in text
+    assert "passed" not in done.stdout
