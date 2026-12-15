@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import ast
 import re
 import subprocess
 from pathlib import Path
@@ -20,6 +19,7 @@ import pytest
 
 import repo_paths
 from entropic_substrate.composition import reader_root
+from name_collector import SERIES_PREFIXES, defined_series_identifiers
 
 _ROOT = repo_paths.REPO_ROOT
 _TEST_PATH = re.compile(r"(?<![A-Za-z0-9_])tests/")
@@ -42,10 +42,8 @@ _NEW_FILES = (
     "src/entropic_substrate/ladder/reader_members.py",
     "src/entropic_substrate/composition/entrypoints/pod_worker.py",
 )
-# A series prefix is the letter of a series (e, d, h), bare or numbered (d1, h1, h2), as a whole
-# word of a path; ``probe`` is the retired brand of the H0 wave and is refused the same way.
-_SERIES_PREFIXES = re.compile(r"(^|[_/])((h|d|e)\d*|probe)(_|$|\.)")
-_SERIES_IDENTIFIER = re.compile(r"(^|_)((h|d|e)\d*|probe)(_|$)")
+# What a series token is, and which names a module defines that carry one, is the collector's
+# (tests/support/name_collector.py): one definition, shared with the standing naming test.
 
 # The test and support files this door added. With the source files above they are where the
 # identifier rule binds: a name DEFINED in one of them (a function, a class, a parameter, an
@@ -193,7 +191,7 @@ def _below_a_package_dir(relative: str) -> str:
 def test_the_files_this_door_added_carry_no_series_prefix() -> None:
     for relative in _NEW_FILES:
         assert (_ROOT / relative).is_file(), relative
-        assert _SERIES_PREFIXES.search(_below_a_package_dir(relative)) is None
+        assert SERIES_PREFIXES.search(_below_a_package_dir(relative)) is None
 
 
 def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
@@ -204,7 +202,7 @@ def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
         assert read, f"{dotted!r}: a door directory with no file read is a vacuous guard"
         added = {path.name for path in read} - pre_door
         for name in sorted(added):
-            assert _SERIES_PREFIXES.search(name) is None, (dotted, name)
+            assert SERIES_PREFIXES.search(name) is None, (dotted, name)
 
 
 @pytest.mark.parametrize(
@@ -224,7 +222,7 @@ def test_a_file_added_to_a_door_directory_carries_no_series_prefix() -> None:
     ],
 )
 def test_a_series_prefixed_file_name_is_recognised(name: str) -> None:
-    assert _SERIES_PREFIXES.search(name) is not None, name
+    assert SERIES_PREFIXES.search(name) is not None, name
 
 
 @pytest.mark.parametrize(
@@ -242,20 +240,7 @@ def test_a_series_prefixed_file_name_is_recognised(name: str) -> None:
     ],
 )
 def test_a_series_neutral_file_name_is_left_alone(name: str) -> None:
-    assert _SERIES_PREFIXES.search(name) is None, name
-
-
-def defined_series_identifiers(source: str) -> list[str]:
-    """The names a module DEFINES that carry a series prefix, in ascending order."""
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            names.add(node.id)
-        elif isinstance(node, ast.arg):
-            names.add(node.arg)
-    return sorted(name for name in names if _SERIES_IDENTIFIER.search(name.lower()))
+    assert SERIES_PREFIXES.search(name) is None, name
 
 
 def test_no_file_this_door_added_defines_a_series_prefixed_identifier() -> None:
@@ -278,5 +263,5 @@ def test_the_identifier_rule_counts_definitions_and_not_references() -> None:
         "class H1Thing:\n"
         "    pass\n"
     )
-    assert defined_series_identifiers(branded) == ["_PROBE", "_run_probe", "d1_value"]
+    assert defined_series_identifiers(branded) == ["H1Thing", "_PROBE", "_run_probe", "d1_value"]
     assert defined_series_identifiers("from somewhere import h_launch\nvalue = h_launch()\n") == []

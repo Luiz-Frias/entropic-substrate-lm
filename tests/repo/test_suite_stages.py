@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,13 +28,38 @@ TREE_B = "b" * 40
 TREE_C = "c" * 40
 
 
-def _folders_with_tests() -> set[str]:
-    return {
-        path.relative_to(root).parts[0]
-        for root in repo_paths.tests_roots()
-        for path in root.rglob("test_*.py")
-        if len(path.relative_to(root).parts) > 1
+def folders_with_tests(
+    root: Path = repo_paths.REPO_ROOT,
+    members: Sequence[member_table.Member] = member_table.MEMBERS,
+) -> set[str]:
+    """The folders directly below a tests root that hold a test file, as repo-relative paths.
+
+    By path and never by bare name: every member declares a ``unit`` folder, so a comparison by
+    name is satisfied by one member's folder for any other member's.
+    """
+    found: set[str] = set()
+    for tests in repo_paths.tests_roots(root=root, members=members):
+        relative = tests.relative_to(root).as_posix()
+        for path in tests.rglob("test_*.py"):
+            parts = path.relative_to(tests).parts
+            if len(parts) > 1:
+                found.add(f"{relative}/{parts[0]}")
+    return found
+
+
+def unrun_folders(
+    root: Path = repo_paths.REPO_ROOT,
+    members: Sequence[member_table.Member] = member_table.MEMBERS,
+) -> set[str]:
+    """The test folders no stage runs in full and that are not left to the full tier, by path."""
+    full = {
+        path
+        for stage in stages.stage_table(members=members).values()
+        if stage.marker is None or "slow" not in stage.marker
+        for path in stage.paths
     }
+    full_tier_only = set(member_table.tier_paths(*stages.FULL_TIER_ONLY, members=members))
+    return folders_with_tests(root, members) - full - full_tier_only
 
 
 def test_no_test_file_sits_directly_under_tests() -> None:
@@ -42,18 +68,36 @@ def test_no_test_file_sits_directly_under_tests() -> None:
 
 
 def test_every_test_folder_is_run_in_full_by_some_stage() -> None:
-    full = {
+    assert unrun_folders() == set()
+
+
+def test_a_unit_folder_under_a_second_member_that_no_stage_runs_is_found_by_path(
+    tmp_path: Path,
+) -> None:
+    """A member declaring no kind is run by no stage, yet its ``unit`` folder shares a name with
+    the residue's, which is run: a comparison by bare name passes, one by path does not."""
+    residue = member_table.MEMBERS[0]
+    quiet = member_table.Member(
+        "quiet", "packages/quiet/src", ("quiet",), "packages/quiet/tests", ()
+    )
+    for member in (residue, quiet):
+        planted = tmp_path / member.tests_root / "unit" / "test_sample.py"
+        planted.parent.mkdir(parents=True)
+        planted.write_text("def test_sample() -> None: ...\n", encoding="utf-8")
+    members = (residue, quiet)
+    assert unrun_folders(tmp_path, members) == {f"{quiet.tests_root}/unit"}
+    # The comparison this replaced: bare names on both sides, blind to the quiet member.
+    run = {
         Path(path).name
-        for stage in stages.STAGES.values()
-        if stage.marker is None or "slow" not in stage.marker
+        for stage in stages.stage_table(members=members).values()
         for path in stage.paths
     }
-    assert _folders_with_tests() - full - set(stages.FULL_TIER_ONLY) == set()
+    assert {Path(folder).name for folder in folders_with_tests(tmp_path, members)} - run == set()
 
 
 def test_folders_left_to_the_full_tier_are_named_and_exist() -> None:
     assert set(stages.FULL_TIER_ONLY) == {"live"}
-    assert set(stages.FULL_TIER_ONLY) <= _folders_with_tests()
+    assert set(member_table.tier_paths(*stages.FULL_TIER_ONLY)) <= folders_with_tests()
 
 
 def test_every_stage_path_exists() -> None:

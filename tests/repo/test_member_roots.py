@@ -97,6 +97,57 @@ def test_a_copy_that_differs_by_one_byte_is_refused(tmp_path: Path) -> None:
     assert _differing(copies) == [str(copies[2])]
 
 
+# --- the file-length ceiling check is one file too ------------------------------------------
+
+CEILING_CHECK = "test_file_length_ceiling.py"
+CEILING_TEST = "test_no_source_file_is_longer_than_the_ceiling"
+
+
+def _ceiling_check(member: member_table.Member) -> Path:
+    (folder,) = member_table.tier_paths("unit", members=[member])
+    return REPO_ROOT / folder / CEILING_CHECK
+
+
+def test_every_member_holds_one_ceiling_check_and_the_copies_are_byte_identical() -> None:
+    paths = [_ceiling_check(member) for member in MEMBERS]
+    assert len(paths) == len(MEMBERS) == 7
+    assert all(path.is_file() for path in paths)
+    assert _differing(paths) == []
+
+
+def test_a_ceiling_check_copy_that_differs_by_one_byte_is_refused(tmp_path: Path) -> None:
+    copies = []
+    for index in range(3):
+        copy = tmp_path / f"m{index}" / CEILING_CHECK
+        copy.parent.mkdir()
+        copy.write_bytes(_ceiling_check(MEMBERS[0]).read_bytes())
+        copies.append(copy)
+    assert _differing(copies) == []
+    copies[1].write_bytes(copies[1].read_bytes() + b" ")
+    assert _differing(copies) == [str(copies[1])]
+
+
+@pytest.mark.parametrize("member", MEMBERS, ids=lambda member: member.name)
+def test_the_ceiling_check_reads_exactly_the_members_source_root_in_the_table(
+    member: member_table.Member, tmp_path: Path
+) -> None:
+    """The directory the check reads, said by the check itself from the member's own directory.
+
+    A check that read the wrong directory, or an empty one, would pass its own assertion on
+    nothing; so the root asks the check what it read and compares that with the table.
+    """
+    member_dir = REPO_ROOT / member_table.member_dir(member)
+    check = _ceiling_check(member).relative_to(member_dir).as_posix()
+    report = tmp_path / "r.xml"
+    done = _run_child(cwd=member_dir, args=[check], report=report, env=_bare_env())
+    assert done.returncode == 0, done.stdout[-2500:] + done.stderr[-1000:]
+    source = REPO_ROOT / member.source_root
+    assert _properties(report, CEILING_TEST) == {
+        "source_directory": str(source),
+        "files_read": str(len(list(source.rglob("*.py")))),
+    }
+
+
 # --- and holds only the two answers ---------------------------------------------------------
 
 
